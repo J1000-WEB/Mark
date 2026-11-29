@@ -12,7 +12,7 @@ export async function GET(req: Request) {
     // 점검용: 최근 카톡 발송 기록(리뷰)·알림 대기 줄
     const { getDbSheetId, getSheetValuesById } = await import("@/lib/googleSheets");
     const id = getDbSheetId();
-    const a = await getSheetValuesById(id, "카톡리뷰_로그", "A:D").catch((e: any) => [[String(e?.message || e)]]);
+    const a = await getSheetValuesById(id, "카톡리뷰_로그", "A:E").catch((e: any) => [[String(e?.message || e)]]);
     const b = await getSheetValuesById(id, "알림_대기", "A:D").catch((e: any) => [[String(e?.message || e)]]);
     return NextResponse.json({ reviewLog: (a || []).slice(-12), digestQueue: (b || []).slice(-8).map((r: any[]) => [r[0], r[1], r[3]]) }, { headers: { "Cache-Control": "no-store" } });
   }

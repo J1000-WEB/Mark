@@ -276,8 +276,8 @@ async function alreadySent(kind: string, key: string) {
   const v = await getSheetValuesById(id, LOG_TAB, "A:D").catch(() => [] as any[][]);
   return (v || []).some((r) => r?.[1] === kind && r?.[2] === key && r?.[3] === "ok");
 }
-async function logSent(kind: string, key: string, ok: boolean) {
-  await appendValuesById(getDbSheetId(), `'${LOG_TAB}'!A:D`, [[kstStamp(), kind, key, ok ? "ok" : "fail"]]).catch(() => {});
+export async function logSent(kind: string, key: string, ok: boolean, note = "") {
+  await appendValuesById(getDbSheetId(), `'${LOG_TAB}'!A:E`, [[kstStamp(), kind, key, ok ? "ok" : "fail", note.slice(0, 300)]]).catch(() => {});
 }
 
 /** 요약 한 통(200자) + "자세히 보기" → /review 화면 */
@@ -311,7 +311,7 @@ export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly";
     if (!opts.force && (await alreadySent(j.k, r.key))) { o.skipped = "이미 보냄"; continue; }
     const s = await sendSummary(j.k, r.key, r.summary);
     o.sent = s;
-    await logSent(j.k, r.key, s.ok);
+    await logSent(j.k, r.key, s.ok, s.ok ? (s.retried ? `재시도 후 성공 ${s.retried.join(" | ")}` : "") : `${s.error || ""} ${(s.tries || []).join(" | ")}`);
     out.ok = out.ok && s.ok;
   }
   return out;

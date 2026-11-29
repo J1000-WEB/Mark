@@ -145,6 +145,12 @@ export async function sendDailyDigest(check?: any, opts: { dryRun?: boolean } = 
   const results = [];
   for (const m of msgs) results.push(await sendKakaoMemo(m, undefined, { button: false })); // 점검은 눌러서 할 게 없어 버튼 없음
   const ok = results.every((r) => r.ok);
+  // 2026-11-30: 점검 알림도 카톡리뷰_로그에 남김(실패 이유 포함)
+  {
+    const { logSent } = await import("@/lib/salesReview");
+    const note = results.map((r: any, i) => (r.ok ? (r.retried ? `${i + 1}: 재시도 후 성공 ${r.retried.join(" | ")}` : "") : `${i + 1}: ${r.error || ""} ${(r.tries || []).join(" | ")}`)).filter(Boolean).join(" / ");
+    await logSent("digest", kstStamp().slice(0, 10), ok, note).catch(() => {});
+  }
   if (ok && pending.length) {
     const sheets = await getSheetsClient();
     const stamp = kstStamp();

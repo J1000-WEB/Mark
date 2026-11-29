@@ -55,11 +55,14 @@ export async function kakaoExchangeCode(code: string) {
 
 /** 유효한 access 토큰(필요하면 새로 받음). force=true면 access가 남아 있어도 갱신(refresh 연장용) */
 // 같은 실행 안에서 여러 통 보낼 때 시트를 매번 읽지 않게(구글 시트 1분 읽기 한도)
+// 2026-11-30: 따뜻한 서버(전날 실행)가 들고 있던 예전 토큰을 다시 쓰다 거절당할 수 있어 메모리 캐시는 3분만
 let memTok: Tok | null = null;
+let memAt = 0;
 export async function kakaoAccess(force = false): Promise<string> {
-  if (!force && memTok?.access && memTok.accessExp - Date.now() > 5 * 60 * 1000) return memTok.access;
+  if (!force && memTok?.access && Date.now() - memAt < 3 * 60 * 1000 && memTok.accessExp - Date.now() > 5 * 60 * 1000) return memTok.access;
   const t = await readTok();
   memTok = t;
+  memAt = Date.now();
   if (!t?.refresh) throw new Error("카카오 연결 안 됨 — /api/kakao/login 에서 한 번 로그인해 주세요.");
   const now = Date.now();
   if (!force && t.access && t.accessExp - now > 5 * 60 * 1000) return t.access;
@@ -73,6 +76,7 @@ export async function kakaoAccess(force = false): Promise<string> {
   };
   await writeTok(next);
   memTok = next;
+  memAt = Date.now();
   return next.access;
 }
 
@@ -92,7 +96,7 @@ export async function kakaoStatus() {
 }
 
 /** 카톡 "나와의 채팅"으로 텍스트(200자까지) + 대시보드 버튼 */
-export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: string | false } = {}) {
+export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: string | false } = {}): Promise<{ ok: boolean; error?: string; tries?: string[]; retried?: string[] }> {
   if (!kakaoKey()) return { ok: false, error: "KAKAO_REST_KEY 환경변수가 없어요." };
   try {
     let access = await kakaoAccess();
@@ -109,17 +113,26 @@ export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: 
       });
     let r = await send();
     let j: any = await r.json().catch(() => ({}));
-    // 2026-11-29: 저장된 만료시각상 유효한데 카카오가 "access token is already expired"(-401)로 거절해 아침 알림이 안 감 →
-    // 401이면 refresh 토큰으로 새 access 토큰을 받아 한 번 더 보냄
-    if (r.status === 401 || j?.code === -401) {
-      // 카카오는 refresh하면 예전 access 토큰을 바로 막음 → 다른 실행이 이미 새 토큰을 저장했을 수 있으니 시트부터 다시 읽고, 같으면 그때 refresh
+    // 2026-11-29~30: 아침 크론에서 "access token is already expired"(-401)로 거절, 몇 분 뒤 같은 토큰은 잘 됨 →
+    // 실패하면 3·10·20초 쉬고 시트에서 토큰을 다시 읽어(다른 실행이 새로 받았을 수 있음) 다시 보냄, 같은 토큰으로 두 번 실패하면 그때 새로 받음
+    const errs: string[] = [];
+    const tried = new Map<string, number>();
+    for (const wait of [3000, 10000, 20000]) {
+      if (r.ok && j.result_code === 0) break;
+      errs.push(`${r.status}:${j?.code ?? ""}:${String(j?.msg || "").slice(0, 60)}`);
+      tried.set(access, (tried.get(access) || 0) + 1);
+      await new Promise((res) => setTimeout(res, wait));
       memTok = null;
-      const fresh = await kakaoAccess().catch(() => "");
-      access = fresh && fresh !== access ? fresh : await kakaoAccess(true);
+      const fromSheet = await kakaoAccess().catch(() => "");
+      access = fromSheet && (tried.get(fromSheet) || 0) < 2 ? fromSheet : await kakaoAccess(true);
       r = await send();
       j = await r.json().catch(() => ({}));
     }
-    if (!r.ok || j.result_code !== 0) return { ok: false, error: j.msg || `카톡 발송 실패(${r.status})` };
+    if (!r.ok || j.result_code !== 0) {
+      errs.push(`${r.status}:${j?.code ?? ""}:${String(j?.msg || "").slice(0, 60)}`);
+      return { ok: false, error: j.msg || `카톡 발송 실패(${r.status})`, tries: errs };
+    }
+    if (errs.length) return { ok: true, retried: errs };
     return { ok: true };
   } catch (e: any) {
     return { ok: false, error: e?.message || String(e) };

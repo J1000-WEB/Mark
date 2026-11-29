@@ -60,7 +60,7 @@ async function saveAudio(hash: string, voice: string, audio: string[]) {
 export async function synthReview(text: string, rateIn?: number): Promise<{ ok: boolean; voice?: string; audio?: string[]; speech: string; cached?: boolean; error?: string }> {
   const speech = toSpeech(String(text || ""));
   if (!speech) return { ok: false, error: "읽을 글이 없어요.", speech };
-  const rate = Number(rateIn) || 1.05;
+  const rate = Number(rateIn) || 0.9; // 2026-11-29 소천님: 너무 빨라서 1.05 → 0.9
   const hash = createHash("sha1").update(`${VOICES.join(",")}|${rate}|${speech}`).digest("hex");
   const hit = await cachedAudio(hash);
   if (hit?.audio.length) return { ok: true, voice: hit.voice, audio: hit.audio, speech, cached: true };

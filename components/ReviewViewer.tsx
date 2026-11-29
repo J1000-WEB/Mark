@@ -57,6 +57,12 @@ export default function ReviewViewer() {
 
   // ---------- 소리내어 읽기
   const [playing, setPlaying] = useState<"" | "loading" | "cloud" | "browser">("");
+  // 읽는 속도(2026-11-29 소천님: 기본을 느리게) — 브라우저에 기억
+  const [rate, setRate] = useState(0.9);
+  useEffect(() => {
+    try { const v = Number(localStorage.getItem("reviewRate")); if (v >= 0.6 && v <= 1.3) setRate(v); } catch {}
+  }, []);
+  const pickRate = (v: number) => { setRate(v); try { localStorage.setItem("reviewRate", String(v)); } catch {} };
   const [voiceName, setVoiceName] = useState("");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const stopRef = useRef(false);
@@ -72,7 +78,7 @@ export default function ReviewViewer() {
     stopRef.current = false;
     setPlaying("loading");
     try {
-      const j = await fetch("/api/review/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: rev.text }) }).then((r) => r.json());
+      const j = await fetch("/api/review/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: rev.text, rate }) }).then((r) => r.json());
       if (j.ok && j.audio?.length) {
         setVoiceName(`Google ${String(j.voice).replace("ko-KR-", "")}`);
         setPlaying("cloud");
@@ -106,7 +112,7 @@ export default function ReviewViewer() {
       const u = new SpeechSynthesisUtterance(l);
       u.lang = "ko-KR";
       if (pick) u.voice = pick;
-      u.rate = 1.05;
+      u.rate = rate;
       if (i === lines.length - 1) u.onend = () => setPlaying("");
       synth.speak(u);
     });
@@ -141,7 +147,16 @@ export default function ReviewViewer() {
             {playing ? (
               <button onClick={stopAll} className="rounded-full bg-rose-600 px-3.5 py-1.5 text-sm font-black text-white">{playing === "loading" ? "목소리 준비 중…" : "⏹ 정지"}</button>
             ) : (
-              <button disabled={!rev} onClick={speak} className="rounded-full bg-blue-600 px-3.5 py-1.5 text-sm font-black text-white disabled:opacity-40">🔊 읽어주기</button>
+              <>
+                <select value={rate} onChange={(e) => pickRate(Number(e.target.value))} className="rounded-full bg-white px-2 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200" title="읽는 속도">
+                  <option value={0.75}>아주 천천히</option>
+                  <option value={0.85}>천천히</option>
+                  <option value={0.9}>조금 천천히</option>
+                  <option value={1}>보통</option>
+                  <option value={1.1}>빠르게</option>
+                </select>
+                <button disabled={!rev} onClick={speak} className="rounded-full bg-blue-600 px-3.5 py-1.5 text-sm font-black text-white disabled:opacity-40">🔊 읽어주기</button>
+              </>
             )}
             <button disabled={loading} onClick={() => load(true)} className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-500 ring-1 ring-slate-200">다시 만들기</button>
           </div>

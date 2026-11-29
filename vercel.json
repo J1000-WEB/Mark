@@ -192,6 +192,14 @@
     {
       "path": "/api/kakao/review",
       "schedule": "30 23 * * *"
+    },
+    {
+      "path": "/api/kakao/digest?retry=1",
+      "schedule": "5 23 * * *"
+    },
+    {
+      "path": "/api/kakao/review",
+      "schedule": "10 23 * * *"
     }
   ]
 }

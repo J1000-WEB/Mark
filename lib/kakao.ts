@@ -114,10 +114,10 @@ export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: 
     let r = await send();
     let j: any = await r.json().catch(() => ({}));
     // 2026-11-29~30: 아침 크론에서 "access token is already expired"(-401)로 거절, 몇 분 뒤 같은 토큰은 잘 됨 →
-    // 실패하면 3·10·20초 쉬고 시트에서 토큰을 다시 읽어(다른 실행이 새로 받았을 수 있음) 다시 보냄, 같은 토큰으로 두 번 실패하면 그때 새로 받음
+    // 실패하면 30초·1분 쉬고(2026-11-30 소천님, 10분 뒤는 따로 도는 재시도 크론) 시트에서 토큰을 다시 읽어(다른 실행이 새로 받았을 수 있음) 다시 보냄, 같은 토큰으로 두 번 실패하면 그때 새로 받음
     const errs: string[] = [];
     const tried = new Map<string, number>();
-    for (const wait of [3000, 10000, 20000]) {
+    for (const wait of [30000, 60000]) {
       if (r.ok && j.result_code === 0) break;
       errs.push(`${r.status}:${j?.code ?? ""}:${String(j?.msg || "").slice(0, 60)}`);
       tried.set(access, (tried.get(access) || 0) + 1);

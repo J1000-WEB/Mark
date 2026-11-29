@@ -112,8 +112,10 @@ export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: 
     // 2026-11-29: 저장된 만료시각상 유효한데 카카오가 "access token is already expired"(-401)로 거절해 아침 알림이 안 감 →
     // 401이면 refresh 토큰으로 새 access 토큰을 받아 한 번 더 보냄
     if (r.status === 401 || j?.code === -401) {
+      // 카카오는 refresh하면 예전 access 토큰을 바로 막음 → 다른 실행이 이미 새 토큰을 저장했을 수 있으니 시트부터 다시 읽고, 같으면 그때 refresh
       memTok = null;
-      access = await kakaoAccess(true);
+      const fresh = await kakaoAccess().catch(() => "");
+      access = fresh && fresh !== access ? fresh : await kakaoAccess(true);
       r = await send();
       j = await r.json().catch(() => ({}));
     }

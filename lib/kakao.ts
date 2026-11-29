@@ -95,18 +95,28 @@ export async function kakaoStatus() {
 export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: string | false } = {}) {
   if (!kakaoKey()) return { ok: false, error: "KAKAO_REST_KEY 환경변수가 없어요." };
   try {
-    const access = await kakaoAccess();
+    let access = await kakaoAccess();
     const msg = text.length > 200 ? text.slice(0, 197) + "…" : text;
     const template: any = { object_type: "text", text: msg, link: { web_url: link, mobile_web_url: link } };
     // 버튼 없이(점검 알림) = buttons: [] / 기본 "대시보드 열기"
     if (opts.button === false) template.buttons = [];
     else template.button_title = opts.button || "대시보드 열기";
-    const r = await fetch("https://kapi.kakao.com/v2/api/talk/memo/default/send", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" },
-      body: new URLSearchParams({ template_object: JSON.stringify(template) }),
-    });
-    const j: any = await r.json().catch(() => ({}));
+    const send = () =>
+      fetch("https://kapi.kakao.com/v2/api/talk/memo/default/send", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" },
+        body: new URLSearchParams({ template_object: JSON.stringify(template) }),
+      });
+    let r = await send();
+    let j: any = await r.json().catch(() => ({}));
+    // 2026-11-29: 저장된 만료시각상 유효한데 카카오가 "access token is already expired"(-401)로 거절해 아침 알림이 안 감 →
+    // 401이면 refresh 토큰으로 새 access 토큰을 받아 한 번 더 보냄
+    if (r.status === 401 || j?.code === -401) {
+      memTok = null;
+      access = await kakaoAccess(true);
+      r = await send();
+      j = await r.json().catch(() => ({}));
+    }
     if (!r.ok || j.result_code !== 0) return { ok: false, error: j.msg || `카톡 발송 실패(${r.status})` };
     return { ok: true };
   } catch (e: any) {

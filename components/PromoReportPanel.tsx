@@ -322,7 +322,7 @@ export default function PromoReportPanel() {
         if (g.prevYear) head.push("전년 수량", "전년 금액", "러닝−전년 수량", "러닝−전년 금액");
         styleHead(wd.addRow(head));
         for (const r of sortRows(viewRows(g.rows), dSort)) {
-          const row = [r.shipped, r.style, r.name, r.inQty || 0, r.sold || 0, sellThru(r) ?? "", r.stock || 0, r.whStock || 0, r.shopStock || 0, r.stockAmtConsumer || 0, r.stockAmtCurrent || 0, r.consumerPrice || "", r.currentPrice || "", r.consumerPrice && r.currentPrice ? 1 - r.currentPrice / r.consumerPrice : "", r.cur.qty, r.cur.amount, r.prev.qty, r.prev.amount, r.cur.qty - r.prev.qty, r.cur.amount - r.prev.amount, g2(r.cur, r.prev)];
+          const row = [r.shipped, r.merged?.length ? `${r.style} (+${r.merged.join(", ")})` : r.style, r.name, r.inQty || 0, r.sold || 0, sellThru(r) ?? "", r.stock || 0, r.whStock || 0, r.shopStock || 0, r.stockAmtConsumer || 0, r.stockAmtCurrent || 0, r.consumerPrice || "", r.currentPrice || "", r.consumerPrice && r.currentPrice ? 1 - r.currentPrice / r.consumerPrice : "", r.cur.qty, r.cur.amount, r.prev.qty, r.prev.amount, r.cur.qty - r.prev.qty, r.cur.amount - r.prev.amount, g2(r.cur, r.prev)];
           row.push(...onV(r.onCur, r.onPrev));
           if (g.prevYear) row.push(r.prevYear?.qty ?? "", r.prevYear?.amount ?? "", r.runningGap?.qty ?? "", r.runningGap?.amount ?? "");
           styleBody(wd.addRow(row), 4);

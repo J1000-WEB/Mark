@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { kakaoDiag, kakaoStatus, sendKakaoMemo } from "@/lib/kakao";
+import { kakaoAccess, kakaoDiag, kakaoStatus, sendKakaoMemo } from "@/lib/kakao";
 
 export const dynamic = "force-dynamic";
 
@@ -7,6 +7,10 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   // ?diag=1 = 저장된 토큰을 카카오에 확인, ?diag=refresh = 새로 받은 직후도 확인(2026-12-01 발송 실패 원인 찾기)
+  // ?warm=1 = 아침 첫 발송 전에 토큰 미리 새로 받기(크론 KST 7:20). 밤새 끊긴 토큰을 7:50에 처음 새로 받으면 몇 분간 "만료" 거절이 났음(11/29·11/30·12/1)
+  if (sp.get("warm")) {
+    try { await kakaoAccess(true); return NextResponse.json({ ok: true, ...(await kakaoStatus()) }); } catch (e: any) { return NextResponse.json({ ok: false, error: String(e?.message || e) }); }
+  }
   if (sp.get("diag")) return NextResponse.json(await kakaoDiag(sp.get("diag") === "refresh").catch((e: any) => ({ ok: false, error: String(e?.message || e) })), { headers: { "Cache-Control": "no-store" } });
   return NextResponse.json({ ok: true, ...(await kakaoStatus()) }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -39,12 +39,24 @@ export function isPromoExcludedStore(storeName: string, master?: Map<string, any
 }
 
 type Agg = { qty: number; amount: number };
-type WeekAgg = { byStyle: Map<string, Agg>; unitPrices: Map<string, Map<number, number>>; total: Agg; dates: string[]; datesWithData: string[] };
+type WeekAgg = { byStyle: Map<string, Agg>; unitPrices: Map<string, Map<number, number>>; total: Agg; dates: string[]; datesWithData: string[]; online: Map<string, Agg>; onlineTotal: Agg };
 
 async function aggregateWeek(start: string, styles: Set<string>, master: Map<string, any>): Promise<WeekAgg> {
   const dates = range7(start);
   // MARK 2026-11-21: 전 기간 PIP 보관(ERP 실제 금액·용인/무신사 포함) 1순위, 보관에 아직 없는 날짜만 Daily_Sales_History
-  const { rows } = await readOfflineSalesRows(dates);
+  const { rows, onlineRows = [] } = await readOfflineSalesRows(dates, { online: true });
+  // 온라인(참고, 2026-11-30 소천님): 채널명 "온라인_…" 판매 — 오프라인 합계·비중엔 안 넣음
+  const online = new Map<string, Agg>();
+  const onlineTotal: Agg = { qty: 0, amount: 0 };
+  for (const r of onlineRows) {
+    if (!dates.includes(r.date)) continue;
+    onlineTotal.qty += r.qty; onlineTotal.amount += r.amount;
+    const st = t(r.styleCode).toUpperCase();
+    if (!styles.has(st)) continue;
+    const a = online.get(st) || { qty: 0, amount: 0 };
+    a.qty += r.qty; a.amount += r.amount;
+    online.set(st, a);
+  }
   const byStyle = new Map<string, Agg>();
   const unitPrices = new Map<string, Map<number, number>>(); // 스타일 → (개당 판매가 → 수량) — 현판가 추정용
   const total: Agg = { qty: 0, amount: 0 };
@@ -74,7 +86,7 @@ async function aggregateWeek(start: string, styles: Set<string>, master: Map<str
       unitPrices.set(st, m);
     }
   }
-  return { byStyle, unitPrices, total, dates, datesWithData: [...seenDates].sort() };
+  return { byStyle, unitPrices, total, dates, datesWithData: [...seenDates].sort(), online, onlineTotal };
 }
 
 // 소비자가: PIP(스타일별 채널별, 금액) 마스터 열 20(판매가) — 팀 파일의 "소비자가"(ERP 현판가 메뉴 소비자가)와 같은 값.
@@ -141,6 +153,8 @@ export type PromoStyleRow = {
   colors: number; // 컬러 수(PIP 기준, 출고여부가 "BE만"처럼 한 컬러면 1)
   inQty: number; // 생산(입고) 수량 — PIP 최신
   sold: number; // 누적판매(전 채널) — PIP 최신
+  onCur: Agg; // 온라인(참고) 금주
+  onPrev: Agg; // 온라인(참고) 전주
   stock: number; // 현재 재고(합계) — PIP 최신
   whStock: number; // 물류 재고(온·오프 합)
   shopStock: number; // 매장(채널) 재고
@@ -156,6 +170,8 @@ export type PromoGroupReport = {
   rows: PromoStyleRow[];
   cur: Agg;
   prev: Agg;
+  onCur: Agg;
+  onPrev: Agg;
   prevYearTotal?: Agg;
   life: Life;
 };
@@ -206,6 +222,8 @@ export async function buildPromoReport(weekStartInput?: string, onlyGroups?: str
         discountRate: consumer > 0 && current > 0 ? 1 - current / consumer : null,
         cur: cur.byStyle.get(i.style) || zero(),
         prev: prev.byStyle.get(i.style) || zero(),
+        onCur: cur.online.get(i.style) || zero(),
+        onPrev: prev.online.get(i.style) || zero(),
         prevYear: head.prevYear && ly ? ly.byStyle.get(i.style) || zero() : undefined,
         inQty: p?.inQty || 0,
         sold: p?.sold || 0,
@@ -229,7 +247,7 @@ export async function buildPromoReport(weekStartInput?: string, onlyGroups?: str
         r.runningGap = { qty: sumCur.qty - sumLy.qty, amount: sumCur.amount - sumLy.amount };
       }
     }
-    const sum = (k: "cur" | "prev" | "prevYear") =>
+    const sum = (k: "cur" | "prev" | "prevYear" | "onCur" | "onPrev") =>
       rows.reduce((s, r) => ({ qty: s.qty + (r[k]?.qty || 0), amount: s.amount + (r[k]?.amount || 0) }), zero());
     return {
       group: g,
@@ -239,6 +257,8 @@ export async function buildPromoReport(weekStartInput?: string, onlyGroups?: str
       rows,
       cur: sum("cur"),
       prev: sum("prev"),
+      onCur: sum("onCur"),
+      onPrev: sum("onPrev"),
       prevYearTotal: head.prevYear ? sum("prevYear") : undefined,
       life: rows.reduce((s, r) => ({ inQty: s.inQty + r.inQty, sold: s.sold + r.sold, stock: s.stock + r.stock, whStock: s.whStock + r.whStock, shopStock: s.shopStock + r.shopStock, stockAmtConsumer: s.stockAmtConsumer + r.stockAmtConsumer, stockAmtCurrent: s.stockAmtCurrent + r.stockAmtCurrent }), emptyLife()),
     };
@@ -252,6 +272,7 @@ export async function buildPromoReport(weekStartInput?: string, onlyGroups?: str
     lyStart: needLy ? lyStart : null,
     lyEnd: needLy ? addDays(lyStart, 6) : null,
     total: { cur: cur.total, prev: prev.total },
+    onlineTotal: { cur: cur.onlineTotal, prev: prev.onlineTotal },
     dataDates: { cur: cur.datesWithData, prev: prev.datesWithData, ly: ly?.datesWithData || [] },
     groups,
     allGroups,

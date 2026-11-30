@@ -8,10 +8,16 @@ export type SaleRow = { date: string; storeName: string; channelCode?: string; s
 
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
-export async function readOfflineSalesRows(dates: string[], opts: { maxGap?: number } = {}): Promise<{ rows: SaleRow[]; archiveDates: string[]; historyDates: string[] }> {
+export async function readOfflineSalesRows(dates: string[], opts: { maxGap?: number; online?: boolean } = {}): Promise<{ rows: SaleRow[]; archiveDates: string[]; historyDates: string[]; onlineRows?: SaleRow[] }> {
   const rows: SaleRow[] = [];
+  const onlineRows: SaleRow[] = [];
   const arch = await readArchivedSales(dates, { maxGap: opts.maxGap ?? 40 }).catch(() => ({ rows: [] as any[], foundDates: [] as string[] }));
   for (const r of arch.rows) {
+    // 2026-11-30 소천님: IMC 현황 온라인(참고) — 채널명 "온라인_…"(보관 시트에만 있음, 같은 읽기에서 같이 모음)
+    if (opts.online && String(r.storeName || "").startsWith("온라인")) {
+      onlineRows.push({ date: r.date, storeName: r.storeName, channelCode: r.channelCode, styleCode: r.styleCode, colorCode: r.colorCode, size: r.size, qty: r.qty, amount: r.amount });
+      continue;
+    }
     if (r.team !== "오프라인팀") continue;
     rows.push({ date: r.date, storeName: r.storeName, channelCode: r.channelCode, styleCode: r.styleCode, colorCode: r.colorCode, size: r.size, qty: r.qty, amount: r.amount });
   }
@@ -27,7 +33,7 @@ export async function readOfflineSalesRows(dates: string[], opts: { maxGap?: num
     }
     historyDates.push(...[...seen].sort());
   }
-  return { rows, archiveDates: [...found].sort(), historyDates };
+  return { rows, archiveDates: [...found].sort(), historyDates, ...(opts.online ? { onlineRows } : {}) };
 }
 
 /** from~to(포함) 날짜 범위 판매 줄(판매 수량·금액 있는 줄만). 한 주씩 읽음. */

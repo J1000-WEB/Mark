@@ -82,13 +82,13 @@ async function aggregateWeek(start: string, styles: Set<string>, master: Map<str
 // MARK 2026-11-23 소천님: 생산(입고)·누적판매·판매율·재고도 같이(계획 세우기용) — PIP 22열 입고, 26열 판매(누적, 전 채널), 28열 합계재고, 사이즈·컬러 줄 합.
 // 출고여부가 "BE만"처럼 한 컬러면 그 컬러 줄만 더함.
 async function readStylePrices(styles: Set<string>, onlyColor: Map<string, string> = new Map()) {
-  const out = new Map<string, { consumer: number; current: number; colors: number; inQty: number; sold: number; stock: number }>();
+  const out = new Map<string, { consumer: number; current: number; colors: number } & Life>();
   try {
     const id = getDailySourceSheetId();
     const title = pickDailySheetTitle(await getSpreadsheetTitlesById(id));
     if (!title) return out;
     const raw = await getSheetValuesById(id, title, "N4:AC");
-    const life = new Map<string, { inQty: number; sold: number; stock: number }>();
+    const life = new Map<string, Life>();
     const votes = new Map<string, Map<string, number>>();
     const colors = new Map<string, Set<string>>(); // MARK 2026-11-20: 품번별 컬러 수(PIP P열 칼라)
     for (const r of raw) {
@@ -97,8 +97,10 @@ async function readStylePrices(styles: Set<string>, onlyColor: Map<string, strin
       const c = t(r?.[2]).toUpperCase();
       if (c) (colors.get(st) || colors.set(st, new Set()).get(st)!).add(c);
       if (!onlyColor.get(st) || onlyColor.get(st) === c) {
-        const l = life.get(st) || { inQty: 0, sold: 0, stock: 0 };
+        const l = life.get(st) || emptyLife();
         l.inQty += n(r?.[9]); l.sold += n(r?.[13]); l.stock += n(r?.[15]);
+        // 2026-11-30 소천님: 재고 상세 — 물류(25열 물류재고, 온·오프 합) · 매장(27열 채널재고) · 소비자가 기준 금액(줄마다 판매가 20열 × 합계재고)
+        l.whStock += n(r?.[12]); l.shopStock += n(r?.[14]); l.stockAmtConsumer += n(r?.[15]) * n(r?.[7]);
         life.set(st, l);
       }
       const key = `${n(r?.[6])}|${n(r?.[7])}`;
@@ -108,13 +110,16 @@ async function readStylePrices(styles: Set<string>, onlyColor: Map<string, strin
     }
     for (const [st, m] of votes) {
       const best = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0].split("|").map(Number);
-      out.set(st, { consumer: best[1], current: 0, colors: colors.get(st)?.size || 0, ...(life.get(st) || { inQty: 0, sold: 0, stock: 0 }) });
+      out.set(st, { consumer: best[1], current: 0, colors: colors.get(st)?.size || 0, ...(life.get(st) || emptyLife()) });
     }
   } catch (e) {
     console.error("promo prices read failed", e);
   }
   return out;
 }
+
+export type Life = { inQty: number; sold: number; stock: number; whStock: number; shopStock: number; stockAmtConsumer: number; stockAmtCurrent: number };
+const emptyLife = (): Life => ({ inQty: 0, sold: 0, stock: 0, whStock: 0, shopStock: 0, stockAmtConsumer: 0, stockAmtCurrent: 0 });
 
 function modeUnit(m?: Map<number, number>) {
   if (!m || !m.size) return 0;
@@ -137,6 +142,10 @@ export type PromoStyleRow = {
   inQty: number; // 생산(입고) 수량 — PIP 최신
   sold: number; // 누적판매(전 채널) — PIP 최신
   stock: number; // 현재 재고(합계) — PIP 최신
+  whStock: number; // 물류 재고(온·오프 합)
+  shopStock: number; // 매장(채널) 재고
+  stockAmtConsumer: number; // 합계재고 × 소비자가
+  stockAmtCurrent: number; // 합계재고 × 현판가(그 주 판매가 없으면 소비자가)
 };
 
 export type PromoGroupReport = {
@@ -148,7 +157,7 @@ export type PromoGroupReport = {
   cur: Agg;
   prev: Agg;
   prevYearTotal?: Agg;
-  life: { inQty: number; sold: number; stock: number };
+  life: Life;
 };
 
 export async function buildPromoReport(weekStartInput?: string, onlyGroups?: string[] | null) {
@@ -201,6 +210,10 @@ export async function buildPromoReport(weekStartInput?: string, onlyGroups?: str
         inQty: p?.inQty || 0,
         sold: p?.sold || 0,
         stock: p?.stock || 0,
+        whStock: p?.whStock || 0,
+        shopStock: p?.shopStock || 0,
+        stockAmtConsumer: p?.stockAmtConsumer || 0,
+        stockAmtCurrent: (p?.stock || 0) * (current || consumer),
       };
     });
     if (head.prevYear) {
@@ -227,7 +240,7 @@ export async function buildPromoReport(weekStartInput?: string, onlyGroups?: str
       cur: sum("cur"),
       prev: sum("prev"),
       prevYearTotal: head.prevYear ? sum("prevYear") : undefined,
-      life: rows.reduce((s, r) => ({ inQty: s.inQty + r.inQty, sold: s.sold + r.sold, stock: s.stock + r.stock }), { inQty: 0, sold: 0, stock: 0 }),
+      life: rows.reduce((s, r) => ({ inQty: s.inQty + r.inQty, sold: s.sold + r.sold, stock: s.stock + r.stock, whStock: s.whStock + r.whStock, shopStock: s.shopStock + r.shopStock, stockAmtConsumer: s.stockAmtConsumer + r.stockAmtConsumer, stockAmtCurrent: s.stockAmtCurrent + r.stockAmtCurrent }), emptyLife()),
     };
   });
 

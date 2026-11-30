@@ -32,7 +32,10 @@ function growthOf(cur: Agg, prev: Agg): { v: number | null; label: string } {
 }
 
 // MARK 2026-11-23: 생산(입고)·누적판매·판매율(PIP 최신)
-const lifeOf = (rows: any[]) => rows.reduce((s: any, r: any) => ({ inQty: s.inQty + (r.inQty || 0), sold: s.sold + (r.sold || 0), stock: s.stock + (r.stock || 0) }), { inQty: 0, sold: 0, stock: 0 });
+// 2026-11-30 소천님: 재고 상세(물류 온·오프 합 / 매장 / 재고금액 소비자가·현판가 기준)
+const LIFE_KEYS = ["inQty", "sold", "stock", "whStock", "shopStock", "stockAmtConsumer", "stockAmtCurrent"] as const;
+const lifeOf = (rows: any[]) => rows.reduce((s: any, r: any) => { for (const k of LIFE_KEYS) s[k] += r[k] || 0; return s; }, Object.fromEntries(LIFE_KEYS.map((k) => [k, 0])) as Record<(typeof LIFE_KEYS)[number], number>);
+const eok = (n: number) => (!n ? "-" : Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(2)}억` : `${Math.round(n / 1e4).toLocaleString("ko-KR")}만`);
 const sellThru = (l: { inQty: number; sold: number }) => (l.inQty > 0 ? l.sold / l.inQty : null);
 
 // MARK 2026-11-20: 프로모션 구성 "N품번 M컬러"(컬러 = PIP 기준 품번별 컬러 수 합)
@@ -48,6 +51,7 @@ export default function PromoReportPanel() {
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [showShare, setShowShare] = useState(false);
+  const [stockDetail, setStockDetail] = useState(false);
   // 2026-11-27 소천님: 고른 프로모션을 저장(MARK_DB "IMC_조회설정" — PC·폰 같은 선택)해 두고, 다음부터 그 프로모션만 계산해서 불러옴
   const [sel, setSel] = useState<string[] | null>(null); // 저장된 선택(null = 전부)
   const [viewReady, setViewReady] = useState(false);
@@ -157,35 +161,35 @@ export default function PromoReportPanel() {
       ws.addRow([]);
       ws.addRow(["", "금주 전체매출(오프)", total.cur.amount, "전주 전체매출(오프)", total.prev.amount, "전주비", g2(total.cur, total.prev)]).eachCell((c: any) => { if (typeof c.value === "number") c.numFmt = Math.abs(c.value) < 1 ? "0.0%" : "#,##0"; });
       ws.addRow([]);
-      styleHead(ws.addRow(["프로모션", "생산(입고)", "누적판매", "판매율", "재고", "구성", "금주 수량", "금주 금액", "전체매출비중", "전주 수량", "전주 금액", "GAP 수량", "GAP 금액", "신장률"]));
+      styleHead(ws.addRow(["프로모션", "생산(입고)", "누적판매", "판매율", "재고", "물류(온·오프)", "매장", "재고금액(소비자가)", "재고금액(현판가)", "구성", "금주 수량", "금주 금액", "전체매출비중", "전주 수량", "전주 금액", "GAP 수량", "GAP 금액", "신장률"]));
       for (const s of summary) {
-        styleBody(ws.addRow([s.group, s.life.inQty, s.life.sold, sellThru(s.life) ?? "", s.life.stock, s.mix, s.cur.qty, s.cur.amount, share(s.cur.amount, total.cur.amount) ?? "", s.prev.qty, s.prev.amount, s.cur.qty - s.prev.qty, s.cur.amount - s.prev.amount, g2(s.cur, s.prev)]));
+        styleBody(ws.addRow([s.group, s.life.inQty, s.life.sold, sellThru(s.life) ?? "", s.life.stock, s.life.whStock, s.life.shopStock, s.life.stockAmtConsumer, s.life.stockAmtCurrent, s.mix, s.cur.qty, s.cur.amount, share(s.cur.amount, total.cur.amount) ?? "", s.prev.qty, s.prev.amount, s.cur.qty - s.prev.qty, s.cur.amount - s.prev.amount, g2(s.cur, s.prev)]));
       }
       if (summary.length > 1) {
-        const tr = ws.addRow(["합계", sumAll.life.inQty, sumAll.life.sold, sellThru(sumAll.life) ?? "", sumAll.life.stock, sumAll.mix, sumAll.cur.qty, sumAll.cur.amount, share(sumAll.cur.amount, total.cur.amount) ?? "", sumAll.prev.qty, sumAll.prev.amount, sumAll.cur.qty - sumAll.prev.qty, sumAll.cur.amount - sumAll.prev.amount, g2(sumAll.cur, sumAll.prev)]);
+        const tr = ws.addRow(["합계", sumAll.life.inQty, sumAll.life.sold, sellThru(sumAll.life) ?? "", sumAll.life.stock, sumAll.life.whStock, sumAll.life.shopStock, sumAll.life.stockAmtConsumer, sumAll.life.stockAmtCurrent, sumAll.mix, sumAll.cur.qty, sumAll.cur.amount, share(sumAll.cur.amount, total.cur.amount) ?? "", sumAll.prev.qty, sumAll.prev.amount, sumAll.cur.qty - sumAll.prev.qty, sumAll.cur.amount - sumAll.prev.amount, g2(sumAll.cur, sumAll.prev)]);
         styleBody(tr, 3);
         tr.eachCell((c: any) => { c.fill = SUM; c.font = { bold: true }; });
       }
-      ws.columns = [{ width: 22 }, { width: 12 }, { width: 12 }, { width: 9 }, { width: 11 }, { width: 16 }, { width: 12 }, { width: 16 }, { width: 13 }, { width: 12 }, { width: 16 }, { width: 11 }, { width: 14 }, { width: 10 }];
+      ws.columns = [{ width: 22 }, { width: 12 }, { width: 12 }, { width: 9 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 12 }, { width: 16 }, { width: 13 }, { width: 12 }, { width: 16 }, { width: 11 }, { width: 14 }, { width: 10 }];
 
       // 상세(프로모션별 블록)
       const wd = wb.addWorksheet("프로모션별 상세");
-      wd.columns = [{ width: 6 }, { width: 13 }, { width: 30 }, { width: 11 }, { width: 11 }, { width: 8 }, { width: 9 }, { width: 13 }, { width: 9 }, { width: 13 }, { width: 9 }, { width: 13 }, { width: 9 }, { width: 9 }, { width: 13 }, { width: 10 }, { width: 13 }];
+      wd.columns = [{ width: 6 }, { width: 13 }, { width: 30 }, { width: 11 }, { width: 11 }, { width: 8 }, { width: 9 }, { width: 11 }, { width: 9 }, { width: 15 }, { width: 15 }, { width: 13 }, { width: 9 }, { width: 13 }, { width: 9 }, { width: 13 }, { width: 9 }, { width: 9 }, { width: 13 }, { width: 10 }, { width: 13 }];
       for (const g of groups) {
         const title = wd.addRow([`${g.title}  (${mixOf(g)})`]);
         title.font = { bold: true, size: 12 };
         title.getCell(1).fill = TITLE;
         if (g.note) wd.addRow([String(g.note).replace(/\n/g, " / ")]).font = { italic: true, color: { argb: "FF64748B" } };
-        const head = ["출고", "품번", "품명", "생산(입고)", "누적판매", "판매율", "재고", "소비자가", "현판가", "할인율", `금주(${period}) 수량`, "금주 금액", `전주 수량`, "전주 금액", "GAP 수량", "GAP 금액", "신장률"];
+        const head = ["출고", "품번", "품명", "생산(입고)", "누적판매", "판매율", "재고", "물류(온·오프)", "매장", "재고금액(소비자가)", "재고금액(현판가)", "소비자가", "현판가", "할인율", `금주(${period}) 수량`, "금주 금액", `전주 수량`, "전주 금액", "GAP 수량", "GAP 금액", "신장률"];
         if (g.prevYear) head.push("전년 수량", "전년 금액", "러닝−전년 수량", "러닝−전년 금액");
         styleHead(wd.addRow(head));
         for (const r of g.rows) {
-          const row = [r.shipped, r.style, r.name, r.inQty || 0, r.sold || 0, sellThru(r) ?? "", r.stock || 0, r.consumerPrice || "", r.currentPrice || "", r.consumerPrice && r.currentPrice ? 1 - r.currentPrice / r.consumerPrice : "", r.cur.qty, r.cur.amount, r.prev.qty, r.prev.amount, r.cur.qty - r.prev.qty, r.cur.amount - r.prev.amount, g2(r.cur, r.prev)];
+          const row = [r.shipped, r.style, r.name, r.inQty || 0, r.sold || 0, sellThru(r) ?? "", r.stock || 0, r.whStock || 0, r.shopStock || 0, r.stockAmtConsumer || 0, r.stockAmtCurrent || 0, r.consumerPrice || "", r.currentPrice || "", r.consumerPrice && r.currentPrice ? 1 - r.currentPrice / r.consumerPrice : "", r.cur.qty, r.cur.amount, r.prev.qty, r.prev.amount, r.cur.qty - r.prev.qty, r.cur.amount - r.prev.amount, g2(r.cur, r.prev)];
           if (g.prevYear) row.push(r.prevYear?.qty ?? "", r.prevYear?.amount ?? "", r.runningGap?.qty ?? "", r.runningGap?.amount ?? "");
           styleBody(wd.addRow(row), 4);
         }
         const gl = lifeOf(g.rows);
-        const sum = [`합계 (${g.rows.length}종)`, "", "", gl.inQty, gl.sold, sellThru(gl) ?? "", gl.stock, "", "", "", g.cur.qty, g.cur.amount, g.prev.qty, g.prev.amount, g.cur.qty - g.prev.qty, g.cur.amount - g.prev.amount, g2(g.cur, g.prev)];
+        const sum = [`합계 (${g.rows.length}종)`, "", "", gl.inQty, gl.sold, sellThru(gl) ?? "", gl.stock, gl.whStock, gl.shopStock, gl.stockAmtConsumer, gl.stockAmtCurrent, "", "", "", g.cur.qty, g.cur.amount, g.prev.qty, g.prev.amount, g.cur.qty - g.prev.qty, g.cur.amount - g.prev.amount, g2(g.cur, g.prev)];
         if (g.prevYear) sum.push(g.prevYearTotal?.qty ?? "", g.prevYearTotal?.amount ?? "", "", "");
         const sr = wd.addRow(sum);
         styleBody(sr, 4);
@@ -274,6 +278,14 @@ export default function PromoReportPanel() {
           >
             비중 {showShare ? "숨기기" : "보기"}
           </button>
+          <button
+            type="button"
+            onClick={() => setStockDetail((v) => !v)}
+            className={`rounded-xl px-3 py-2 text-sm font-black ${stockDetail ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+            title="재고(총합) · 물류(온·오프) · 매장 · 재고금액(소비자가/현판가 기준)"
+          >
+            재고 상세히 {stockDetail ? "접기" : "보기"}
+          </button>
         </div>
       </div>
 
@@ -305,7 +317,16 @@ export default function PromoReportPanel() {
                     <th className="whitespace-nowrap px-2 py-1.5 text-left font-black">프로모션</th>
                     <th className={TH} title="PIP 최신 기준 입고 수량">생산(입고)</th>
                     <th className={TH} title="PIP 최신 기준 누적판매(전 채널)">누적판매</th>
-                    <th className={`${TH} border-r border-slate-200`}>판매율</th>
+                    <th className={TH}>판매율</th>
+                    <th className={`${TH} ${stockDetail ? "" : "border-r border-slate-200"}`} title="PIP 최신 합계재고(물류 + 매장·채널)">재고</th>
+                    {stockDetail && (
+                      <>
+                        <th className={TH} title="PIP 물류재고(온·오프 합)">물류</th>
+                        <th className={TH} title="PIP 채널재고(매장 등)">매장</th>
+                        <th className={TH} title="합계재고 × 소비자가">재고금액(소비자가)</th>
+                        <th className={`${TH} border-r border-slate-200`} title="합계재고 × 현판가(그 주 판매가 없으면 소비자가)">재고금액(현판가)</th>
+                      </>
+                    )}
                     <th className="px-2 py-1.5 text-left font-black">구성</th>
                     <th className={TH}>금주 수량</th>
                     <th className={TH}>금주 금액</th>
@@ -322,7 +343,16 @@ export default function PromoReportPanel() {
                       <td className="whitespace-nowrap px-2 py-1.5 font-black">{s.group}</td>
                       <td className={TD}>{num(s.life.inQty)}</td>
                       <td className={TD}>{num(s.life.sold)}</td>
-                      <td className={`${TD} border-r border-slate-100 font-black`}>{pct1(sellThru(s.life))}</td>
+                      <td className={`${TD} font-black`}>{pct1(sellThru(s.life))}</td>
+                      <td className={`${TD} ${stockDetail ? "" : "border-r border-slate-100"}`}>{num(s.life.stock)}</td>
+                      {stockDetail && (
+                        <>
+                          <td className={TD}>{num(s.life.whStock)}</td>
+                          <td className={TD}>{num(s.life.shopStock)}</td>
+                          <td className={TD} title={won(s.life.stockAmtConsumer)}>{eok(s.life.stockAmtConsumer)}</td>
+                          <td className={`${TD} border-r border-slate-100`} title={won(s.life.stockAmtCurrent)}>{eok(s.life.stockAmtCurrent)}</td>
+                        </>
+                      )}
                       <td className="whitespace-nowrap px-2 py-1.5 text-slate-500">{s.mix}</td>
                       <td className={TD}>{num(s.cur.qty)}</td>
                       <td className={`${TD} font-black`}>{won(s.cur.amount)}</td>
@@ -338,7 +368,16 @@ export default function PromoReportPanel() {
                       <td className="px-2 py-1.5">합계</td>
                       <td className={TD}>{num(sumAll.life.inQty)}</td>
                       <td className={TD}>{num(sumAll.life.sold)}</td>
-                      <td className={`${TD} border-r border-slate-100`}>{pct1(sellThru(sumAll.life))}</td>
+                      <td className={TD}>{pct1(sellThru(sumAll.life))}</td>
+                      <td className={`${TD} ${stockDetail ? "" : "border-r border-slate-100"}`}>{num(sumAll.life.stock)}</td>
+                      {stockDetail && (
+                        <>
+                          <td className={TD}>{num(sumAll.life.whStock)}</td>
+                          <td className={TD}>{num(sumAll.life.shopStock)}</td>
+                          <td className={TD} title={won(sumAll.life.stockAmtConsumer)}>{eok(sumAll.life.stockAmtConsumer)}</td>
+                          <td className={`${TD} border-r border-slate-100`} title={won(sumAll.life.stockAmtCurrent)}>{eok(sumAll.life.stockAmtCurrent)}</td>
+                        </>
+                      )}
                       <td className="px-2 py-1.5 text-slate-500">{sumAll.mix}</td>
                       <td className={TD}>{num(sumAll.cur.qty)}</td>
                       <td className={TD}>{won(sumAll.cur.amount)}</td>
@@ -389,7 +428,7 @@ export default function PromoReportPanel() {
                           <th className="px-2 py-1.5 text-left font-black" rowSpan={2}>
                             품번 / 품명
                           </th>
-                          <th className="border-l border-slate-200 px-2 py-1 text-center font-black" colSpan={4} title="PIP 최신 기준(사이즈·컬러 합, 'BE만'처럼 한 컬러 출고면 그 컬러만)">
+                          <th className="border-l border-slate-200 px-2 py-1 text-center font-black" colSpan={stockDetail ? 8 : 4} title="PIP 최신 기준(사이즈·컬러 합, 'BE만'처럼 한 컬러 출고면 그 컬러만)">
                             생산·판매 (현재)
                           </th>
                           <th className={TH} rowSpan={2}>
@@ -424,6 +463,14 @@ export default function PromoReportPanel() {
                           <th className={TH}>누적판매</th>
                           <th className={TH}>판매율</th>
                           <th className={TH}>재고</th>
+                          {stockDetail && (
+                            <>
+                              <th className={TH}>물류</th>
+                              <th className={TH}>매장</th>
+                              <th className={TH}>재고금액(소비자가)</th>
+                              <th className={TH}>재고금액(현판가)</th>
+                            </>
+                          )}
                           {[0, 1].map((k) => (
                             <Fragment key={k}>
                               <th className={`${TH} border-l border-slate-200`}>수량</th>
@@ -468,7 +515,15 @@ export default function PromoReportPanel() {
                               <td className={`${TD} border-l border-slate-100`}>{num(r.inQty || 0)}</td>
                               <td className={TD}>{num(r.sold || 0)}</td>
                               <td className={`${TD} font-black`}>{pct1(sellThru(r))}</td>
-                              <td className={`${TD} text-slate-500 border-r border-slate-100`}>{num(r.stock || 0)}</td>
+                              <td className={`${TD} text-slate-500 ${stockDetail ? "" : "border-r border-slate-100"}`}>{num(r.stock || 0)}</td>
+                              {stockDetail && (
+                                <>
+                                  <td className={`${TD} text-slate-500`}>{num(r.whStock || 0)}</td>
+                                  <td className={`${TD} text-slate-500`}>{num(r.shopStock || 0)}</td>
+                                  <td className={TD} title={won(r.stockAmtConsumer || 0)}>{eok(r.stockAmtConsumer || 0)}</td>
+                                  <td className={`${TD} border-r border-slate-100`} title={won(r.stockAmtCurrent || 0)}>{eok(r.stockAmtCurrent || 0)}</td>
+                                </>
+                              )}
                               <td className={TD}>{r.consumerPrice ? won(r.consumerPrice) : "-"}</td>
                               <td className={TD}>{r.currentPrice ? won(r.currentPrice) : "-"}</td>
                               <td className={TD}>{r.consumerPrice && r.currentPrice ? pct1(1 - r.currentPrice / r.consumerPrice) : "-"}</td>
@@ -510,7 +565,15 @@ export default function PromoReportPanel() {
                             <td className={`${TD} border-l border-slate-100`}>{num(gl.inQty)}</td>
                             <td className={TD}>{num(gl.sold)}</td>
                             <td className={TD}>{pct1(sellThru(gl))}</td>
-                            <td className={`${TD} border-r border-slate-100`}>{num(gl.stock)}</td>
+                            <td className={`${TD} ${stockDetail ? "" : "border-r border-slate-100"}`}>{num(gl.stock)}</td>
+                            {stockDetail && (
+                              <>
+                                <td className={TD}>{num(gl.whStock)}</td>
+                                <td className={TD}>{num(gl.shopStock)}</td>
+                                <td className={TD} title={won(gl.stockAmtConsumer)}>{eok(gl.stockAmtConsumer)}</td>
+                                <td className={`${TD} border-r border-slate-100`} title={won(gl.stockAmtCurrent)}>{eok(gl.stockAmtCurrent)}</td>
+                              </>
+                            )}
                           </>); })()}
                           <td className={TD} colSpan={3}></td>
                           <td className={`${TD} border-l border-slate-100`}>{num(g.cur.qty)}</td>
@@ -553,7 +616,7 @@ export default function PromoReportPanel() {
             );
           })}
           <p className="text-[11px] text-slate-400">
-            * 현판가는 ERP 현판가 메뉴 값이 아니라, 그 주 실제 판매 줄에서 가장 많이 팔린 개당 판매가예요(쿠폰·1+1 등 행사가가 섞이면 다를 수 있음). 소비자가는 PIP 판매가. 생산(입고)·누적판매·재고는 PIP 최신(어제 기준, 전 채널) 값이라 위 주간 기간과 상관없이 지금 상태예요. 판매율 = 누적판매 ÷ 입고.
+            * 현판가는 ERP 현판가 메뉴 값이 아니라, 그 주 실제 판매 줄에서 가장 많이 팔린 개당 판매가예요(쿠폰·1+1 등 행사가가 섞이면 다를 수 있음). 소비자가는 PIP 판매가. 생산(입고)·누적판매·재고는 PIP 최신(어제 기준, 전 채널) 값이라 위 주간 기간과 상관없이 지금 상태예요. 판매율 = 누적판매 ÷ 입고. 재고 = 물류(온·오프) + 매장·채널 합계, 재고금액 = 합계재고 × 소비자가 / × 현판가(그 주 판매가 없으면 소비자가).
           </p>
         </>
       )}

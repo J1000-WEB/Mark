@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AuthGate from "@/components/AuthGate";
+import ScrollTopButton from "@/components/ScrollTopButton";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,6 +13,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ko">
       <body>
         <AuthGate>{children}</AuthGate>
+        <ScrollTopButton />
       </body>
     </html>
   );

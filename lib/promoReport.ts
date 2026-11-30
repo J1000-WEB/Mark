@@ -281,24 +281,30 @@ export async function buildPromoReport(weekStartInput?: string, onlyGroups?: str
 
 // ── IMC 현황 "조회" 선택 저장(2026-11-27 소천님) — MARK_DB "IMC_조회설정" A2 = JSON {groups:[...]} (PC·폰 어디서 열어도 같은 선택)
 const VIEW_TAB = "IMC_조회설정";
-export async function readPromoView(): Promise<{ groups: string[] | null; savedAt: string }> {
+export async function readPromoView(): Promise<{ groups: string[] | null; savedAt: string; lowSell: number }> {
   const { getDbSheetId, ensureSheetExistsById, getSheetValuesById } = await import("@/lib/googleSheets");
   const id = getDbSheetId();
   await ensureSheetExistsById(id, VIEW_TAB, ["설정(JSON)", "저장시각"]);
   const v = await getSheetValuesById(id, VIEW_TAB, "A2:B2").catch(() => [] as any[][]);
   try {
     const j = JSON.parse(String(v?.[0]?.[0] || "null"));
-    return { groups: Array.isArray(j?.groups) ? j.groups.map(String) : null, savedAt: String(v?.[0]?.[1] || "") };
+    const ls = Number(j?.lowSell);
+    return { groups: Array.isArray(j?.groups) ? j.groups.map(String) : null, savedAt: String(v?.[0]?.[1] || ""), lowSell: ls > 0 && ls <= 1 ? ls : 0.7 };
   } catch {
-    return { groups: null, savedAt: "" };
+    return { groups: null, savedAt: "", lowSell: 0.7 };
   }
 }
-export async function savePromoView(groups: string[]) {
-  const { getDbSheetId, ensureSheetExistsById, getSheetsClient } = await import("@/lib/googleSheets");
+/** 2026-11-30: 조회 선택(groups)·판매율 강조 기준(lowSell, 0~1)을 같은 칸에 — 한쪽만 바꿔도 다른 쪽은 그대로 */
+export async function savePromoView(patch: { groups?: string[]; lowSell?: number }) {
+  const { getDbSheetId, ensureSheetExistsById, getSheetsClient, getSheetValuesById } = await import("@/lib/googleSheets");
   const id = getDbSheetId();
   await ensureSheetExistsById(id, VIEW_TAB, ["설정(JSON)", "저장시각"]);
+  const v = await getSheetValuesById(id, VIEW_TAB, "A2:A2").catch(() => [] as any[][]);
+  let cur: any = {};
+  try { cur = JSON.parse(String(v?.[0]?.[0] || "{}")) || {}; } catch {}
+  const next = { ...cur, ...(patch.groups ? { groups: patch.groups } : {}), ...(patch.lowSell !== undefined ? { lowSell: patch.lowSell } : {}) };
   const stamp = new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
   const sheets = await getSheetsClient();
-  await sheets.spreadsheets.values.update({ spreadsheetId: id, range: `'${VIEW_TAB}'!A2:B2`, valueInputOption: "RAW", requestBody: { values: [[JSON.stringify({ groups }), stamp]] } });
+  await sheets.spreadsheets.values.update({ spreadsheetId: id, range: `'${VIEW_TAB}'!A2:B2`, valueInputOption: "RAW", requestBody: { values: [[JSON.stringify(next), stamp]] } });
   return stamp;
 }

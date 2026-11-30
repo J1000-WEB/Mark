@@ -37,9 +37,9 @@ const LIFE_KEYS = ["inQty", "sold", "stock", "whStock", "shopStock", "stockAmtCo
 const lifeOf = (rows: any[]) => rows.reduce((s: any, r: any) => { for (const k of LIFE_KEYS) s[k] += r[k] || 0; return s; }, Object.fromEntries(LIFE_KEYS.map((k) => [k, 0])) as Record<(typeof LIFE_KEYS)[number], number>);
 const eok = (n: number) => (!n ? "-" : Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(2)}억` : `${Math.round(n / 1e4).toLocaleString("ko-KR")}만`);
 const sellThru = (l: { inQty: number; sold: number }) => (l.inQty > 0 ? l.sold / l.inQty : null);
-// 2026-11-30 소천님: 판매율(소진율) 70% 미만 = 소진 필요 → 빨간 강조
-const LOW_SELL = 0.7;
-const sellCls = (v: number | null) => (v !== null && v < LOW_SELL ? "bg-rose-50 text-rose-600" : "");
+// 2026-11-30 소천님: 판매율(소진율)이 기준(기본 70%, 화면에서 바꾸면 MARK_DB IMC_조회설정에 저장) 미만 = 소진 필요 → 빨간 강조
+const isLow = (v: number | null, lim: number) => v !== null && v < lim;
+const sellCls = (v: number | null, lim: number) => (isLow(v, lim) ? "bg-rose-50 text-rose-600" : "");
 
 // 2026-11-30 소천님: 머리글 눌러 정렬(▼ 내림 → ▲ 오름), 상세 기본 = 누적판매 많은 순
 type Sort = { k: string; d: 1 | -1 } | null;
@@ -169,6 +169,22 @@ export default function PromoReportPanel() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [showShare, setShowShare] = useState(false);
   const [stockDetail, setStockDetail] = useState(false);
+  const [lowSell, setLowSell] = useState(0.7); // 판매율 강조 기준(0~1)
+  const [lowInput, setLowInput] = useState("70");
+  const [lowSaved, setLowSaved] = useState("");
+  async function saveLowSell() {
+    const pct = Number(lowInput);
+    if (!(pct > 0 && pct <= 100)) { setLowInput(String(Math.round(lowSell * 100))); return; }
+    const v = Math.round(pct * 10) / 1000;
+    if (v === lowSell) return;
+    setLowSell(v);
+    setLowSaved("저장 중…");
+    try {
+      const j = await fetch("/api/promo-report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lowSell: v }) }).then((r) => r.json());
+      setLowSaved(j.ok ? "저장됨" : "저장 실패");
+    } catch { setLowSaved("저장 실패"); }
+    setTimeout(() => setLowSaved(""), 2500);
+  }
   const [showOnline, setShowOnline] = useState(false);
   const [sSort, setSSort] = useState<Sort>(null); // 요약: 기본은 프로모션 순서
   const [dSort, setDSort] = useState<Sort>({ k: "sold", d: -1 }); // 상세: 누적판매 많은 순
@@ -192,7 +208,11 @@ export default function PromoReportPanel() {
     fetch("/api/promo-report?view=1", { cache: "no-store" })
       .then((r) => r.json())
       .then((j) => {
-        if (j.ok) { setSel(j.groups && j.groups.length ? j.groups : null); setSavedAt(j.savedAt || ""); }
+        if (j.ok) {
+          setSel(j.groups && j.groups.length ? j.groups : null);
+          setSavedAt(j.savedAt || "");
+          if (j.lowSell > 0) { setLowSell(j.lowSell); setLowInput(String(Math.round(j.lowSell * 1000) / 10)); }
+        }
       })
       .catch(() => {})
       .finally(() => setViewReady(true));
@@ -429,6 +449,22 @@ export default function PromoReportPanel() {
           >
             재고 상세히 {stockDetail ? "접기" : "보기"}
           </button>
+          <label className="flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-black text-rose-700" title="판매율(누적판매 ÷ 입고)이 이 값보다 낮으면 빨간색 — 바꾸면 저장돼서 다음에도 그대로">
+            판매율
+            <input
+              type="number"
+              min={1}
+              max={100}
+              step={1}
+              value={lowInput}
+              onChange={(e) => setLowInput(e.target.value)}
+              onBlur={saveLowSell}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              className="w-14 rounded-md border border-rose-200 bg-white px-1.5 py-0.5 text-right text-sm font-black"
+            />
+            % 미만 강조
+            {lowSaved && <span className="ml-1 text-[11px] font-bold text-rose-400">{lowSaved}</span>}
+          </label>
           <label className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-black ${mergeRun ? "bg-violet-100 text-violet-700" : "border border-slate-200 bg-white text-slate-600"}`} title="러닝(새 품번)과 구품번을 한 줄로 합쳐서 보기 — 상품_기준표 재런칭 연결">
             <input
               type="checkbox"
@@ -528,7 +564,7 @@ export default function PromoReportPanel() {
                       </td>
                       <td className={TD}>{num(s.inQty)}</td>
                       <td className={TD}>{num(s.sold)}</td>
-                      <td className={`${TD} font-black ${sellCls(sellThru(s))}`} title={sellThru(s) !== null && sellThru(s)! < LOW_SELL ? "판매율 70% 미만 — 소진 필요" : undefined}>{pct1(sellThru(s))}</td>
+                      <td className={`${TD} font-black ${sellCls(sellThru(s), lowSell)}`} title={isLow(sellThru(s), lowSell) ? `판매율 ${Math.round(lowSell * 100)}% 미만 — 소진 필요` : undefined}>{pct1(sellThru(s))}</td>
                       <StockCells v={s} detail={stockDetail} />
                       <td className="whitespace-nowrap px-2 py-1.5 text-slate-500">{s.mix}</td>
                       <td className={TD}>{num(s.cur.qty)}</td>
@@ -546,7 +582,7 @@ export default function PromoReportPanel() {
                       <td className="px-2 py-1.5">합계</td>
                       <td className={TD}>{num(sumAll.life.inQty)}</td>
                       <td className={TD}>{num(sumAll.life.sold)}</td>
-                      <td className={`${TD} ${sellCls(sellThru(sumAll.life))}`}>{pct1(sellThru(sumAll.life))}</td>
+                      <td className={`${TD} ${sellCls(sellThru(sumAll.life), lowSell)}`}>{pct1(sellThru(sumAll.life))}</td>
                       <StockCells v={sumAll.life} detail={stockDetail} />
                       <td className="px-2 py-1.5 text-slate-500">{sumAll.mix}</td>
                       <td className={TD}>{num(sumAll.cur.qty)}</td>
@@ -696,7 +732,7 @@ export default function PromoReportPanel() {
                               </td>
                               <td className={`${TD} border-l border-slate-100`}>{num(r.inQty || 0)}</td>
                               <td className={TD}>{num(r.sold || 0)}</td>
-                              <td className={`${TD} font-black ${sellCls(sellThru(r))}`} title={sellThru(r) !== null && sellThru(r)! < LOW_SELL ? "판매율 70% 미만 — 소진 필요" : undefined}>{pct1(sellThru(r))}</td>
+                              <td className={`${TD} font-black ${sellCls(sellThru(r), lowSell)}`} title={isLow(sellThru(r), lowSell) ? `판매율 ${Math.round(lowSell * 100)}% 미만 — 소진 필요` : undefined}>{pct1(sellThru(r))}</td>
                               <StockCells v={r} detail={stockDetail} muted />
                               <td className={TD}>{r.consumerPrice ? won(r.consumerPrice) : "-"}</td>
                               <td className={TD}>{r.currentPrice ? won(r.currentPrice) : "-"}</td>
@@ -742,7 +778,7 @@ export default function PromoReportPanel() {
                               <>
                                 <td className={`${TD} border-l border-slate-100`}>{num(gl.inQty)}</td>
                                 <td className={TD}>{num(gl.sold)}</td>
-                                <td className={`${TD} ${sellCls(sellThru(gl))}`}>{pct1(sellThru(gl))}</td>
+                                <td className={`${TD} ${sellCls(sellThru(gl), lowSell)}`}>{pct1(sellThru(gl))}</td>
                                 <StockCells v={gl} detail={stockDetail} />
                               </>
                             );
@@ -789,7 +825,7 @@ export default function PromoReportPanel() {
             );
           })}
           <p className="text-[11px] text-slate-400">
-            * 현판가는 ERP 현판가 메뉴 값이 아니라, 그 주 실제 판매 줄에서 가장 많이 팔린 개당 판매가예요(쿠폰·1+1 등 행사가가 섞이면 다를 수 있음). 소비자가는 PIP 판매가. 생산(입고)·누적판매·재고는 PIP 최신(어제 기준, 전 채널) 값이라 위 주간 기간과 상관없이 지금 상태예요. 판매율 = 누적판매 ÷ 입고(70% 미만은 빨간색 — 소진 필요). 재고 = 물류(온·오프) + 매장·채널 합계, 재고금액 = 합계재고 × 소비자가 / × 현판가(그 주 판매가 없으면 소비자가).
+            * 현판가는 ERP 현판가 메뉴 값이 아니라, 그 주 실제 판매 줄에서 가장 많이 팔린 개당 판매가예요(쿠폰·1+1 등 행사가가 섞이면 다를 수 있음). 소비자가는 PIP 판매가. 생산(입고)·누적판매·재고는 PIP 최신(어제 기준, 전 채널) 값이라 위 주간 기간과 상관없이 지금 상태예요. 판매율 = 누적판매 ÷ 입고(위 "판매율 ○% 미만 강조" 기준보다 낮으면 빨간색 — 소진 필요). 재고 = 물류(온·오프) + 매장·채널 합계, 재고금액 = 합계재고 × 소비자가 / × 현판가(그 주 판매가 없으면 소비자가).
           </p>
         </>
       )}

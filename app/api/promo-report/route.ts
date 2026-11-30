@@ -10,8 +10,15 @@ export const maxDuration = 120;
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
+    // {lowSell: 0.7} = 판매율 강조 기준만 저장(2026-11-30), {groups} = 조회 선택 저장
+    if (body?.lowSell !== undefined) {
+      const lowSell = Number(body.lowSell);
+      if (!(lowSell > 0 && lowSell <= 1)) return NextResponse.json({ ok: false, error: "기준은 1~100% 사이로" }, { status: 400 });
+      const savedAt = await savePromoView({ lowSell });
+      return NextResponse.json({ ok: true, lowSell, savedAt });
+    }
     const groups = Array.isArray(body?.groups) ? body.groups.map(String).filter(Boolean) : [];
-    const savedAt = await savePromoView(groups);
+    const savedAt = await savePromoView({ groups });
     return NextResponse.json({ ok: true, groups, savedAt });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || "저장 실패" }, { status: 500 });

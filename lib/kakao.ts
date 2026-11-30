@@ -139,6 +139,30 @@ export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: 
   }
 }
 
+/** 2026-12-01 점검: 저장된 토큰을 카카오 access_token_info로 확인(토큰 값은 안 돌려줌). refresh=true면 새로 받은 뒤 바로 확인 */
+export async function kakaoDiag(refresh = false) {
+  const info = async (tok: string) => {
+    const r = await fetch("https://kapi.kakao.com/v1/user/access_token_info", { headers: { Authorization: `Bearer ${tok}` } });
+    const j: any = await r.json().catch(() => ({}));
+    return { status: r.status, code: j.code, msg: j.msg, expires_in: j.expires_in, app_id: j.app_id, id: j.id ? "있음" : "" };
+  };
+  const t = await readTok();
+  if (!t?.access) return { ok: false, error: "토큰 없음" };
+  const now = Date.now();
+  const out: any = { savedAt: t.savedAt, localExpiresInSec: Math.round((t.accessExp - now) / 1000), tokenLen: t.access.length, stored: await info(t.access) };
+  if (refresh) {
+    const j = await tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh });
+    out.refreshResp = { expires_in: j.expires_in, token_type: j.token_type, newRefresh: !!j.refresh_token, scope: j.scope, sameAsStored: j.access_token === t.access };
+    out.fresh = await info(j.access_token);
+    out.oldAfterRefresh = await info(t.access);
+    const next: Tok = { access: j.access_token, accessExp: now + (j.expires_in || 21599) * 1000, refresh: j.refresh_token || t.refresh, refreshExp: j.refresh_token ? now + (j.refresh_token_expires_in || 5183999) * 1000 : t.refreshExp };
+    await writeTok(next);
+    memTok = next;
+    memAt = Date.now();
+  }
+  return { ok: true, ...out };
+}
+
 /** 매일 크론에서 불러 refresh 토큰이 끊기지 않게(1달 안 남으면 카카오가 새로 줌) */
 export async function kakaoKeepAlive() {
   const t = await readTok().catch(() => null);

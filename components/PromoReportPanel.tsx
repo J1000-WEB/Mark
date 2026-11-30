@@ -121,6 +121,37 @@ function OnlineCells({ cur, prev, short }: { cur?: Agg; prev?: Agg; short?: bool
   );
 }
 
+// 2026-11-30 소천님: 러닝 합산 — 같은 프로모션 안의 러닝(새 품번)과 구품번을 한 줄로(주간데이터와 같은 상품_기준표 "재런칭" 연결)
+function mergeRunning(rows: any[], mainMap: Map<string, string>): any[] {
+  if (!mainMap.size) return rows;
+  const groups = new Map<string, any[]>();
+  for (const r of rows) {
+    const k = mainMap.get(r.style) || r.style;
+    (groups.get(k) || groups.set(k, []).get(k)!).push(r);
+  }
+  const out: any[] = [];
+  for (const list of groups.values()) {
+    if (list.length === 1) { out.push(list[0]); continue; }
+    const base = list.find((r) => mainMap.has(r.style)) || [...list].sort((a, b) => (b.cur?.amount || 0) - (a.cur?.amount || 0))[0];
+    const sum = (f: (r: any) => number) => list.reduce((a, r) => a + (f(r) || 0), 0);
+    const agg = (k: string) => ({ qty: sum((r) => r[k]?.qty), amount: sum((r) => r[k]?.amount) });
+    const hasLy = list.some((r) => r.prevYear);
+    const m: any = {
+      ...base,
+      merged: list.filter((r) => r !== base).map((r) => r.style),
+      colors: sum((r) => r.colors),
+      inQty: sum((r) => r.inQty), sold: sum((r) => r.sold), stock: sum((r) => r.stock),
+      whStock: sum((r) => r.whStock), shopStock: sum((r) => r.shopStock),
+      stockAmtConsumer: sum((r) => r.stockAmtConsumer), stockAmtCurrent: sum((r) => r.stockAmtCurrent),
+      cur: agg("cur"), prev: agg("prev"), onCur: agg("onCur"), onPrev: agg("onPrev"),
+      prevYear: hasLy ? agg("prevYear") : undefined,
+    };
+    m.runningGap = hasLy && (m.prevYear.qty || m.prevYear.amount) ? { qty: m.cur.qty - m.prevYear.qty, amount: m.cur.amount - m.prevYear.amount } : null;
+    out.push(m);
+  }
+  return out;
+}
+
 // MARK 2026-11-20: 프로모션 구성 "N품번 M컬러"(컬러 = PIP 기준 품번별 컬러 수 합)
 function mixOf(g: any) {
   const colors = (g.rows || []).reduce((a: number, r: any) => a + (r.colors || 0), 0);
@@ -138,6 +169,16 @@ export default function PromoReportPanel() {
   const [showOnline, setShowOnline] = useState(false);
   const [sSort, setSSort] = useState<Sort>(null); // 요약: 기본은 프로모션 순서
   const [dSort, setDSort] = useState<Sort>({ k: "sold", d: -1 }); // 상세: 누적판매 많은 순
+  const [mergeRun, setMergeRun] = useState(true);
+  const [mainMap, setMainMap] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    try { if (localStorage.getItem("imcMergeRunning") === "0") setMergeRun(false); } catch {}
+    fetch("/api/product-refs")
+      .then((r) => r.json())
+      .then((j) => j.ok && setMainMap(new Map(j.items.filter((x: any) => x.kind === "재런칭" && x.value).map((x: any) => [String(x.style).toUpperCase(), String(x.value).toUpperCase()]))))
+      .catch(() => {});
+  }, []);
+  const viewRows = (rows: any[]) => (mergeRun ? mergeRunning(rows || [], mainMap) : rows || []);
   // 2026-11-27 소천님: 고른 프로모션을 저장(MARK_DB "IMC_조회설정" — PC·폰 같은 선택)해 두고, 다음부터 그 프로모션만 계산해서 불러옴
   const [sel, setSel] = useState<string[] | null>(null); // 저장된 선택(null = 전부)
   const [viewReady, setViewReady] = useState(false);
@@ -280,7 +321,7 @@ export default function PromoReportPanel() {
         head.push(...onH);
         if (g.prevYear) head.push("전년 수량", "전년 금액", "러닝−전년 수량", "러닝−전년 금액");
         styleHead(wd.addRow(head));
-        for (const r of sortRows(g.rows as any[], dSort)) {
+        for (const r of sortRows(viewRows(g.rows), dSort)) {
           const row = [r.shipped, r.style, r.name, r.inQty || 0, r.sold || 0, sellThru(r) ?? "", r.stock || 0, r.whStock || 0, r.shopStock || 0, r.stockAmtConsumer || 0, r.stockAmtCurrent || 0, r.consumerPrice || "", r.currentPrice || "", r.consumerPrice && r.currentPrice ? 1 - r.currentPrice / r.consumerPrice : "", r.cur.qty, r.cur.amount, r.prev.qty, r.prev.amount, r.cur.qty - r.prev.qty, r.cur.amount - r.prev.amount, g2(r.cur, r.prev)];
           row.push(...onV(r.onCur, r.onPrev));
           if (g.prevYear) row.push(r.prevYear?.qty ?? "", r.prevYear?.amount ?? "", r.runningGap?.qty ?? "", r.runningGap?.amount ?? "");
@@ -385,6 +426,15 @@ export default function PromoReportPanel() {
           >
             재고 상세히 {stockDetail ? "접기" : "보기"}
           </button>
+          <label className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-black ${mergeRun ? "bg-violet-100 text-violet-700" : "border border-slate-200 bg-white text-slate-600"}`} title="러닝(새 품번)과 구품번을 한 줄로 합쳐서 보기 — 상품_기준표 재런칭 연결">
+            <input
+              type="checkbox"
+              checked={mergeRun}
+              onChange={(e) => { setMergeRun(e.target.checked); try { localStorage.setItem("imcMergeRunning", e.target.checked ? "1" : "0"); } catch {} }}
+              className="h-3.5 w-3.5"
+            />
+            러닝 합산
+          </label>
           <label className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-black ${showOnline ? "bg-violet-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`} title="채널명 온라인_… 판매(참고용, 오프라인 합계·비중엔 안 들어감)">
             <input type="checkbox" checked={showOnline} onChange={(e) => setShowOnline(e.target.checked)} className="h-3.5 w-3.5" />
             온라인 판매 보기
@@ -622,7 +672,7 @@ export default function PromoReportPanel() {
                         </tr>
                       </thead>
                       <tbody>
-                        {sortRows(g.rows, dSort).map((r: any) => {
+                        {sortRows(viewRows(g.rows), dSort).map((r: any) => {
                           const rg = growthOf(r.cur, r.prev);
                           return (
                             <tr key={r.style} className="border-t border-slate-100 hover:bg-slate-50">
@@ -631,7 +681,10 @@ export default function PromoReportPanel() {
                                 <div className="flex items-center gap-2">
                                   <ProductThumb styleCode={r.style} size={32} />
                                   <div>
-                                    <div className="font-black">{r.style}</div>
+                                    <div className="font-black">
+                                      {r.style}
+                                      {r.merged?.length ? <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] font-black text-violet-600" title="러닝 합산(구품번 포함)">+{r.merged.join(", ")}</span> : null}
+                                    </div>
                                     <div className="max-w-[220px] truncate text-slate-500" title={r.name}>
                                       {r.name}
                                     </div>

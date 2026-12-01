@@ -20,6 +20,7 @@ const tabs = [
   { key: "weekly", label: "주간", href: "/weekly", icon: "🗓" },
   { key: "store", label: "매장", href: "/store", icon: "🏬" },
   { key: "rounding", label: "라운딩", href: "/rounding", icon: "🧭" },
+  { key: "vmd", label: "VMD", href: "/vmd", icon: "👗" },
   { key: "meeting", label: "회의", href: "/meeting", icon: "📝" },
   { key: "review", label: "리뷰", href: "/review", icon: "📰" },
 ] as const;

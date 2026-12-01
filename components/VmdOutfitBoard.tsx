@@ -7,8 +7,29 @@ import ProductThumb from "@/components/ProductThumb";
 
 const SLOTS = ["메인1", "메인2", "서브1", "서브2"] as const;
 type Item = { style: string; color: string; colorName?: string; name?: string };
-type StoreRow = { name: string; sizes: Record<string, number>; total: number; missing: string[]; canFill: string[] };
-type ColorInfo = { color: string; colorName: string; sizes: string[]; target: string[]; wh: Record<string, number>; storeTotal: number; missingStores: number; stores: StoreRow[] };
+type StoreRow = { name: string; sizes: Record<string, number>; total: number; missing: string[]; canFill: string[]; sold: number; sellable: number; weeks: number | null; thin: boolean };
+type Verdict = { level: "good" | "ok" | "low"; weeks: number | null; perStore: number };
+type ColorInfo = {
+  color: string; colorName: string; sizes: string[]; target: string[]; wh: Record<string, number>; storeTotal: number; missingStores: number; stores: StoreRow[];
+  whTotal: number; sold: number; soldBySize: Record<string, number>; weekly: number; dpQty: number; sellable: number; verdict: Verdict;
+  targetWeeks: Record<string, { stock: number; weeks: number | null }>; thinStores: number;
+};
+type SalesMeta = { from: string; to: string; days: number } | null;
+const VERDICT = {
+  good: { label: "재고 넉넉", cls: "bg-emerald-100 text-emerald-700" },
+  ok: { label: "재고 보통", cls: "bg-amber-100 text-amber-700" },
+  low: { label: "재고 부족", cls: "bg-rose-600 text-white" },
+} as const;
+function VerdictBadge({ v, small }: { v?: Verdict; small?: boolean }) {
+  if (!v) return null;
+  const m = VERDICT[v.level];
+  return (
+    <span className={`rounded font-black ${small ? "px-1.5 text-[10px]" : "px-2 py-0.5 text-xs"} ${m.cls}`} title={`디피 후 판매 여유 ${v.weeks == null ? "(최근 2주 판매 없음)" : `${v.weeks}주`} · 매장당 ${v.perStore}장`}>
+      {m.label}
+      {v.weeks != null ? ` · ${v.weeks}주` : ""}
+    </span>
+  );
+}
 type Lookup = { style: string; productName: string; colors: ColorInfo[]; storeCount: number };
 
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -39,6 +60,7 @@ export default function VmdOutfitBoard() {
   const [history, setHistory] = useState<{ week: string; savedAt: string; count: number }[]>([]);
   const [info, setInfo] = useState<Record<string, Lookup>>({}); // 품번 → 재고 조회 결과
   const [asOf, setAsOf] = useState({ stock: "", wh: "" });
+  const [salesMeta, setSalesMeta] = useState<SalesMeta>(null);
   const [selected, setSelected] = useState<{ style: string; color: string } | null>(null);
   const [msg, setMsg] = useState("");
 
@@ -49,6 +71,7 @@ export default function VmdOutfitBoard() {
     if (!j.ok) throw new Error(j.error || "재고 조회 실패");
     setInfo((o) => ({ ...o, ...Object.fromEntries(j.items.map((it: Lookup) => [it.style, it])) }));
     setAsOf({ stock: j.stockAsOf, wh: j.whAsOf });
+    if (j.sales) setSalesMeta(j.sales);
   }
 
   const loadHistory = () =>
@@ -135,6 +158,7 @@ export default function VmdOutfitBoard() {
         {savedAt ? <span>마지막 저장 {savedAt}</span> : <span>아직 저장 안 된 주차예요</span>}
         {asOf.stock && <span>· 매장 재고 {asOf.stock} 기준</span>}
         {asOf.wh && <span>· 창고 가용 {asOf.wh} 기준</span>}
+        {salesMeta && <span>· 판매 {md(salesMeta.from)}~{md(salesMeta.to)} 오프라인 2주</span>}
         {loadingDoc && <span className="font-bold text-blue-500">불러오는 중…</span>}
         {msg && <span className="font-bold text-rose-600">{msg}</span>}
       </div>
@@ -257,6 +281,8 @@ function SlotCard({
                   <div className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-bold">
                     {ci.missingStores ? <span className="rounded bg-rose-100 px-1.5 text-rose-700">{ci.target.join("·")} 없는 매장 {ci.missingStores}곳</span> : <span className="rounded bg-emerald-100 px-1.5 text-emerald-700">전 매장 {ci.target.join("·")} 있음</span>}
                     <span className="rounded bg-slate-100 px-1.5 text-slate-600">창고 {ci.target.map((s) => `${s} ${num(ci.wh[s] || 0)}`).join(" · ")}</span>
+                    <VerdictBadge v={ci.verdict} small />
+                    <span className="rounded bg-slate-100 px-1.5 text-slate-600">2주 판매 {num(ci.sold)}</span>
                   </div>
                 ) : (
                   <div className="text-[10px] text-slate-300">재고 불러오는 중…</div>
@@ -308,6 +334,7 @@ function SlotCard({
                   key={c.color}
                   type="button"
                   onClick={() => {
+                    if (c.verdict?.level === "low" && !window.confirm(`${look.style} ${c.color}는 디피하고 나면 팔 재고가 부족해요(${c.verdict.weeks == null ? `매장당 ${c.verdict.perStore}장` : `${c.verdict.weeks}주치`}). 그래도 넣을까요?`)) return;
                     onAdd({ style: look.style, color: c.color, colorName: c.colorName, name: look.productName });
                     setPicking("");
                     setQ("");
@@ -316,6 +343,9 @@ function SlotCard({
                 >
                   {c.color} <span className="font-normal text-slate-400">{c.colorName}</span> · 매장 {num(c.storeTotal)}
                   {c.missingStores ? <span className="ml-1 text-rose-600">({c.target.join("·")} 없음 {c.missingStores})</span> : null}
+                  <span className="ml-1">
+                    <VerdictBadge v={c.verdict} small />
+                  </span>
                 </button>
               ))}
             </div>
@@ -359,6 +389,7 @@ function StockDetail({ look, color, onColor }: { look: Lookup; color: string; on
             ))}
           </div>
         </div>
+        <StockSummary ci={ci} storeCount={ci.stores.length} />
         <div className="ml-auto text-right text-xs">
           <div className={`text-base font-black ${ci.missingStores ? "text-rose-600" : "text-emerald-600"}`}>
             {ci.target.join("·")} 없는 매장 {ci.missingStores} / {ci.stores.length}
@@ -380,6 +411,8 @@ function StockDetail({ look, color, onColor }: { look: Lookup; color: string; on
                 </th>
               ))}
               <th className="px-2 py-1.5 text-right font-black">합계</th>
+              <th className="px-2 py-1.5 text-right font-black" title="최근 2주 이 매장 판매">2주 판매</th>
+              <th className="px-2 py-1.5 text-right font-black" title="디피(착장 사이즈 1장씩) 빼고 남는 재고 ÷ 이 매장 주판매">디피 후 주수</th>
               <th className="px-2 py-1.5 text-left font-black">착장({ci.target.join("·")})</th>
             </tr>
           </thead>
@@ -393,6 +426,10 @@ function StockDetail({ look, color, onColor }: { look: Lookup; color: string; on
                   </td>
                 ))}
                 <td className="px-2 py-1.5 text-right font-black tabular-nums">{num(r.total)}</td>
+                <td className="px-2 py-1.5 text-right tabular-nums">{r.sold ? num(r.sold) : <span className="text-slate-300">0</span>}</td>
+                <td className={`px-2 py-1.5 text-right tabular-nums ${r.weeks != null && r.weeks < 2 ? "font-black text-rose-600" : ""}`}>
+                  {r.weeks != null ? `${r.weeks}주` : <span className="text-slate-300">—</span>}
+                </td>
                 <td className="whitespace-nowrap px-2 py-1.5">
                   {r.missing.length ? (
                     <>
@@ -406,6 +443,7 @@ function StockDetail({ look, color, onColor }: { look: Lookup; color: string; on
                   ) : (
                     <span className="text-emerald-600">OK</span>
                   )}
+                  {r.thin && r.total > 0 && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-700">디피 빼면 {r.sellable}장</span>}
                 </td>
               </tr>
             ))}
@@ -415,11 +453,51 @@ function StockDetail({ look, color, onColor }: { look: Lookup; color: string; on
                 <td key={s} className="px-2 py-1.5 text-right tabular-nums">{num(tot[s])}</td>
               ))}
               <td className="px-2 py-1.5 text-right tabular-nums">{num(ci.storeTotal)}</td>
+              <td className="px-2 py-1.5 text-right tabular-nums">{num(ci.sold)}</td>
+              <td />
               <td />
             </tr>
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+function StockSummary({ ci, storeCount }: { ci: ColorInfo; storeCount: number }) {
+  if (!ci.verdict) return null;
+  const v = ci.verdict;
+  return (
+    <div className={`rounded-xl border p-3 text-xs ${v.level === "low" ? "border-rose-200 bg-rose-50" : v.level === "ok" ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
+      <div className="mb-1 flex items-center gap-2">
+        <span className="font-black text-slate-700">팔 재고 충분한지</span>
+        <VerdictBadge v={v} />
+      </div>
+      <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 tabular-nums">
+        <span className="text-slate-500">매장 + 창고</span>
+        <span className="text-right font-bold">{num(ci.storeTotal)} + {num(ci.whTotal)} = {num(ci.storeTotal + ci.whTotal)}장</span>
+        <span className="text-slate-500">디피분({storeCount}개 매장 × {ci.target.join("·")})</span>
+        <span className="text-right font-bold">− {num(ci.dpQty)}장</span>
+        <span className="text-slate-500">디피 후 판매 여유</span>
+        <span className="text-right font-black">{num(ci.sellable)}장 (매장당 {v.perStore})</span>
+        <span className="text-slate-500">최근 2주 판매</span>
+        <span className="text-right font-bold">{num(ci.sold)}장 (주 {num(ci.weekly)})</span>
+        <span className="text-slate-500">버틸 수 있는 기간</span>
+        <span className="text-right font-black">{v.weeks == null ? "판매 없음" : `${v.weeks}주`}</span>
+      </div>
+      <div className="mt-1.5 border-t border-black/5 pt-1.5">
+        {ci.target.map((s) => {
+          const tw = ci.targetWeeks?.[s];
+          return (
+            <span key={s} className="mr-2">
+              <b>{s}</b> {num(tw?.stock || 0)}장 · 2주 {num(ci.soldBySize?.[s] || 0)}
+              {tw?.weeks != null ? <b className={tw.weeks < 2 ? "text-rose-600" : ""}> · {tw.weeks}주</b> : ""}
+            </span>
+          );
+        })}
+      </div>
+      {ci.thinStores > 0 && <div className="mt-1 font-bold text-amber-700">디피 빼면 3장도 안 남는 매장 {ci.thinStores}곳</div>}
+      <div className="mt-1 text-[10px] text-slate-400">넉넉 4주↑ · 보통 2~4주 · 부족 2주 미만 또는 매장당 2장 미만(판매 없으면 매장당 5장↑ 넉넉)</div>
     </div>
   );
 }

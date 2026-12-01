@@ -8,6 +8,7 @@ import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, getSheetsClien
 import { readOfflineSalesRows } from "@/lib/salesSource";
 import { isPromoExcludedStore } from "@/lib/promoReport";
 import { loadChannelMaster } from "@/lib/channelMaster";
+import { normStoreKey, readShipRtConfig } from "@/lib/shipRtCompute";
 
 const TAB = "VMD_착장지시";
 export const SLOTS = ["메인1", "메인2", "서브1", "서브2"] as const;
@@ -47,15 +48,78 @@ export function outfitSizes(sizes: string[]) {
   return sm.length ? sm : s.slice(0, 2);
 }
 
+// MARK 2026-12-01 소천님: 착장(디피)하면 팔아야 하니 재고가 넉넉한지도 — 최근 2주 오프라인 판매로 "디피 후 판매 여유" 판정
+export const SALES_DAYS = 14;
+/** 판정 기준(화면에도 그대로 보여줌) */
+export const STOCK_RULE = { goodWeeks: 4, okWeeks: 2, minPerStore: 2, goodPerStoreNoSale: 5 };
+
+type SalesAgg = { byStore: Map<string, number>; bySize: Map<string, number>; total: number };
+
+async function readRecentSales(styles: Set<string>, storeNames: string[]) {
+  const yest = addDays(kstToday(), -1);
+  const dates = Array.from({ length: SALES_DAYS }, (_, i) => addDays(yest, -i)).reverse();
+  const [{ rows }, cfg, master] = await Promise.all([
+    readOfflineSalesRows(dates, { maxGap: 400 }),
+    readShipRtConfig().catch(() => null),
+    loadChannelMaster().catch(() => new Map()),
+  ]);
+  // 판매 줄 매장 → 재고 스냅샷 매장 이름(채널코드 1순위 → 이름 정규화)
+  const snapByKey = new Map(storeNames.map((n) => [normStoreKey(n), n]));
+  const nameByCode = new Map<string, string>((cfg?.config.stores || []).map((s: any) => [String(s.code), String(s.name)]));
+  const toSnap = (r: { channelCode?: string; storeName: string }) => {
+    const n = r.channelCode ? nameByCode.get(String(r.channelCode)) : undefined;
+    return (n && snapByKey.get(normStoreKey(n))) || snapByKey.get(normStoreKey(r.storeName)) || "";
+  };
+  const ex = new Map<string, boolean>();
+  const out = new Map<string, SalesAgg>(); // 품번|컬러
+  const days = new Set<string>();
+  for (const r of rows) {
+    days.add(r.date);
+    const st = up(r.styleCode);
+    if (!styles.has(st)) continue;
+    let e = ex.get(r.storeName);
+    if (e === undefined) ex.set(r.storeName, (e = isPromoExcludedStore(r.storeName, master as any)));
+    if (e) continue;
+    const k = `${st}|${up(r.colorCode)}`;
+    let a = out.get(k);
+    if (!a) out.set(k, (a = { byStore: new Map(), bySize: new Map(), total: 0 }));
+    a.total += r.qty;
+    const z = t(r.size);
+    a.bySize.set(z, (a.bySize.get(z) || 0) + r.qty);
+    const sn = toSnap(r);
+    if (sn) a.byStore.set(sn, (a.byStore.get(sn) || 0) + r.qty);
+  }
+  return { sales: out, from: dates[0], to: yest, days: days.size };
+}
+
 /** 품번 여러 개 한 번에 조회(시트는 한 번만 읽음) */
 export async function lookupStyles(styleInputs: string[]) {
-  const [snap, wh] = await Promise.all([readStoreStockSnapshot(), readWarehouseStockSnapshot()]);
   const styles = [...new Set(styleInputs.map(up).filter(Boolean))];
-  return { items: styles.map((st) => buildLookup(st, snap, wh)), stockAsOf: snap.meta?.uploadedAt || "", whAsOf: wh.meta?.uploadedAt || "" };
+  const [snap, wh] = await Promise.all([readStoreStockSnapshot(), readWarehouseStockSnapshot()]);
+  const storeNames = [...new Set(snap.rows.map((r) => r.storeName))];
+  const recent = await readRecentSales(new Set(styles), storeNames).catch(() => null);
+  return {
+    items: styles.map((st) => buildLookup(st, snap, wh, recent?.sales || new Map())),
+    stockAsOf: snap.meta?.uploadedAt || "",
+    whAsOf: wh.meta?.uploadedAt || "",
+    sales: recent ? { from: recent.from, to: recent.to, days: recent.days } : null,
+    rule: STOCK_RULE,
+  };
+}
+
+/** 디피 후 판매 여유 판정: 매장마다 착장 사이즈 1장씩 디피로 빼고 남는 재고(매장+창고)로 몇 주 팔 수 있는지 */
+function stockVerdict(sellable: number, weekly: number, storeCount: number) {
+  const perStore = storeCount ? sellable / storeCount : 0;
+  const weeks = weekly > 0 ? sellable / weekly : null;
+  let level: "good" | "ok" | "low";
+  if (perStore < STOCK_RULE.minPerStore) level = "low";
+  else if (weeks == null) level = perStore >= STOCK_RULE.goodPerStoreNoSale ? "good" : "ok";
+  else level = weeks >= STOCK_RULE.goodWeeks ? "good" : weeks >= STOCK_RULE.okWeeks ? "ok" : "low";
+  return { level, weeks: weeks == null ? null : Math.round(weeks * 10) / 10, perStore: Math.round(perStore * 10) / 10 };
 }
 
 /** 품번 하나 → 컬러별 매장·사이즈 재고 + 창고 가용(오프) */
-function buildLookup(style: string, snap: Awaited<ReturnType<typeof readStoreStockSnapshot>>, wh: Awaited<ReturnType<typeof readWarehouseStockSnapshot>>) {
+function buildLookup(style: string, snap: Awaited<ReturnType<typeof readStoreStockSnapshot>>, wh: Awaited<ReturnType<typeof readWarehouseStockSnapshot>>, sales: Map<string, SalesAgg>) {
   const allStores = [...new Set(snap.rows.map((r) => r.storeName))].sort((a, b) => a.localeCompare(b, "ko"));
   const colors = new Map<string, { color: string; colorName: string; productName: string; sizes: Set<string>; stock: Map<string, Record<string, number>>; wh: Record<string, number> }>();
   const get = (c: string) => {
@@ -84,26 +148,55 @@ function buildLookup(style: string, snap: Awaited<ReturnType<typeof readStoreSto
     .map((c) => {
       const sizes = sortSizes([...c.sizes]);
       const target = outfitSizes(sizes);
+      const sa = sales.get(`${style}|${c.color}`);
       const stores = allStores.map((name) => {
         const m = c.stock.get(name) || {};
         const missing = target.filter((s) => !(m[s] > 0));
+        const total = sizes.reduce((a, s) => a + (m[s] || 0), 0);
+        const sold = sa?.byStore.get(name) || 0; // 최근 2주
+        const sellable = Math.max(0, total - target.filter((s) => m[s] > 0).length); // 디피 1장씩 빼고
         return {
           name,
           sizes: Object.fromEntries(sizes.map((s) => [s, m[s] || 0])),
-          total: sizes.reduce((a, s) => a + (m[s] || 0), 0),
+          total,
           missing, // 착장 사이즈 중 없는 것
           canFill: missing.filter((s) => (c.wh[s] || 0) > 0), // 그중 창고에서 넣을 수 있는 것
+          sold,
+          sellable,
+          weeks: sold > 0 ? Math.round((sellable / (sold / (SALES_DAYS / 7))) * 10) / 10 : null,
+          thin: sellable < 3, // 디피 빼면 팔 재고가 3장 미만
         };
       });
       // 착장 사이즈 빠진 매장 먼저, 그 안에선 빠진 사이즈 많은 순 → 매장 재고 적은 순
       stores.sort((a, b) => (b.missing.length ? 1 : 0) - (a.missing.length ? 1 : 0) || b.missing.length - a.missing.length || a.total - b.total || a.name.localeCompare(b.name, "ko"));
+      const storeTotal = stores.reduce((a, s) => a + s.total, 0);
+      const whTotal = sizes.reduce((a, s) => a + (c.wh[s] || 0), 0);
+      const sold = sa?.total || 0;
+      const weekly = sold / (SALES_DAYS / 7);
+      const dpQty = allStores.length * target.length; // 매장마다 착장 사이즈 1장씩 디피
+      const sellable = Math.max(0, storeTotal + whTotal - dpQty);
+      const soldBySize = Object.fromEntries(sizes.map((s) => [s, sa?.bySize.get(s) || 0]));
       return {
         color: c.color,
         colorName: c.colorName,
         sizes,
         target,
         wh: Object.fromEntries(sizes.map((s) => [s, c.wh[s] || 0])),
-        storeTotal: stores.reduce((a, s) => a + s.total, 0),
+        whTotal,
+        sold, // 최근 2주 오프라인 판매
+        soldBySize,
+        weekly: Math.round(weekly * 10) / 10,
+        dpQty,
+        sellable,
+        verdict: stockVerdict(sellable, weekly, allStores.length),
+        // 착장 사이즈별 (매장+창고) ÷ 주판매
+        targetWeeks: Object.fromEntries(target.map((s) => {
+          const tot = stores.reduce((a, r) => a + (r.sizes[s] || 0), 0) + (c.wh[s] || 0);
+          const w = (soldBySize[s] || 0) / (SALES_DAYS / 7);
+          return [s, { stock: tot, weeks: w > 0 ? Math.round((tot / w) * 10) / 10 : null }];
+        })),
+        thinStores: stores.filter((s) => s.thin).length,
+        storeTotal,
         missingStores: stores.filter((s) => s.missing.length).length,
         stores,
       };

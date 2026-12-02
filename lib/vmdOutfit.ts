@@ -85,7 +85,7 @@ async function readRecentSales(styles: Set<string>, storeNames: string[]) {
     const st = up(r.styleCode);
     if (!styles.has(st)) continue;
     let e = ex.get(r.storeName);
-    if (e === undefined) ex.set(r.storeName, (e = isPromoExcludedStore(r.storeName, master as any)));
+    if (e === undefined) ex.set(r.storeName, (e = isPromoExcludedStore(r.storeName, master as any) || isVmdExcluded(r.storeName)));
     if (e) continue;
     const k = `${st}|${up(r.colorCode)}`;
     let a = out.get(k);
@@ -98,6 +98,8 @@ async function readRecentSales(styles: Set<string>, storeNames: string[]) {
   }
   return { sales: out, from: dates[0], to: yest, days: days.size };
 }
+
+export const isVmdExcluded = (storeName: string) => /용인/.test(storeName);
 
 // 판매 읽기는 보관 시트라 30초 넘게 걸림 → 같은 날짜 묶음은 10분 동안 다시 안 읽음(서버 메모리)
 const salesCache = new Map<string, { at: number; p: ReturnType<typeof readOfflineSalesRows> }>();
@@ -140,7 +142,8 @@ function stockVerdict(sellable: number, weekly: number, storeCount: number) {
 
 /** 품번 하나 → 컬러별 매장·사이즈 재고 + 창고 가용(오프) */
 function buildLookup(style: string, snap: Awaited<ReturnType<typeof readStoreStockSnapshot>>, wh: Awaited<ReturnType<typeof readWarehouseStockSnapshot>>, sales: Map<string, SalesAgg>) {
-  const allStores = [...new Set(snap.rows.map((r) => r.storeName))].sort((a, b) => a.localeCompare(b, "ko"));
+  // 2026-12-02 소천님: 팩토리아울렛 용인점은 마네킹·디피 없는 이월 매장이라 VMD에서 뺌(재고·디피분·판매 모두)
+  const allStores = [...new Set(snap.rows.map((r) => r.storeName))].filter((n) => !isVmdExcluded(n)).sort((a, b) => a.localeCompare(b, "ko"));
   const colors = new Map<string, { color: string; colorName: string; productName: string; sizes: Set<string>; stock: Map<string, Record<string, number>>; wh: Record<string, number> }>();
   const get = (c: string) => {
     let o = colors.get(c);

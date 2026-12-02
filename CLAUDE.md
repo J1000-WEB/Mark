@@ -657,6 +657,13 @@
 - **팩토리아울렛 용인점(42005) 제외(2026-12-02 소천님)**: 마네킹·디피 없는 이월 매장 → VMD 재고 조회·디피분·판매 계산에서 뺌(`isVmdExcluded`, 이름에 "용인"), 성과 탭 판매에서도 뺌.
 - **컬러별 사진(2026-12-02)**: gi-board `/api/archive/images` 응답 product.colors[].hero(BK_0.jpg 등)를 `ProductThumb color=` prop으로 씀(없으면 대표 사진). VMD 칸·컬러 고르기·재고 카드·성과 표에 적용.
   (hero URL에 ?v= 붙어 있어 .thumb.jpg 치환은 원래 안 먹고 있었음 — 늘 원본이 나옴)
+- **VM 가이드 PPT 자동 작성(2026-12-02 소천님, `lib/vmdPpt.ts`, POST `/api/vmd-outfit/ppt`(화면 그대로) / GET `?week=`(저장본), 화면 "📑 가이드 PPT")**: 팀 "VM 가이드(11월 4주차)" 양식 —
+  1장 HG DISPLAY GUIDE(왼쪽 위 주차·적용기간(기본 = 지시 주 월~다음 주 일)·매장 도면(원본 광양점 그림 `public/vmd/floorplan-default.png` + M1·M2·S1 점)·범례 /
+  오른쪽 M·S 칸별 행거 전개(머리 색 M1 초록·M2 주황·S1 파랑, 소제목·컬러칩·상품 사진+품번컬러·태그·하단 문구) / 운영 가이드·유의사항(+메모)),
+  2장 HG DISPLAY RULE(상시 적용 — 원본 슬라이드 그림 `display-rule.jpg`), 3·4장 MNQ GUIDE WOMAN/MAN(여MQ·남MQ 상품 있을 때, MNQ 1~3, TOP/IN 태그, 하단 문구 기본 "FW 신상 및 시즌 상품연출").
+  입력 = 착장 화면 "PPT 정보"(매장 도면 이름·적용기간), 칸마다 소제목·컬러칩(색 고르기)·하단 문구, 상품마다 태그(M·S 필수/코디/예시, MQ TOP/IN) — MARK_DB VMD_착장지시 JSON {slots, slotInfo, meta, memo}.
+  **상품 사진**: gi-board에 누끼는 없고 제품컷(productCuts, `shot=cut`, cut_0=전신)은 일부 품번만(예 GF1USH002·WBE4L92519) + **컬러 구분 없음** → 컬러 하나뿐인 품번만 제품컷, 나머지는 그 컬러 모델컷.
+  응답 헤더 X-Pic-Kinds(제품컷/모델컷/없음 개수). 글꼴 Pretendard. pptxgenjs 4.0.1.
 
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)
 

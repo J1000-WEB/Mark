@@ -29,7 +29,9 @@ const SLOT_STYLE: Record<string, { tag: string; border: string; btn: string }> =
 const slotStyle = (k: string) => SLOT_STYLE[kindOf(k)] || SLOT_STYLE.S;
 const isMq = (k: string) => kindOf(k).endsWith("MQ");
 const itemKey = (i: { style: string; color: string }) => `${i.style}|${i.color}`;
-type Item = { style: string; color: string; colorName?: string; name?: string };
+type Item = { style: string; color: string; colorName?: string; name?: string; tag?: string };
+type SlotInfo = { title?: string; chips?: string[]; note?: string };
+type Meta = { store?: string; period?: string };
 type StoreRow = { name: string; sizes: Record<string, number>; total: number; missing: string[]; canFill: string[]; sold: number; sellable: number; weeks: number | null; thin: boolean };
 type Verdict = { level: "good" | "ok" | "low"; weeks: number | null; perStore: number };
 type ColorInfo = {
@@ -64,6 +66,10 @@ const addDays = (d: string, n: number) => {
 const mondayOf = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 // 주차 이름 = 그 주 목요일이 속한 달 기준(회의 탭과 같음)
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+const mdDow = (d: string) => `${+d.slice(5, 7)}.${+d.slice(8, 10)}(${DOW[new Date(`${d}T00:00:00Z`).getUTCDay()]})`;
+// 적용기간 기본값 = 지시 주 월요일 ~ 다음 주 일요일(착장 2주 유지)
+const defaultPeriod = (monday: string) => `${mdDow(monday)} – ${mdDow(addDays(monday, 13))}`;
 function weekLabel(monday: string) {
   const thu = addDays(monday, 3);
   const n = Math.ceil(+thu.slice(8, 10) / 7);
@@ -76,6 +82,9 @@ export default function VmdOutfitBoard() {
   const [week, setWeek] = useState(mondayOf(kstToday()));
   const [slots, setSlots] = useState<Record<string, Item[]>>(emptySlots());
   const [memo, setMemo] = useState("");
+  const [slotInfo, setSlotInfo] = useState<Record<string, SlotInfo>>({}); // 칸 소제목·컬러칩·하단 문구
+  const [meta, setMeta] = useState<Meta>({});
+  const [pptBusy, setPptBusy] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -119,6 +128,8 @@ export default function VmdOutfitBoard() {
         if (doc) for (const k of slotOrder([...SLOTS, ...Object.keys(doc.slots || {})])) s[k] = doc.slots?.[k] || [];
         setSlots(s);
         setMemo(doc?.memo || "");
+        setSlotInfo(doc?.slotInfo || {});
+        setMeta(doc?.meta || {});
         setSavedAt(doc?.savedAt || "");
         setDirty(false);
         setOpened([]);
@@ -135,7 +146,7 @@ export default function VmdOutfitBoard() {
   async function save() {
     setSaving(true);
     try {
-      const j = await fetch("/api/vmd-outfit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ week, slots, memo }) }).then((r) => r.json());
+      const j = await fetch("/api/vmd-outfit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ week, slots, slotInfo, meta, memo }) }).then((r) => r.json());
       if (!j.ok) throw new Error(j.error);
       setSavedAt(j.savedAt);
       setDirty(false);
@@ -176,6 +187,32 @@ export default function VmdOutfitBoard() {
     setDirty(true);
   };
   const order = slotOrder(Object.keys(slots));
+  const setInfoOf = (slot: string, v: SlotInfo) => {
+    setSlotInfo((o) => ({ ...o, [slot]: v }));
+    setDirty(true);
+  };
+  const setTag = (slot: string, i: number, tag: string) => {
+    setSlots((s) => ({ ...s, [slot]: s[slot].map((x, k) => (k === i ? { ...x, tag } : x)) }));
+    setDirty(true);
+  };
+  // VMD 가이드 PPT(지금 화면 그대로 — 저장 안 해도 됨)
+  async function downloadPpt() {
+    setPptBusy(true);
+    setMsg("");
+    try {
+      const r = await fetch("/api/vmd-outfit/ppt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ week, slots, slotInfo, meta, memo }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `PPT 만들기 실패 (${r.status})`);
+      const blob = await r.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `VM가이드_${weekLabel(week).split(" (")[0].replace(/\s/g, "")}.pptx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e: any) {
+      setMsg(String(e?.message || e));
+    }
+    setPptBusy(false);
+  }
   // 펼친 재고 카드 = 착장 칸 순서대로
   const openList = order.flatMap((slot) => slots[slot].filter((it) => opened.includes(itemKey(it))).map((it) => ({ slot, it })));
   const allItems = order.flatMap((slot) => slots[slot]);
@@ -199,6 +236,9 @@ export default function VmdOutfitBoard() {
           <button type="button" onClick={() => setWeek(addDays(week, -7))} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black">◀ 전주</button>
           <input type="date" value={week} onChange={(e) => e.target.value && setWeek(mondayOf(e.target.value))} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold" />
           <button type="button" onClick={() => setWeek(addDays(week, 7))} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black">다음주 ▶</button>
+          <button type="button" disabled={pptBusy || !Object.values(slots).some((l) => l.length)} onClick={downloadPpt} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-black text-slate-700 disabled:opacity-40">
+            {pptBusy ? "PPT 만드는 중…" : "📑 가이드 PPT"}
+          </button>
           <button type="button" disabled={saving || !dirty} onClick={save} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white disabled:opacity-40">
             {saving ? "저장 중…" : dirty ? "💾 이 주차로 저장" : "저장됨"}
           </button>
@@ -223,6 +263,35 @@ export default function VmdOutfitBoard() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-slate-200">
+        <span className="font-black text-slate-500">PPT 정보</span>
+        <label className="flex items-center gap-1">
+          매장 도면
+          <input
+            value={meta.store ?? ""}
+            onChange={(e) => {
+              setMeta({ ...meta, store: e.target.value });
+              setDirty(true);
+            }}
+            placeholder="LF 광양점"
+            className="w-28 rounded-lg border border-slate-200 px-2 py-1"
+          />
+        </label>
+        <label className="flex items-center gap-1">
+          적용기간
+          <input
+            value={meta.period ?? ""}
+            onChange={(e) => {
+              setMeta({ ...meta, period: e.target.value });
+              setDirty(true);
+            }}
+            placeholder={defaultPeriod(week)}
+            className="w-44 rounded-lg border border-slate-200 px-2 py-1"
+          />
+        </label>
+        <span className="text-slate-400">비우면 기본값 · 칸마다 소제목·컬러칩·하단 문구, 상품마다 필수/코디/예시(마네킹은 TOP/IN)</span>
+      </div>
+
       {/* 착장 칸: M·S는 한 줄에 하나(안에서 상품 두 개씩), 그 밑에 여MQ·남MQ는 한 줄에 셋 */}
       <div className="space-y-3">
         {order.filter((k) => !isMq(k)).map((slot) => (
@@ -234,6 +303,9 @@ export default function VmdOutfitBoard() {
             productName={(s) => info[s]?.productName || ""}
             opened={opened}
             onToggle={toggleOpen}
+            slotInfo={slotInfo[slot] || {}}
+            onInfo={(v) => setInfoOf(slot, v)}
+            onTag={(i, tg) => setTag(slot, i, tg)}
             onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
             onRemove={(i) => removeItem(slot, i)}
             onAdd={(it) => addItem(slot, it)}
@@ -271,6 +343,9 @@ export default function VmdOutfitBoard() {
                   productName={(s) => info[s]?.productName || ""}
                   opened={opened}
                   onToggle={toggleOpen}
+                  slotInfo={slotInfo[slot] || {}}
+                  onInfo={(v) => setInfoOf(slot, v)}
+                  onTag={(i, tg) => setTag(slot, i, tg)}
                   onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
                   onRemove={(i) => removeItem(slot, i)}
                   onAdd={(it) => addItem(slot, it)}
@@ -337,6 +412,9 @@ function SlotCard({
   productName,
   opened,
   onToggle,
+  slotInfo,
+  onInfo,
+  onTag,
   onRemoveSlot,
   onRemove,
   onAdd,
@@ -350,6 +428,9 @@ function SlotCard({
   productName: (s: string) => string;
   opened: string[];
   onToggle: (k: string) => void;
+  slotInfo: SlotInfo;
+  onInfo: (v: SlotInfo) => void;
+  onTag: (i: number, tag: string) => void;
   onRemoveSlot?: () => void;
   onRemove: (i: number) => void;
   onAdd: (it: Item) => void;
@@ -400,6 +481,46 @@ function SlotCard({
           </button>
         </div>
       </div>
+      {/* PPT용: 소제목·컬러칩(M·S만) + 하단 문구 */}
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+        {!isMq(slot) && (
+          <>
+            <input
+              value={slotInfo.title ?? ""}
+              onChange={(e) => onInfo({ ...slotInfo, title: e.target.value })}
+              placeholder="소제목 (예: NORDIC LINE UP)"
+              className="w-44 rounded-lg border border-slate-200 px-2 py-1"
+            />
+            <span className="ml-1 font-bold text-slate-400">컬러칩</span>
+            {(slotInfo.chips || []).map((c, k) => (
+              <button
+                key={k}
+                type="button"
+                title={`#${c} 빼기`}
+                onClick={() => onInfo({ ...slotInfo, chips: (slotInfo.chips || []).filter((_, j) => j !== k) })}
+                className="h-5 w-7 rounded border border-slate-300"
+                style={{ background: `#${c}` }}
+              />
+            ))}
+            {(slotInfo.chips || []).length < 8 && (
+              <label className="relative flex h-5 w-7 cursor-pointer items-center justify-center rounded border border-dashed border-slate-300 text-slate-400" title="컬러칩 추가">
+                +
+                <input
+                  type="color"
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  onChange={(e) => onInfo({ ...slotInfo, chips: [...(slotInfo.chips || []), e.target.value.replace("#", "").toUpperCase()] })}
+                />
+              </label>
+            )}
+          </>
+        )}
+        <input
+          value={slotInfo.note ?? ""}
+          onChange={(e) => onInfo({ ...slotInfo, note: e.target.value })}
+          placeholder={isMq(slot) ? "하단 문구 (기본: FW 신상 및 시즌 상품연출)" : "하단 문구 (예: 대표 룩 : CT507+KC536)"}
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1"
+        />
+      </div>
       <div className={`grid gap-1.5 ${cols === 2 ? "lg:grid-cols-2" : ""}`}>
         {items.map((it, i) => {
           const ci = colorInfo(it.style, it.color);
@@ -411,7 +532,22 @@ function SlotCard({
                 <div className="truncate text-sm font-black">
                   {it.style} <span className="text-slate-500">{it.color}</span> <span className="font-normal text-slate-400">{it.colorName || ci?.colorName}</span>
                 </div>
-                <div className="truncate text-[11px] text-slate-500">{it.name || productName(it.style)}</div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={it.tag || ""}
+                    onChange={(e) => onTag(i, e.target.value)}
+                    className={`rounded border px-1 py-0.5 text-[10px] font-black ${it.tag === "필수" ? "border-emerald-300 bg-emerald-50 text-emerald-700" : it.tag ? "border-slate-300 bg-slate-50 text-slate-700" : "border-slate-200 text-slate-400"}`}
+                    title="PPT 태그"
+                  >
+                    <option value="">태그 없음</option>
+                    {(isMq(slot) ? ["TOP", "IN"] : ["필수", "코디", "예시"]).map((x) => (
+                      <option key={x} value={x}>
+                        {x}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="truncate text-[11px] text-slate-500">{it.name || productName(it.style)}</div>
+                </div>
                 {ci ? (
                   <div className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-bold">
                     {ci.missingStores ? <span className="rounded bg-rose-100 px-1.5 text-rose-700">{ci.target.join("·")} 없는 매장 {ci.missingStores}곳</span> : <span className="rounded bg-emerald-100 px-1.5 text-emerald-700">전 매장 {ci.target.join("·")} 있음</span>}

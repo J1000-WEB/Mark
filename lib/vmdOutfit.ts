@@ -19,8 +19,12 @@ export function slotOrder(keys: string[]) {
   return [...new Set(keys)].filter((k) => SLOT_RE.test(k)).sort((a, b) => n(a) - n(b));
 }
 export type SlotName = (typeof SLOTS)[number];
-export type OutfitItem = { style: string; color: string; colorName?: string; name?: string };
-export type OutfitDoc = { week: string; slots: Record<string, OutfitItem[]>; memo?: string; savedAt?: string };
+// 2026-12-02 소천님: VMD 가이드 PPT 자동 작성용 — 상품 태그(필수/코디/예시, 마네킹은 TOP/IN), 칸 소제목·컬러칩·하단 문구, 매장·적용기간
+export type OutfitItem = { style: string; color: string; colorName?: string; name?: string; tag?: string };
+export type SlotInfo = { title?: string; chips?: string[]; note?: string };
+export type OutfitMeta = { store?: string; period?: string };
+export type OutfitDoc = { week: string; slots: Record<string, OutfitItem[]>; slotInfo?: Record<string, SlotInfo>; meta?: OutfitMeta; memo?: string; savedAt?: string };
+export const ITEM_TAGS = ["필수", "코디", "예시", "TOP", "IN"];
 
 const t = (v: any) => String(v ?? "").trim();
 const up = (v: any) => t(v).toUpperCase();
@@ -241,7 +245,7 @@ export async function listOutfits(): Promise<OutfitDoc[]> {
   for (const r of rows) {
     try {
       const j = JSON.parse(t(r?.[2]) || "{}");
-      out.push({ week: t(r?.[0]), savedAt: t(r?.[1]), slots: j.slots || {}, memo: j.memo || "" });
+      out.push({ week: t(r?.[0]), savedAt: t(r?.[1]), slots: j.slots || {}, slotInfo: j.slotInfo || {}, meta: j.meta || {}, memo: j.memo || "" });
     } catch {}
   }
   return out.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.week)).sort((a, b) => b.week.localeCompare(a.week));
@@ -252,12 +256,20 @@ export async function readOutfit(week: string): Promise<OutfitDoc | null> {
 export async function saveOutfit(doc: OutfitDoc) {
   const week = mondayOf(doc.week);
   const clean: Record<string, OutfitItem[]> = {};
-  for (const s of slotOrder([...SLOTS, ...Object.keys(doc.slots || {})])) clean[s] = (doc.slots?.[s] || []).filter((i) => i?.style && i?.color).map((i) => ({ style: up(i.style), color: up(i.color), colorName: t(i.colorName), name: t(i.name) }));
+  for (const s of slotOrder([...SLOTS, ...Object.keys(doc.slots || {})])) clean[s] = (doc.slots?.[s] || []).filter((i) => i?.style && i?.color).map((i) => ({ style: up(i.style), color: up(i.color), colorName: t(i.colorName), name: t(i.name), tag: ITEM_TAGS.includes(t(i.tag)) ? t(i.tag) : "" }));
+  const slotInfo: Record<string, SlotInfo> = {};
+  for (const s of Object.keys(clean)) {
+    const si = doc.slotInfo?.[s];
+    if (!si) continue;
+    const chips = (si.chips || []).map((c) => up(c).replace(/^#/, "")).filter((c) => /^[0-9A-F]{6}$/.test(c)).slice(0, 8);
+    if (t(si.title) || chips.length || t(si.note)) slotInfo[s] = { title: t(si.title), chips, note: t(si.note) };
+  }
+  const meta: OutfitMeta = { store: t(doc.meta?.store), period: t(doc.meta?.period) };
   const id = getDbSheetId();
   const rows = await readAll();
   const idx = rows.findIndex((r) => t(r?.[0]) === week);
   const stamp = new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
-  const values = [[week, stamp, JSON.stringify({ slots: clean, memo: t(doc.memo) })]];
+  const values = [[week, stamp, JSON.stringify({ slots: clean, slotInfo, meta, memo: t(doc.memo) })]];
   const sheets = await getSheetsClient();
   const range = idx >= 0 ? `'${TAB}'!A${idx + 2}:C${idx + 2}` : `'${TAB}'!A${rows.length + 2}:C${rows.length + 2}`;
   await sheets.spreadsheets.values.update({ spreadsheetId: id, range, valueInputOption: "RAW", requestBody: { values } });

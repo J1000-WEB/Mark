@@ -12,6 +12,12 @@ import { normStoreKey, readShipRtConfig } from "@/lib/shipRtCompute";
 
 const TAB = "VMD_착장지시";
 export const SLOTS = ["메인1", "메인2", "서브1", "서브2"] as const;
+// 2026-12-02 소천님: 메인3·서브3…처럼 칸을 더 늘릴 수 있음
+const SLOT_RE = /^(메인|서브)\d{1,2}$/;
+export function slotOrder(keys: string[]) {
+  const n = (k: string) => (k.startsWith("메인") ? 0 : 100) + (parseInt(k.replace(/\D/g, ""), 10) || 0);
+  return [...new Set(keys)].filter((k) => SLOT_RE.test(k)).sort((a, b) => n(a) - n(b));
+}
 export type SlotName = (typeof SLOTS)[number];
 export type OutfitItem = { style: string; color: string; colorName?: string; name?: string };
 export type OutfitDoc = { week: string; slots: Record<string, OutfitItem[]>; memo?: string; savedAt?: string };
@@ -51,7 +57,8 @@ export function outfitSizes(sizes: string[]) {
 // MARK 2026-12-01 소천님: 착장(디피)하면 팔아야 하니 재고가 넉넉한지도 — 최근 2주 오프라인 판매로 "디피 후 판매 여유" 판정
 export const SALES_DAYS = 14;
 /** 판정 기준(화면에도 그대로 보여줌) */
-export const STOCK_RULE = { goodWeeks: 4, okWeeks: 2, minPerStore: 2, goodPerStoreNoSale: 5 };
+// 2026-12-02 소천님: 착장은 보통 2주 유지 → 3주치 있으면 넉넉, 2~3주 빠듯, 2주 미만 부족
+export const STOCK_RULE = { goodWeeks: 3, okWeeks: 2, minPerStore: 2, goodPerStoreNoSale: 5 };
 
 type SalesAgg = { byStore: Map<string, number>; bySize: Map<string, number>; total: number };
 
@@ -229,7 +236,7 @@ export async function readOutfit(week: string): Promise<OutfitDoc | null> {
 export async function saveOutfit(doc: OutfitDoc) {
   const week = mondayOf(doc.week);
   const clean: Record<string, OutfitItem[]> = {};
-  for (const s of SLOTS) clean[s] = (doc.slots?.[s] || []).filter((i) => i?.style && i?.color).map((i) => ({ style: up(i.style), color: up(i.color), colorName: t(i.colorName), name: t(i.name) }));
+  for (const s of slotOrder([...SLOTS, ...Object.keys(doc.slots || {})])) clean[s] = (doc.slots?.[s] || []).filter((i) => i?.style && i?.color).map((i) => ({ style: up(i.style), color: up(i.color), colorName: t(i.colorName), name: t(i.name) }));
   const id = getDbSheetId();
   const rows = await readAll();
   const idx = rows.findIndex((r) => t(r?.[0]) === week);
@@ -254,7 +261,7 @@ export async function outfitTrend(weekInput: string) {
     if (d <= yest) dates.push(d);
   }
   const keys = new Map<string, { slot: string; style: string; color: string; colorName?: string; name?: string }>();
-  for (const s of SLOTS) for (const it of doc.slots[s] || []) keys.set(`${s}|${it.style}|${it.color}`, { slot: s, ...it });
+  for (const s of slotOrder(Object.keys(doc.slots || {}))) for (const it of doc.slots[s] || []) keys.set(`${s}|${it.style}|${it.color}`, { slot: s, ...it });
   const want = new Set([...keys.values()].map((k) => `${k.style}|${k.color}`));
   const agg = new Map<string, { qty: number; amount: number }[]>();
   const daysPerWeek = weeks.map(() => new Set<string>());

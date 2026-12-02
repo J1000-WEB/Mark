@@ -6,6 +6,12 @@ import { useEffect, useMemo, useState } from "react";
 import ProductThumb from "@/components/ProductThumb";
 
 const SLOTS = ["메인1", "메인2", "서브1", "서브2"] as const;
+// 2026-12-02 소천님: 메인3·서브3… 칸 추가 가능, 순서 = 메인 → 서브(번호순)
+const slotOrder = (keys: string[]) => {
+  const n = (k: string) => (k.startsWith("메인") ? 0 : 100) + (parseInt(k.replace(/\D/g, ""), 10) || 0);
+  return [...new Set(keys)].filter((k) => /^(메인|서브)\d{1,2}$/.test(k)).sort((a, b) => n(a) - n(b));
+};
+const itemKey = (i: { style: string; color: string }) => `${i.style}|${i.color}`;
 type Item = { style: string; color: string; colorName?: string; name?: string };
 type StoreRow = { name: string; sizes: Record<string, number>; total: number; missing: string[]; canFill: string[]; sold: number; sellable: number; weeks: number | null; thin: boolean };
 type Verdict = { level: "good" | "ok" | "low"; weeks: number | null; perStore: number };
@@ -17,7 +23,7 @@ type ColorInfo = {
 type SalesMeta = { from: string; to: string; days: number } | null;
 const VERDICT = {
   good: { label: "재고 넉넉", cls: "bg-emerald-100 text-emerald-700" },
-  ok: { label: "재고 보통", cls: "bg-amber-100 text-amber-700" },
+  ok: { label: "재고 빠듯", cls: "bg-amber-100 text-amber-700" },
   low: { label: "재고 부족", cls: "bg-rose-600 text-white" },
 } as const;
 function VerdictBadge({ v, small }: { v?: Verdict; small?: boolean }) {
@@ -61,7 +67,7 @@ export default function VmdOutfitBoard() {
   const [info, setInfo] = useState<Record<string, Lookup>>({}); // 품번 → 재고 조회 결과
   const [asOf, setAsOf] = useState({ stock: "", wh: "" });
   const [salesMeta, setSalesMeta] = useState<SalesMeta>(null);
-  const [selected, setSelected] = useState<{ style: string; color: string } | null>(null);
+  const [opened, setOpened] = useState<string[]>([]); // 재고 펼친 품번|컬러(아래 재고 카드)
   const [msg, setMsg] = useState("");
 
   async function fetchStyles(styles: string[]) {
@@ -93,13 +99,13 @@ export default function VmdOutfitBoard() {
         if (!alive) return;
         const doc = j.doc;
         const s = emptySlots();
-        if (doc) for (const k of SLOTS) s[k] = doc.slots?.[k] || [];
+        if (doc) for (const k of slotOrder([...SLOTS, ...Object.keys(doc.slots || {})])) s[k] = doc.slots?.[k] || [];
         setSlots(s);
         setMemo(doc?.memo || "");
         setSavedAt(doc?.savedAt || "");
         setDirty(false);
-        setSelected(null);
-        const styles = SLOTS.flatMap((k) => s[k].map((i) => i.style));
+        setOpened([]);
+        const styles = Object.values(s).flatMap((l) => l.map((i) => i.style));
         if (styles.length) await fetchStyles(styles).catch((e) => setMsg(String(e.message || e)));
       })
       .finally(() => alive && setLoadingDoc(false));
@@ -127,8 +133,29 @@ export default function VmdOutfitBoard() {
   const addItem = (slot: string, it: Item) => {
     setSlots((s) => (s[slot].some((x) => x.style === it.style && x.color === it.color) ? s : { ...s, [slot]: [...s[slot], it] }));
     setDirty(true);
-    setSelected({ style: it.style, color: it.color });
+    setOpened((o) => (o.includes(itemKey(it)) ? o : [...o, itemKey(it)])); // 넣으면 재고 카드 바로 펼침
   };
+  const toggleOpen = (k: string) => setOpened((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
+  const addSlot = (kind: "메인" | "서브") => {
+    setSlots((s) => {
+      let n = 1;
+      while (s[`${kind}${n}`]) n++;
+      return { ...s, [`${kind}${n}`]: [] };
+    });
+    setDirty(true);
+  };
+  const removeSlot = (slot: string) => {
+    setSlots((s) => {
+      const c = { ...s };
+      delete c[slot];
+      return c;
+    });
+    setDirty(true);
+  };
+  const order = slotOrder(Object.keys(slots));
+  // 펼친 재고 카드 = 착장 칸 순서대로
+  const openList = order.flatMap((slot) => slots[slot].filter((it) => opened.includes(itemKey(it))).map((it) => ({ slot, it })));
+  const allItems = order.flatMap((slot) => slots[slot]);
   const removeItem = (slot: string, i: number) => {
     setSlots((s) => ({ ...s, [slot]: s[slot].filter((_, k) => k !== i) }));
     setDirty(true);
@@ -173,23 +200,32 @@ export default function VmdOutfitBoard() {
         </div>
       )}
 
-      {/* 슬롯 4칸 */}
+      {/* 착장 칸 */}
       <div className="grid gap-3 md:grid-cols-2">
-        {SLOTS.map((slot) => (
+        {order.map((slot) => (
           <SlotCard
             key={slot}
             slot={slot}
             items={slots[slot]}
             colorInfo={colorInfo}
             productName={(s) => info[s]?.productName || ""}
-            selected={selected}
-            onSelect={setSelected}
+            opened={opened}
+            onToggle={toggleOpen}
+            onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
             onRemove={(i) => removeItem(slot, i)}
             onAdd={(it) => addItem(slot, it)}
             fetchStyles={fetchStyles}
             info={info}
           />
         ))}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" onClick={() => addSlot("메인")} className="rounded-xl border border-dashed border-blue-300 bg-white px-3 py-1.5 text-xs font-black text-blue-700 hover:bg-blue-50">
+          + 메인 칸 추가
+        </button>
+        <button type="button" onClick={() => addSlot("서브")} className="rounded-xl border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-black text-slate-600 hover:bg-slate-50">
+          + 서브 칸 추가
+        </button>
       </div>
 
       <div>
@@ -206,8 +242,32 @@ export default function VmdOutfitBoard() {
         />
       </div>
 
-      {/* 선택한 품번·컬러 매장별 재고 */}
-      {selected && info[selected.style] && <StockDetail look={info[selected.style]} color={selected.color} onColor={(c) => setSelected({ style: selected.style, color: c })} />}
+      {/* 재고 상황 카드(펼친 것만, 각각 독립된 칸) */}
+      {allItems.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="text-base font-black">📦 재고 상황</div>
+            <span className="text-xs text-slate-400">{openList.length ? `${openList.length}개 펼침` : "착장 상품의 \"재고 펼치기\"를 누르면 여기에 카드로 나와요"}</span>
+            <div className="ml-auto flex gap-1">
+              <button type="button" onClick={() => setOpened(allItems.map(itemKey))} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-black text-slate-700">
+                전체 펼치기
+              </button>
+              <button type="button" onClick={() => setOpened([])} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-black text-slate-700">
+                전체 접기
+              </button>
+            </div>
+          </div>
+          {openList.map(({ slot, it }) =>
+            info[it.style] ? (
+              <StockDetail key={`${slot}|${itemKey(it)}`} slot={slot} look={info[it.style]} color={it.color} onClose={() => toggleOpen(itemKey(it))} />
+            ) : (
+              <div key={`${slot}|${itemKey(it)}`} className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-400">
+                {it.style} {it.color} 재고 불러오는 중…
+              </div>
+            ),
+          )}
+        </div>
+      )}
 
       {/* 판매 추이 */}
       {savedAt && <TrendPanel week={week} reloadKey={trendKey} />}
@@ -220,8 +280,9 @@ function SlotCard({
   items,
   colorInfo,
   productName,
-  selected,
-  onSelect,
+  opened,
+  onToggle,
+  onRemoveSlot,
   onRemove,
   onAdd,
   fetchStyles,
@@ -231,8 +292,9 @@ function SlotCard({
   items: Item[];
   colorInfo: (s: string, c: string) => ColorInfo | undefined;
   productName: (s: string) => string;
-  selected: { style: string; color: string } | null;
-  onSelect: (v: { style: string; color: string }) => void;
+  opened: string[];
+  onToggle: (k: string) => void;
+  onRemoveSlot?: () => void;
   onRemove: (i: number) => void;
   onAdd: (it: Item) => void;
   fetchStyles: (s: string[]) => Promise<void>;
@@ -242,6 +304,8 @@ function SlotCard({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [picking, setPicking] = useState<string>(""); // 컬러 고르는 중인 품번
+  const [addingRaw, setAdding] = useState(false); // "+ 상품 추가" 눌러야 입력칸(빈 칸은 바로 입력칸)
+  const adding = addingRaw || items.length === 0;
   const main = slot.startsWith("메인");
 
   async function lookup() {
@@ -263,14 +327,19 @@ function SlotCard({
     <div className={`rounded-2xl border bg-white p-3 shadow-sm ${main ? "border-blue-200" : "border-slate-200"}`}>
       <div className="mb-2 flex items-center gap-2">
         <span className={`rounded-lg px-2 py-0.5 text-sm font-black ${main ? "bg-blue-600 text-white" : "bg-slate-700 text-white"}`}>{slot}</span>
-        <span className="text-xs text-slate-400">{items.length ? `${items.length}개 품번` : "비어 있어요"}</span>
+        <span className="text-xs text-slate-400">{items.length ? `${items.length}개 상품` : "비어 있어요"}</span>
+        {onRemoveSlot && (
+          <button type="button" onClick={onRemoveSlot} className="ml-auto text-xs text-slate-300 hover:text-rose-500" title="빈 칸 지우기">
+            칸 지우기
+          </button>
+        )}
       </div>
       <div className="space-y-1.5">
         {items.map((it, i) => {
           const ci = colorInfo(it.style, it.color);
-          const on = selected?.style === it.style && selected?.color === it.color;
+          const on = opened.includes(itemKey(it));
           return (
-            <div key={`${it.style}|${it.color}`} onClick={() => onSelect({ style: it.style, color: it.color })} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-2 py-1.5 ${on ? "border-blue-400 bg-blue-50" : "border-slate-100 hover:bg-slate-50"}`}>
+            <div key={itemKey(it)} className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-100"}`}>
               <ProductThumb styleCode={it.style} size={44} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-black">
@@ -290,10 +359,14 @@ function SlotCard({
               </div>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRemove(i);
-                }}
+                onClick={() => onToggle(itemKey(it))}
+                className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-black ${on ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+              >
+                {on ? "재고 접기" : "재고 펼치기"}
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemove(i)}
                 className="rounded-lg px-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500"
                 title="빼기"
               >
@@ -303,8 +376,14 @@ function SlotCard({
           );
         })}
       </div>
+      {!adding ? (
+        <button type="button" onClick={() => setAdding(true)} className={`mt-2 w-full rounded-xl border border-dashed py-1.5 text-sm font-black ${main ? "border-blue-300 text-blue-700 hover:bg-blue-50" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+          + 상품 추가
+        </button>
+      ) : (
       <div className="mt-2 flex gap-1.5">
         <input
+          autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && lookup()}
@@ -314,7 +393,21 @@ function SlotCard({
         <button type="button" onClick={lookup} disabled={busy} className="rounded-lg bg-slate-100 px-3 text-sm font-black text-slate-700 disabled:opacity-50">
           {busy ? "조회 중…" : "조회"}
         </button>
+        {items.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setAdding(false);
+              setPicking("");
+              setQ("");
+            }}
+            className="rounded-lg px-2 text-xs text-slate-400"
+          >
+            취소
+          </button>
+        )}
       </div>
+      )}
       {err && <div className="mt-1 text-xs font-bold text-rose-600">{err}</div>}
       {look && (
         <div className="mt-2 rounded-xl bg-slate-50 p-2">
@@ -328,7 +421,7 @@ function SlotCard({
           </div>
           {look.colors.length ? (
             <div className="flex flex-wrap gap-1">
-              <span className="w-full text-[11px] text-slate-400">컬러를 누르면 이 착장에 들어가요</span>
+              <span className="w-full text-[11px] text-slate-400">컬러를 누르면 이 칸에 들어가요(여러 개 넣을 수 있어요)</span>
               {look.colors.map((c) => (
                 <button
                   key={c.color}
@@ -338,6 +431,7 @@ function SlotCard({
                     onAdd({ style: look.style, color: c.color, colorName: c.colorName, name: look.productName });
                     setPicking("");
                     setQ("");
+                    setAdding(false);
                   }}
                   className="rounded-lg bg-white px-2 py-1 text-xs font-bold ring-1 ring-slate-200 hover:ring-blue-400"
                 >
@@ -358,14 +452,40 @@ function SlotCard({
   );
 }
 
-function StockDetail({ look, color, onColor }: { look: Lookup; color: string; onColor: (c: string) => void }) {
-  const ci = look.colors.find((c) => c.color === color) || look.colors[0];
+function StockDetail({ slot, look, color, onClose }: { slot: string; look: Lookup; color: string; onClose: () => void }) {
+  const [view, setView] = useState(color); // 카드 안에서 다른 컬러도 볼 수 있음(착장은 그대로)
+  const onColor = setView;
+  const ci = look.colors.find((c) => c.color === view) || look.colors[0];
   const [onlyMissing, setOnlyMissing] = useState(false);
   if (!ci) return null;
   const rows = onlyMissing ? ci.stores.filter((s) => s.missing.length) : ci.stores;
   const tot = Object.fromEntries(ci.sizes.map((s) => [s, ci.stores.reduce((a, r) => a + (r.sizes[s] || 0), 0)]));
+  const fillStores = ci.stores.filter((r) => r.missing.length && r.canFill.length === r.missing.length);
+  const partStores = ci.stores.filter((r) => r.missing.length && r.canFill.length && r.canFill.length < r.missing.length);
+  const rtStores = ci.stores.filter((r) => r.missing.length && !r.canFill.length);
+  const thin = ci.stores.filter((r) => r.thin && r.total > 0 && !r.missing.length);
+  const main = slot.startsWith("메인");
+  const short = (n: string) => n.replace(/^오프라인_/, "");
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className={`rounded-2xl border-2 bg-white p-4 shadow-sm ${ci.verdict?.level === "low" ? "border-rose-200" : main ? "border-blue-200" : "border-slate-200"}`}>
+      {/* 카드 머리: 어느 착장 칸인지 + 대응 요약 + 닫기 */}
+      <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2">
+        <span className={`rounded-lg px-2 py-0.5 text-xs font-black text-white ${main ? "bg-blue-600" : "bg-slate-700"}`}>{slot}</span>
+        <span className="text-sm font-black">
+          {look.style} {color}
+        </span>
+        {view !== color && <span className="text-[11px] text-amber-600">({ci.color} 컬러 보는 중 · 착장은 {color})</span>}
+        <VerdictBadge v={ci.verdict} />
+        <button type="button" onClick={onClose} className="ml-auto rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-black text-slate-600 hover:bg-slate-200">
+          접기 ✕
+        </button>
+      </div>
+      <div className="mb-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+        <ActionBox tone="emerald" title={`창고에서 투입 (${fillStores.length}곳)`} names={fillStores.map((r) => `${short(r.name)} ${r.canFill.join("·")}`)} empty="없음" />
+        <ActionBox tone="amber" title={`일부만 창고 투입 (${partStores.length}곳)`} names={partStores.map((r) => `${short(r.name)} ${r.canFill.join("·")}만 · ${r.missing.filter((x) => !r.canFill.includes(x)).join("·")} RT`)} empty="없음" />
+        <ActionBox tone="rose" title={`RT 필요 (${rtStores.length}곳)`} names={rtStores.map((r) => `${short(r.name)} ${r.missing.join("·")}`)} empty="없음" />
+        <ActionBox tone="slate" title={`디피 빼면 3장 미만 (${thin.length}곳)`} names={thin.map((r) => `${short(r.name)} ${r.sellable}장`)} empty="없음" />
+      </div>
       <div className="flex flex-wrap items-start gap-3">
         <ProductThumb styleCode={look.style} size={96} />
         <div>
@@ -427,7 +547,7 @@ function StockDetail({ look, color, onColor }: { look: Lookup; color: string; on
                 ))}
                 <td className="px-2 py-1.5 text-right font-black tabular-nums">{num(r.total)}</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">{r.sold ? num(r.sold) : <span className="text-slate-300">0</span>}</td>
-                <td className={`px-2 py-1.5 text-right tabular-nums ${r.weeks != null && r.weeks < 2 ? "font-black text-rose-600" : ""}`}>
+                <td className={`px-2 py-1.5 text-right tabular-nums ${r.weeks != null && r.weeks < 2 ? "font-black text-rose-600" : r.weeks != null && r.weeks < 3 ? "font-bold text-amber-600" : ""}`}>
                   {r.weeks != null ? `${r.weeks}주` : <span className="text-slate-300">—</span>}
                 </td>
                 <td className="whitespace-nowrap px-2 py-1.5">
@@ -464,6 +584,16 @@ function StockDetail({ look, color, onColor }: { look: Lookup; color: string; on
   );
 }
 
+function ActionBox({ tone, title, names, empty }: { tone: "emerald" | "amber" | "rose" | "slate"; title: string; names: string[]; empty: string }) {
+  const c = { emerald: "border-emerald-200 bg-emerald-50 text-emerald-800", amber: "border-amber-200 bg-amber-50 text-amber-800", rose: "border-rose-200 bg-rose-50 text-rose-800", slate: "border-slate-200 bg-slate-50 text-slate-700" }[tone];
+  return (
+    <div className={`rounded-xl border p-2 ${c}`}>
+      <div className="font-black">{title}</div>
+      <div className="mt-0.5 leading-relaxed">{names.length ? names.join(", ") : <span className="opacity-50">{empty}</span>}</div>
+    </div>
+  );
+}
+
 function StockSummary({ ci, storeCount }: { ci: ColorInfo; storeCount: number }) {
   if (!ci.verdict) return null;
   const v = ci.verdict;
@@ -482,7 +612,7 @@ function StockSummary({ ci, storeCount }: { ci: ColorInfo; storeCount: number })
         <span className="text-right font-black">{num(ci.sellable)}장 (매장당 {v.perStore})</span>
         <span className="text-slate-500">최근 2주 판매</span>
         <span className="text-right font-bold">{num(ci.sold)}장 (주 {num(ci.weekly)})</span>
-        <span className="text-slate-500">버틸 수 있는 기간</span>
+        <span className="text-slate-500">버틸 수 있는 기간(3주 기준)</span>
         <span className="text-right font-black">{v.weeks == null ? "판매 없음" : `${v.weeks}주`}</span>
       </div>
       <div className="mt-1.5 border-t border-black/5 pt-1.5">
@@ -491,13 +621,13 @@ function StockSummary({ ci, storeCount }: { ci: ColorInfo; storeCount: number })
           return (
             <span key={s} className="mr-2">
               <b>{s}</b> {num(tw?.stock || 0)}장 · 2주 {num(ci.soldBySize?.[s] || 0)}
-              {tw?.weeks != null ? <b className={tw.weeks < 2 ? "text-rose-600" : ""}> · {tw.weeks}주</b> : ""}
+              {tw?.weeks != null ? <b className={tw.weeks < 2 ? "text-rose-600" : tw.weeks < 3 ? "text-amber-600" : ""}> · {tw.weeks}주</b> : ""}
             </span>
           );
         })}
       </div>
       {ci.thinStores > 0 && <div className="mt-1 font-bold text-amber-700">디피 빼면 3장도 안 남는 매장 {ci.thinStores}곳</div>}
-      <div className="mt-1 text-[10px] text-slate-400">넉넉 4주↑ · 보통 2~4주 · 부족 2주 미만 또는 매장당 2장 미만(판매 없으면 매장당 5장↑ 넉넉)</div>
+      <div className="mt-1 text-[10px] text-slate-400">착장 2주 유지 기준 · 넉넉 3주↑ · 빠듯 2~3주 · 부족 2주 미만 또는 매장당 2장 미만(판매 없으면 매장당 5장↑ 넉넉)</div>
     </div>
   );
 }
@@ -555,7 +685,7 @@ function TrendPanel({ week, reloadKey }: { week: string; reloadKey: number }) {
               </tr>
             </thead>
             <tbody>
-              {SLOTS.map((slot) => {
+              {slotOrder(items.map((i) => i.slot)).map((slot) => {
                 const list = items.filter((i) => i.slot === slot);
                 if (!list.length) return null;
                 const sum = weeks.map((_, wi) => list.reduce((a, i) => ({ qty: a.qty + i.byWeek[wi].qty, amount: a.amount + i.byWeek[wi].amount }), { qty: 0, amount: 0 }));

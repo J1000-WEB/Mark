@@ -486,7 +486,7 @@ function SlotCard({
   const look = picking ? info[picking] : null;
 
   return (
-    <div className={`rounded-2xl border bg-white p-3 shadow-sm ${st.border}`}>
+    <div className={`min-w-0 rounded-2xl border bg-white p-3 shadow-sm ${st.border}`}>
       <div className="mb-2 flex items-center gap-2">
         <span className={`rounded-lg px-2 py-0.5 text-sm font-black ${st.tag}`}>{slot}</span>
         <span className="text-xs text-slate-400">{items.length ? `${items.length}개 상품` : "비어 있어요"}</span>
@@ -550,7 +550,7 @@ function SlotCard({
           const ci = colorInfo(it.style, it.color);
           const on = opened.includes(itemKey(it));
           return (
-            <div key={itemKey(it)} className={`rounded-xl border px-2 py-1.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-100"}`}>
+            <div key={itemKey(it)} className={`min-w-0 rounded-xl border px-2 py-1.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-100"}`}>
             <div className="flex items-center gap-2">
               <ProductThumb styleCode={it.style} color={it.color} size={cols === 2 ? 120 : 100} />
               <div className="min-w-0 flex-1">
@@ -924,7 +924,7 @@ function PicPicker({ style, color, value, onPick }: { style: string; color: stri
       type="button"
       onClick={() => onPick(u === value ? "" : u)}
       title={`${kind} — 누르면 PPT에 이 사진(다시 누르면 자동)`}
-      className={`h-24 w-[72px] shrink-0 overflow-hidden rounded-lg bg-slate-50 ${u === value ? "ring-4 ring-violet-500" : "ring-1 ring-slate-200 hover:ring-violet-300"}`}
+      className={`h-20 w-[60px] shrink-0 overflow-hidden rounded-lg bg-slate-50 ${u === value ? "ring-4 ring-violet-500" : "ring-1 ring-slate-200 hover:ring-violet-300"}`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={u} alt="" loading="lazy" className="h-full w-full object-contain" />
@@ -943,7 +943,7 @@ function PicPicker({ style, color, value, onPick }: { style: string; color: stri
       <div>
         <div className="mb-0.5 text-[10px] font-black text-slate-500">제품컷 {d.cuts.length ? `${d.cuts.length}장 (컬러 구분 없음)` : "없음"}</div>
         {d.cuts.length > 0 && (
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-1.5">
             {d.cuts.map((u) => (
               <Pic key={u} u={u} kind="제품컷" />
             ))}
@@ -953,7 +953,7 @@ function PicPicker({ style, color, value, onPick }: { style: string; color: stri
       <div>
         <div className="mb-0.5 text-[10px] font-black text-slate-500">모델컷 ({color}) {model.length ? `${model.length}장` : "없음"}</div>
         {model.length > 0 && (
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-1.5">
             {model.map((u) => (
               <Pic key={u} u={u} kind="모델컷" />
             ))}

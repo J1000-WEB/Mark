@@ -649,7 +649,9 @@
   **2026-12-02 소천님**: 기준을 **3주**로(착장은 보통 2주 유지) — 넉넉 3주↑ · 빠듯 2~3주 · 부족 2주 미만. 칸마다 "+ 상품 추가" 버튼, "+ 메인/서브 칸 추가"(메인3·서브3…, 빈 추가 칸은 지우기),
   상품마다 "재고 펼치기" → 아래 "📦 재고 상황"에 독립 카드(착장 칸 순서, 전체 펼치기/접기): 대응 요약(창고 투입 / 일부만 창고 + RT / RT 필요 / 디피 빼면 3장 미만 매장) + 요약 + 매장 표.
 - 저장 MARK_DB `VMD_착장지시`(A 주차 월요일·B 저장시각·C JSON {slots, memo}), GET `?list=1`·`?week=`, POST {week,slots,memo}.
-- 판매 추이 GET `?trend=주차`: 지시 주 −2~+3주(어제까지) 품번+컬러별 오프라인 판매(readOfflineSalesRows, isPromoExcludedStore 제외), 슬롯 합계, 수량/금액.
+- **2026-12-02 하위 탭(`components/VmdTabs.tsx`, SideSubTabs)**: **착장**(VmdOutfitBoard, 칸 머리 오른쪽 "+ 상품 추가", 재고 펼치면 카드로 스크롤) / **성과**(`components/VmdPerformancePanel.tsx`, GET `?perf=주차` =
+  저장된 착장의 지시 주·다음 주·다다음 주 품번+컬러 오프라인 판매, 지시 주 대비 증감 — 소천님: 지시하면 다음 주에 반영되니까). 예전 `?trend=`(−2~+3주)는 API에 남음.
+  판매 읽기(보관 시트, 30초쯤)는 서버 메모리 10분 캐시(`cachedSales`).
 
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)
 

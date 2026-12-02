@@ -11,6 +11,7 @@ export async function GET(req: Request) {
   try {
     if (sp.get("style")) return NextResponse.json({ ok: true, ...(await lookupStyles(sp.get("style")!.split(","))) }, H); // 쉼표로 여러 품번
     if (sp.get("list")) return NextResponse.json({ ok: true, items: (await listOutfits()).map((d) => ({ week: d.week, savedAt: d.savedAt, count: Object.values(d.slots).reduce((a, l) => a + l.length, 0) })) }, H);
+    if (sp.get("perf")) return NextResponse.json({ ok: true, ...(await outfitTrend(sp.get("perf")!, [0, 1, 2], true)) }, H); // 성과: 지시 주·다음 주·다다음 주
     if (sp.get("trend")) return NextResponse.json({ ok: true, ...(await outfitTrend(sp.get("trend")!)) }, H);
     if (sp.get("week")) return NextResponse.json({ ok: true, doc: await readOutfit(mondayOf(sp.get("week")!)) }, H);
     return NextResponse.json({ ok: false, error: "style·week·list·trend 중 하나가 필요해요" }, { status: 400 });

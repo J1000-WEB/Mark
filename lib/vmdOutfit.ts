@@ -66,7 +66,7 @@ async function readRecentSales(styles: Set<string>, storeNames: string[]) {
   const yest = addDays(kstToday(), -1);
   const dates = Array.from({ length: SALES_DAYS }, (_, i) => addDays(yest, -i)).reverse();
   const [{ rows }, cfg, master] = await Promise.all([
-    readOfflineSalesRows(dates, { maxGap: 400 }),
+    cachedSales(dates),
     readShipRtConfig().catch(() => null),
     loadChannelMaster().catch(() => new Map()),
   ]);
@@ -97,6 +97,19 @@ async function readRecentSales(styles: Set<string>, storeNames: string[]) {
     if (sn) a.byStore.set(sn, (a.byStore.get(sn) || 0) + r.qty);
   }
   return { sales: out, from: dates[0], to: yest, days: days.size };
+}
+
+// 판매 읽기는 보관 시트라 30초 넘게 걸림 → 같은 날짜 묶음은 10분 동안 다시 안 읽음(서버 메모리)
+const salesCache = new Map<string, { at: number; p: ReturnType<typeof readOfflineSalesRows> }>();
+function cachedSales(dates: string[]) {
+  const k = dates.join(",");
+  const hit = salesCache.get(k);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.p;
+  const p = readOfflineSalesRows(dates, { maxGap: 400 });
+  p.catch(() => salesCache.delete(k));
+  salesCache.set(k, { at: Date.now(), p });
+  if (salesCache.size > 6) salesCache.delete(salesCache.keys().next().value as string);
+  return p;
 }
 
 /** 품번 여러 개 한 번에 조회(시트는 한 번만 읽음) */
@@ -249,12 +262,13 @@ export async function saveOutfit(doc: OutfitDoc) {
 }
 
 /** 저장된 착장 품번·컬러의 주별 오프라인 판매(지시 주 −2 ~ +3주, 어제까지) */
-export async function outfitTrend(weekInput: string) {
+/** offsets: 지시 주 기준 몇 주(0 = 지시 주). 성과 탭은 [0,1,2] — 지시하면 다음 주부터 반영(소천님 2026-12-02) */
+export async function outfitTrend(weekInput: string, offsets: number[] = [-2, -1, 0, 1, 2, 3], keepFuture = false) {
   const week = mondayOf(weekInput);
   const doc = await readOutfit(week);
-  if (!doc) return { week, weeks: [], items: [] };
+  if (!doc) return { week, weeks: [], items: [], memo: "", savedAt: "" };
   const yest = addDays(kstToday(), -1);
-  const weeks = [-2, -1, 0, 1, 2, 3].map((k) => addDays(week, k * 7)).filter((w) => w <= yest);
+  const weeks = offsets.map((k) => addDays(week, k * 7)).filter((w) => keepFuture || w <= yest);
   const dates: string[] = [];
   for (const w of weeks) for (let i = 0; i < 7; i++) {
     const d = addDays(w, i);
@@ -267,7 +281,7 @@ export async function outfitTrend(weekInput: string) {
   const daysPerWeek = weeks.map(() => new Set<string>());
   if (dates.length && want.size) {
     const master = await loadChannelMaster().catch(() => new Map());
-    const { rows } = await readOfflineSalesRows(dates, { maxGap: 400 });
+    const { rows } = await cachedSales(dates);
     const ex = new Map<string, boolean>();
     for (const r of rows) {
       const wi = weeks.findIndex((w) => r.date >= w && r.date <= addDays(w, 6));
@@ -285,5 +299,5 @@ export async function outfitTrend(weekInput: string) {
     }
   }
   const items = [...keys.values()].map((k) => ({ ...k, byWeek: agg.get(`${k.style}|${k.color}`) || weeks.map(() => ({ qty: 0, amount: 0 })) }));
-  return { week, weeks: weeks.map((w, i) => ({ start: w, rel: Math.round((Date.parse(w) - Date.parse(week)) / (7 * 864e5)), days: daysPerWeek[i].size })), items };
+  return { week, memo: doc.memo || "", savedAt: doc.savedAt || "", weeks: weeks.map((w, i) => ({ start: w, rel: Math.round((Date.parse(w) - Date.parse(week)) / (7 * 864e5)), days: daysPerWeek[i].size })), items };
 }

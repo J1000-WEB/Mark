@@ -19,6 +19,8 @@ export async function GET(req: Request) {
 
     const target = new URL(`${GI_BOARD_BASE}/images`);
     if (code) target.searchParams.set("code", code);
+    // MARK 2026-12-02: 누끼컷 확인용 — shot 등 다른 조건도 그대로 넘김(응답 기본 shot=model)
+    for (const [k, v] of url.searchParams) if (k !== "code") target.searchParams.set(k, v);
 
     const res = await fetch(target.toString(), {
       headers: { "x-archive-token": token },

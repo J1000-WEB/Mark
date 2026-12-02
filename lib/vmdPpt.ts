@@ -2,7 +2,7 @@
 //  1장 HG DISPLAY GUIDE(매장 도면 + M·S 칸별 행거 전개 아이템 + 운영 가이드)
 //  2장 HG DISPLAY RULE(상시 적용 — 원본 슬라이드 그림 그대로)
 //  3·4장 MNQ GUIDE WOMAN / MAN(여MQ·남MQ 칸이 있을 때만)
-//  상품 사진 = 제품컷(gi-board productCuts, 컬러 하나뿐인 품번만 — 제품컷은 컬러 구분이 없음) → 없으면 그 컬러 모델컷
+//  상품 사진 = 제품컷 첫 장(gi-board productCuts cut_0, 컬러 구분 없음) → 없으면 그 컬러 모델컷
 import fs from "node:fs";
 import path from "node:path";
 import PptxGenJS from "pptxgenjs";
@@ -89,8 +89,8 @@ async function pictureFor(it: OutfitItem, cache: Map<string, any>): Promise<Pic 
   if (!p) return null;
   const colors: any[] = p.colors || [];
   const cuts: string[] = (p.productCuts || []).map((x: any) => (typeof x === "string" ? x : x?.url)).filter(Boolean);
-  // 제품컷은 컬러 구분이 없어서 컬러가 하나뿐인 품번만 씀
-  if (cuts.length && colors.length <= 1) {
+  // 2026-12-02 소천님: PPT는 제품컷 첫 장(cut_0) 우선(컬러 구분은 없음) → 없으면 그 컬러 모델컷
+  if (cuts.length) {
     const pic = await fetchPic(cuts[0], "제품컷");
     if (pic) return pic;
   }

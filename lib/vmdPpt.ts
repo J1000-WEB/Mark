@@ -92,15 +92,19 @@ async function pictureFor(it: OutfitItem, cache: Map<string, any>): Promise<Pic 
   const cuts: string[] = (p.productCuts || []).map((x: any) => (typeof x === "string" ? x : x?.url)).filter(Boolean);
   // 화면에서 직접 고른 사진(그 품번의 제품컷·모델컷 목록에 있는 주소만 — 아무 주소나 받지 않음)
   if (it.pic) {
-    const known = new Set<string>([...cuts, ...colors.flatMap((c) => [c.hero, ...(c.shots || [])]), p.hero].filter(Boolean));
+    const known = new Set<string>([...cuts, ...colors.flatMap((c) => [c.hero, ...(c.shots || []), ...(c.productCuts || [])]), p.hero].filter(Boolean));
     if (known.has(it.pic)) {
       const pic = await fetchPic(it.pic, cuts.includes(it.pic) ? "제품컷" : "모델컷");
       if (pic) return pic;
     }
   }
-  // 2026-12-02 소천님: PPT는 제품컷 첫 장(cut_0) 우선(컬러 구분은 없음) → 없으면 그 컬러 모델컷
-  if (cuts.length) {
-    const pic = await fetchPic(cuts[0], "제품컷");
+  // 2026-12-02 소천님: 기본 = 제품컷 1번 — 이사님 갤러리가 제품컷에 컬러를 붙임(colors[].productCuts)
+  //  → 그 컬러 제품컷 첫 장 → 컬러 없는 공통 제품컷 → 그 컬러 착장컷
+  const cutColors: (string | null)[] = p.productCutColors || [];
+  const mine = colors.find((x) => String(x.colorCode).toUpperCase() === it.color.toUpperCase());
+  const cut = mine?.productCuts?.[0] || cuts.find((_, i) => !cutColors[i]);
+  if (cut) {
+    const pic = await fetchPic(cut, "제품컷");
     if (pic) return pic;
   }
   const c = colors.find((x) => String(x.colorCode).toUpperCase() === it.color.toUpperCase());

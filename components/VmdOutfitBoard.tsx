@@ -893,7 +893,8 @@ function StockSummary({ ci, storeCount }: { ci: ColorInfo; storeCount: number })
 }
 
 // PPT에 넣을 사진 고르기 — 펼쳤을 때만 그 품번 사진 목록을 받음(제품컷 + 이 컬러 모델컷)
-const picListCache = new Map<string, Promise<{ cuts: string[]; colors: { code: string; shots: string[] }[] }>>();
+type PicList = { cuts: string[]; cutColors: (string | null)[]; colors: { code: string; shots: string[] }[] };
+const picListCache = new Map<string, Promise<PicList>>();
 function loadPics(style: string) {
   if (!picListCache.has(style))
     picListCache.set(
@@ -901,15 +902,16 @@ function loadPics(style: string) {
       fetch(`/api/product-images?code=${encodeURIComponent(style)}&shot=cut`)
         .then((r) => r.json())
         .then((j) => ({
-          cuts: (j?.product?.productCuts || []).map((x: any) => (typeof x === "string" ? x : x?.url)).filter(Boolean),
+          cuts: (j?.product?.productCuts || []).map((x: any) => (typeof x === "string" ? x : x?.url)),
+          cutColors: (j?.product?.productCutColors || []).map((x: any) => (x ? String(x).toUpperCase() : null)),
           colors: (j?.product?.colors || []).map((c: any) => ({ code: String(c.colorCode || "").toUpperCase(), shots: (c.shots?.length ? c.shots : [c.hero]).filter(Boolean) })),
         }))
-        .catch(() => ({ cuts: [], colors: [] })),
+        .catch(() => ({ cuts: [], cutColors: [], colors: [] })),
     );
   return picListCache.get(style)!;
 }
 function PicPicker({ style, color, value, onPick }: { style: string; color: string; value: string; onPick: (u: string) => void }) {
-  const [d, setD] = useState<{ cuts: string[]; colors: { code: string; shots: string[] }[] } | null>(null);
+  const [d, setD] = useState<PicList | null>(null);
   useEffect(() => {
     let alive = true;
     loadPics(style).then((x) => alive && setD(x));
@@ -919,6 +921,14 @@ function PicPicker({ style, color, value, onPick }: { style: string; color: stri
   }, [style]);
   if (!d) return <div className="mt-1 text-[11px] text-slate-400">사진 불러오는 중…</div>;
   const model = d.colors.find((c) => c.code === color.toUpperCase())?.shots || [];
+  // 제품컷: 이 컬러 → 공통(컬러 모름) → 다른 컬러(갤러리 컬러 태그가 틀릴 수 있어 같이 보여줌)
+  const C = color.toUpperCase();
+  const cutsOf = (f: (c: string | null) => boolean) => d.cuts.filter((u, i) => u && f(d.cutColors[i] ?? null));
+  const groups: [string, string[]][] = [
+    [`제품컷 (${C})`, cutsOf((c) => c === C)],
+    ["공통 제품컷 (컬러 모름)", cutsOf((c) => !c)],
+    ["다른 컬러 제품컷", cutsOf((c) => !!c && c !== C)],
+  ];
   const Pic = ({ u, kind }: { u: string; kind: string }) => (
     <button
       type="button"
@@ -933,23 +943,28 @@ function PicPicker({ style, color, value, onPick }: { style: string; color: stri
   return (
     <div className="mt-1 space-y-1.5 rounded-lg bg-slate-50 p-2">
       <div className="flex items-center gap-2 text-[10px] text-slate-500">
-        사진을 누르면 PPT에 그 사진이 들어가요
+        사진을 누르면 PPT에 그 사진이 들어가요 (안 고르면 이 컬러 제품컷 1번)
         {value && (
           <button type="button" onClick={() => onPick("")} className="rounded bg-white px-1.5 font-bold text-slate-600 ring-1 ring-slate-200">
             자동으로 되돌리기
           </button>
         )}
       </div>
-      <div>
-        <div className="mb-0.5 text-[10px] font-black text-slate-500">제품컷 {d.cuts.length ? `${d.cuts.length}장 (컬러 구분 없음)` : "없음"}</div>
-        {d.cuts.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {d.cuts.map((u) => (
-              <Pic key={u} u={u} kind="제품컷" />
-            ))}
+      {!d.cuts.length && <div className="text-[10px] font-black text-slate-400">제품컷 없음</div>}
+      {groups
+        .filter(([, us]) => us.length)
+        .map(([label, us]) => (
+          <div key={label}>
+            <div className="mb-0.5 text-[10px] font-black text-slate-500">
+              {label} {us.length}장
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {us.map((u) => (
+                <Pic key={u} u={u} kind="제품컷" />
+              ))}
+            </div>
           </div>
-        )}
-      </div>
+        ))}
       <div>
         <div className="mb-0.5 text-[10px] font-black text-slate-500">모델컷 ({color}) {model.length ? `${model.length}장` : "없음"}</div>
         {model.length > 0 && (

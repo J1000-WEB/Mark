@@ -667,6 +667,10 @@
   **사진 직접 고르기(같은 날)**: 착장 칸 상품마다 "📷 PPT 사진" 펼치면 그 품번 제품컷 전부 + 그 컬러 모델컷 10장(펼칠 때만 불러옴) → 누르면 item.pic으로 저장, PPT는 pic 1순위
   (서버는 그 품번 사진 목록에 있는 주소만 받음), 다시 누르거나 "자동으로 되돌리기" = 자동. 컬러 바꾸면 pic 지움.
   응답 헤더 X-Pic-Kinds(제품컷/모델컷/없음 개수). 글꼴 Pretendard. pptxgenjs 4.0.1.
+- **이사님 갤러리 정리(2026-12-02, 이사님 안내 PDF "상품 이미지(프로덕트 갤러리) 변경 안내")**: 26FW 260품번 중 210품번 제품컷(누끼), 제품컷마다 컬러(`productCutColors`, `colors[].productCuts`, 모르면 null),
+  `shot=cut` 대표 hero = 잘 팔린 밝은 컬러 누끼(`heroColor`), `?color=` 한 컬러만. 26SS 이전 컬러는 사진 색 추정(틀릴 수 있음 — 틀리면 품번·cut 번호를 이사님께).
+  → **기본 사진 = 제품컷 1번**(소천님): `ProductThumb`(대시보드 전체 상품 사진)이 `shot=cut`으로 받아 color 있으면 그 컬러 제품컷 첫 장 → 공통(컬러 null) 제품컷 → 그 컬러 착장컷, color 없으면 대표 누끼.
+  누끼는 object-contain·흰 바탕. `.thumb.jpg`는 `?v=` 앞에 끼움(예전엔 안 먹었음). VMD PPT도 같은 순서(직접 고른 pic 1순위). 사진 고르기 = 이 컬러/공통/다른 컬러 제품컷 + 그 컬러 모델컷.
 
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)
 

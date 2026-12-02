@@ -406,7 +406,7 @@ function SlotCard({
           const on = opened.includes(itemKey(it));
           return (
             <div key={itemKey(it)} className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-100"}`}>
-              <ProductThumb styleCode={it.style} size={cols === 2 ? 120 : 100} />
+              <ProductThumb styleCode={it.style} color={it.color} size={cols === 2 ? 120 : 100} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-black">
                   {it.style} <span className="text-slate-500">{it.color}</span> <span className="font-normal text-slate-400">{it.colorName || ci?.colorName}</span>
@@ -495,13 +495,19 @@ function SlotCard({
                     setQ("");
                     setAdding(false);
                   }}
-                  className="rounded-lg bg-white px-2 py-1 text-xs font-bold ring-1 ring-slate-200 hover:ring-blue-400"
+                  className="flex items-center gap-2 rounded-lg bg-white p-1.5 pr-2 text-left text-xs font-bold ring-1 ring-slate-200 hover:ring-blue-400"
                 >
-                  {c.color} <span className="font-normal text-slate-400">{c.colorName}</span> · 매장 {num(c.storeTotal)}
-                  {c.missingStores ? <span className="ml-1 text-rose-600">({c.target.join("·")} 없음 {c.missingStores})</span> : null}
-                  <span className="ml-1">
+                  <ProductThumb styleCode={look.style} color={c.color} size={64} />
+                  <div className="space-y-0.5">
+                    <div>
+                      {c.color} <span className="font-normal text-slate-400">{c.colorName}</span>
+                    </div>
+                    <div className="font-normal text-slate-500">
+                      매장 {num(c.storeTotal)}
+                      {c.missingStores ? <span className="ml-1 text-rose-600">({c.target.join("·")} 없음 {c.missingStores})</span> : null}
+                    </div>
                     <VerdictBadge v={c.verdict} small />
-                  </span>
+                  </div>
                 </button>
               ))}
             </div>
@@ -549,7 +555,7 @@ function StockDetail({ slot, look, color, onClose }: { slot: string; look: Looku
         <ActionBox tone="slate" title={`디피 빼면 3장 미만 (${thin.length}곳)`} names={thin.map((r) => `${short(r.name)} ${r.sellable}장`)} empty="없음" />
       </div>
       <div className="flex flex-wrap items-start gap-3">
-        <ProductThumb styleCode={look.style} size={180} />
+        <ProductThumb styleCode={look.style} color={ci.color} size={180} />
         <div>
           <div className="text-lg font-black">
             {look.style} <span className="text-slate-500">{ci.color}</span> <span className="text-sm font-bold text-slate-400">{ci.colorName}</span>

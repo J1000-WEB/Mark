@@ -183,7 +183,7 @@ export default function VmdPerformancePanel() {
                         )}
                         <td className="px-2 py-1.5">
                           <div className="flex items-center gap-2">
-                            <ProductThumb styleCode={r.style} size={72} />
+                            <ProductThumb styleCode={r.style} color={r.color} size={72} />
                             <div className="min-w-0">
                               <div className="whitespace-nowrap font-black">
                                 {r.style} <span className="text-slate-500">{r.color}</span> <span className="font-normal text-slate-400">{r.colorName}</span>

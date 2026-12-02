@@ -29,7 +29,7 @@ const SLOT_STYLE: Record<string, { tag: string; border: string; btn: string }> =
 const slotStyle = (k: string) => SLOT_STYLE[kindOf(k)] || SLOT_STYLE.S;
 const isMq = (k: string) => kindOf(k).endsWith("MQ");
 const itemKey = (i: { style: string; color: string }) => `${i.style}|${i.color}`;
-type Item = { style: string; color: string; colorName?: string; name?: string; tag?: string };
+type Item = { style: string; color: string; colorName?: string; name?: string; tag?: string; pic?: string };
 type SlotInfo = { title?: string; chips?: string[]; note?: string };
 type Meta = { store?: string; period?: string };
 type StoreRow = { name: string; sizes: Record<string, number>; total: number; missing: string[]; canFill: string[]; sold: number; sellable: number; weeks: number | null; thin: boolean };
@@ -198,8 +198,12 @@ export default function VmdOutfitBoard() {
       if (list.some((x, k) => k !== i && x.style === list[i].style && x.color === color)) return s;
       const old = list[i];
       setOpened((o) => o.map((k) => (k === itemKey(old) ? itemKey({ style: old.style, color }) : k)));
-      return { ...s, [slot]: list.map((x, k) => (k === i ? { ...x, color, colorName } : x)) };
+      return { ...s, [slot]: list.map((x, k) => (k === i ? { ...x, color, colorName, pic: undefined } : x)) };
     });
+    setDirty(true);
+  };
+  const setPic = (slot: string, i: number, pic: string) => {
+    setSlots((s) => ({ ...s, [slot]: s[slot].map((x, k) => (k === i ? { ...x, pic: pic || undefined } : x)) }));
     setDirty(true);
   };
   const setTag = (slot: string, i: number, tag: string) => {
@@ -318,6 +322,7 @@ export default function VmdOutfitBoard() {
             onInfo={(v) => setInfoOf(slot, v)}
             onTag={(i, tg) => setTag(slot, i, tg)}
             onColor={(i, c, n) => setColor(slot, i, c, n)}
+            onPic={(i, u) => setPic(slot, i, u)}
             onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
             onRemove={(i) => removeItem(slot, i)}
             onAdd={(it) => addItem(slot, it)}
@@ -359,6 +364,7 @@ export default function VmdOutfitBoard() {
                   onInfo={(v) => setInfoOf(slot, v)}
                   onTag={(i, tg) => setTag(slot, i, tg)}
             onColor={(i, c, n) => setColor(slot, i, c, n)}
+            onPic={(i, u) => setPic(slot, i, u)}
                   onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
                   onRemove={(i) => removeItem(slot, i)}
                   onAdd={(it) => addItem(slot, it)}
@@ -429,6 +435,7 @@ function SlotCard({
   onInfo,
   onTag,
   onColor,
+  onPic,
   onRemoveSlot,
   onRemove,
   onAdd,
@@ -446,6 +453,7 @@ function SlotCard({
   onInfo: (v: SlotInfo) => void;
   onTag: (i: number, tag: string) => void;
   onColor: (i: number, color: string, colorName: string) => void;
+  onPic: (i: number, url: string) => void;
   onRemoveSlot?: () => void;
   onRemove: (i: number) => void;
   onAdd: (it: Item) => void;
@@ -457,6 +465,7 @@ function SlotCard({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [picking, setPicking] = useState<string>(""); // 컬러 고르는 중인 품번
+  const [picOpen, setPicOpen] = useState<string>(""); // PPT 사진 고르는 중인 상품(itemKey)
   const [addingRaw, setAdding] = useState(false); // "+ 상품 추가" 눌러야 입력칸(빈 칸은 바로 입력칸)
   const adding = addingRaw || items.length === 0;
   const st = slotStyle(slot);
@@ -541,7 +550,8 @@ function SlotCard({
           const ci = colorInfo(it.style, it.color);
           const on = opened.includes(itemKey(it));
           return (
-            <div key={itemKey(it)} className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-100"}`}>
+            <div key={itemKey(it)} className={`rounded-xl border px-2 py-1.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-100"}`}>
+            <div className="flex items-center gap-2">
               <ProductThumb styleCode={it.style} color={it.color} size={cols === 2 ? 120 : 100} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-black">
@@ -611,6 +621,15 @@ function SlotCard({
               >
                 ✕
               </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPicOpen(picOpen === itemKey(it) ? "" : itemKey(it))}
+              className={`mt-1 rounded-md px-2 py-0.5 text-[10px] font-black ${it.pic ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+            >
+              📷 PPT 사진 {it.pic ? "(직접 고름)" : "(자동: 제품컷 첫 장)"} {picOpen === itemKey(it) ? "▲" : "▼"}
+            </button>
+            {picOpen === itemKey(it) && <PicPicker style={it.style} color={it.color} value={it.pic || ""} onPick={(u) => onPic(i, u)} />}
             </div>
           );
         })}
@@ -869,6 +888,78 @@ function StockSummary({ ci, storeCount }: { ci: ColorInfo; storeCount: number })
       </div>
       {ci.thinStores > 0 && <div className="mt-1 font-bold text-amber-700">디피 빼면 3장도 안 남는 매장 {ci.thinStores}곳</div>}
       <div className="mt-1 text-[10px] text-slate-400">착장 2주 유지 기준 · 넉넉 3주↑ · 빠듯 2~3주 · 부족 2주 미만 또는 매장당 2장 미만(판매 없으면 매장당 5장↑ 넉넉)</div>
+    </div>
+  );
+}
+
+// PPT에 넣을 사진 고르기 — 펼쳤을 때만 그 품번 사진 목록을 받음(제품컷 + 이 컬러 모델컷)
+const picListCache = new Map<string, Promise<{ cuts: string[]; colors: { code: string; shots: string[] }[] }>>();
+function loadPics(style: string) {
+  if (!picListCache.has(style))
+    picListCache.set(
+      style,
+      fetch(`/api/product-images?code=${encodeURIComponent(style)}&shot=cut`)
+        .then((r) => r.json())
+        .then((j) => ({
+          cuts: (j?.product?.productCuts || []).map((x: any) => (typeof x === "string" ? x : x?.url)).filter(Boolean),
+          colors: (j?.product?.colors || []).map((c: any) => ({ code: String(c.colorCode || "").toUpperCase(), shots: (c.shots?.length ? c.shots : [c.hero]).filter(Boolean) })),
+        }))
+        .catch(() => ({ cuts: [], colors: [] })),
+    );
+  return picListCache.get(style)!;
+}
+function PicPicker({ style, color, value, onPick }: { style: string; color: string; value: string; onPick: (u: string) => void }) {
+  const [d, setD] = useState<{ cuts: string[]; colors: { code: string; shots: string[] }[] } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadPics(style).then((x) => alive && setD(x));
+    return () => {
+      alive = false;
+    };
+  }, [style]);
+  if (!d) return <div className="mt-1 text-[11px] text-slate-400">사진 불러오는 중…</div>;
+  const model = d.colors.find((c) => c.code === color.toUpperCase())?.shots || [];
+  const Pic = ({ u, kind }: { u: string; kind: string }) => (
+    <button
+      type="button"
+      onClick={() => onPick(u === value ? "" : u)}
+      title={`${kind} — 누르면 PPT에 이 사진(다시 누르면 자동)`}
+      className={`h-24 w-[72px] shrink-0 overflow-hidden rounded-lg bg-slate-50 ${u === value ? "ring-4 ring-violet-500" : "ring-1 ring-slate-200 hover:ring-violet-300"}`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={u} alt="" loading="lazy" className="h-full w-full object-contain" />
+    </button>
+  );
+  return (
+    <div className="mt-1 space-y-1.5 rounded-lg bg-slate-50 p-2">
+      <div className="flex items-center gap-2 text-[10px] text-slate-500">
+        사진을 누르면 PPT에 그 사진이 들어가요
+        {value && (
+          <button type="button" onClick={() => onPick("")} className="rounded bg-white px-1.5 font-bold text-slate-600 ring-1 ring-slate-200">
+            자동으로 되돌리기
+          </button>
+        )}
+      </div>
+      <div>
+        <div className="mb-0.5 text-[10px] font-black text-slate-500">제품컷 {d.cuts.length ? `${d.cuts.length}장 (컬러 구분 없음)` : "없음"}</div>
+        {d.cuts.length > 0 && (
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {d.cuts.map((u) => (
+              <Pic key={u} u={u} kind="제품컷" />
+            ))}
+          </div>
+        )}
+      </div>
+      <div>
+        <div className="mb-0.5 text-[10px] font-black text-slate-500">모델컷 ({color}) {model.length ? `${model.length}장` : "없음"}</div>
+        {model.length > 0 && (
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {model.map((u) => (
+              <Pic key={u} u={u} kind="모델컷" />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

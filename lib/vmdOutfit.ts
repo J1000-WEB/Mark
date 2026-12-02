@@ -20,7 +20,7 @@ export function slotOrder(keys: string[]) {
 }
 export type SlotName = (typeof SLOTS)[number];
 // 2026-12-02 소천님: VMD 가이드 PPT 자동 작성용 — 상품 태그(필수/코디/예시, 마네킹은 TOP/IN), 칸 소제목·컬러칩·하단 문구, 매장·적용기간
-export type OutfitItem = { style: string; color: string; colorName?: string; name?: string; tag?: string };
+export type OutfitItem = { style: string; color: string; colorName?: string; name?: string; tag?: string; pic?: string }; // pic = PPT에 넣을 사진(직접 고른 것, 없으면 자동)
 export type SlotInfo = { title?: string; chips?: string[]; note?: string };
 export type OutfitMeta = { store?: string; period?: string };
 export type OutfitDoc = { week: string; slots: Record<string, OutfitItem[]>; slotInfo?: Record<string, SlotInfo>; meta?: OutfitMeta; memo?: string; savedAt?: string };
@@ -256,7 +256,7 @@ export async function readOutfit(week: string): Promise<OutfitDoc | null> {
 export async function saveOutfit(doc: OutfitDoc) {
   const week = mondayOf(doc.week);
   const clean: Record<string, OutfitItem[]> = {};
-  for (const s of slotOrder([...SLOTS, ...Object.keys(doc.slots || {})])) clean[s] = (doc.slots?.[s] || []).filter((i) => i?.style && i?.color).map((i) => ({ style: up(i.style), color: up(i.color), colorName: t(i.colorName), name: t(i.name), tag: ITEM_TAGS.includes(t(i.tag)) ? t(i.tag) : "" }));
+  for (const s of slotOrder([...SLOTS, ...Object.keys(doc.slots || {})])) clean[s] = (doc.slots?.[s] || []).filter((i) => i?.style && i?.color).map((i) => ({ style: up(i.style), color: up(i.color), colorName: t(i.colorName), name: t(i.name), tag: ITEM_TAGS.includes(t(i.tag)) ? t(i.tag) : "", ...(/^https:\/\/[^\s]{10,400}$/.test(t(i.pic)) ? { pic: t(i.pic) } : {}) }));
   const slotInfo: Record<string, SlotInfo> = {};
   for (const s of Object.keys(clean)) {
     const si = doc.slotInfo?.[s];

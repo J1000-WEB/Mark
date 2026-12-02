@@ -664,6 +664,8 @@
   2장 HG DISPLAY RULE(상시 적용 — 원본 슬라이드 그림 `display-rule.jpg`), 3·4장 MNQ GUIDE WOMAN/MAN(여MQ·남MQ 상품 있을 때, MNQ 1~3, TOP/IN 태그, 하단 문구 기본 "FW 신상 및 시즌 상품연출").
   입력 = 착장 화면 "PPT 정보"(매장 도면 이름·적용기간), 칸마다 소제목·컬러칩(색 고르기)·하단 문구, 상품마다 태그(M·S 필수/코디/예시, MQ TOP/IN) — MARK_DB VMD_착장지시 JSON {slots, slotInfo, meta, memo}.
   **상품 사진**: gi-board에 누끼는 없고 제품컷(productCuts, `shot=cut`, cut_0=전신)은 일부 품번만(예 GF1USH002·WBE4L92519) + **컬러 구분 없음** → (2026-12-02 소천님: 모델컷은 PPT에서 잘 안 보임) **제품컷 있으면 첫 장(cut_0) 무조건**, 없으면 그 컬러 모델컷.
+  **사진 직접 고르기(같은 날)**: 착장 칸 상품마다 "📷 PPT 사진" 펼치면 그 품번 제품컷 전부 + 그 컬러 모델컷 10장(펼칠 때만 불러옴) → 누르면 item.pic으로 저장, PPT는 pic 1순위
+  (서버는 그 품번 사진 목록에 있는 주소만 받음), 다시 누르거나 "자동으로 되돌리기" = 자동. 컬러 바꾸면 pic 지움.
   응답 헤더 X-Pic-Kinds(제품컷/모델컷/없음 개수). 글꼴 Pretendard. pptxgenjs 4.0.1.
 
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)

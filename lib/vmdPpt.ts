@@ -83,12 +83,21 @@ async function fetchPic(url: string, kind: Pic["kind"]): Promise<Pic | null> {
   const mime = buf[0] === 0x89 ? "png" : "jpeg";
   return { data: `data:image/${mime};base64,${buf.toString("base64")}`, w: sz.w, h: sz.h, kind };
 }
+export const picKey = (it: OutfitItem) => `${it.style}|${it.color}|${it.pic || ""}`;
 async function pictureFor(it: OutfitItem, cache: Map<string, any>): Promise<Pic | null> {
   if (!cache.has(it.style)) cache.set(it.style, await fetchProduct(it.style));
   const p = cache.get(it.style);
   if (!p) return null;
   const colors: any[] = p.colors || [];
   const cuts: string[] = (p.productCuts || []).map((x: any) => (typeof x === "string" ? x : x?.url)).filter(Boolean);
+  // 화면에서 직접 고른 사진(그 품번의 제품컷·모델컷 목록에 있는 주소만 — 아무 주소나 받지 않음)
+  if (it.pic) {
+    const known = new Set<string>([...cuts, ...colors.flatMap((c) => [c.hero, ...(c.shots || [])]), p.hero].filter(Boolean));
+    if (known.has(it.pic)) {
+      const pic = await fetchPic(it.pic, cuts.includes(it.pic) ? "제품컷" : "모델컷");
+      if (pic) return pic;
+    }
+  }
   // 2026-12-02 소천님: PPT는 제품컷 첫 장(cut_0) 우선(컬러 구분은 없음) → 없으면 그 컬러 모델컷
   if (cuts.length) {
     const pic = await fetchPic(cuts[0], "제품컷");
@@ -218,7 +227,7 @@ async function guideSlide(pptx: PptxGenJS, doc: OutfitDoc, slots: string[], pics
       const cx = x + (k % cols) * cellW;
       const cy = top + Math.floor(k / cols) * cellH;
       const imgH = cellH - 0.3;
-      addPic(s, pics.get(`${it.style}|${it.color}`) || null, cx + 0.08, cy + 0.08, cellW - 0.16, imgH - 0.08);
+      addPic(s, pics.get(picKey(it)) || null, cx + 0.08, cy + 0.08, cellW - 0.16, imgH - 0.08);
       addTag(s, it.tag, cx + 0.08, cy + 0.03);
       s.addText(`${it.style}${it.color}`, { x: cx, y: cy + imgH, w: cellW, h: 0.22, fontFace: FONT, fontSize: 7, align: "center", valign: "middle", margin: 0 });
     });
@@ -257,7 +266,7 @@ function mnqSlide(pptx: PptxGenJS, doc: OutfitDoc, kind: "여MQ" | "남MQ", slot
     items.slice(0, 9).forEach((it, k) => {
       const cx = x + 0.05 + (k % cols) * cellW;
       const cy = 1.95 + Math.floor(k / cols) * cellH;
-      addPic(s, pics.get(`${it.style}|${it.color}`) || null, cx + 0.1, cy + 0.1, cellW - 0.2, cellH - 0.45);
+      addPic(s, pics.get(picKey(it)) || null, cx + 0.1, cy + 0.1, cellW - 0.2, cellH - 0.45);
       addTag(s, it.tag, cx + 0.12, cy + 0.02);
       s.addText(`${it.style}${it.color}`, { x: cx, y: cy + cellH - 0.33, w: cellW, h: 0.22, fontFace: FONT, fontSize: 7, align: "center", valign: "middle", margin: 0 });
     });
@@ -288,9 +297,9 @@ export async function buildVmdGuidePpt(doc: OutfitDoc) {
   const cache = new Map<string, any>();
   const pics = new Map<string, Pic | null>();
   const all = sorted.flatMap((k) => doc.slots[k] || []);
-  const uniq = [...new Map(all.map((it) => [`${it.style}|${it.color}`, it])).values()];
+  const uniq = [...new Map(all.map((it) => [picKey(it), it])).values()];
   for (let i = 0; i < uniq.length; i += 6) {
-    await Promise.all(uniq.slice(i, i + 6).map(async (it) => pics.set(`${it.style}|${it.color}`, await pictureFor(it, cache).catch(() => null))));
+    await Promise.all(uniq.slice(i, i + 6).map(async (it) => pics.set(picKey(it), await pictureFor(it, cache).catch(() => null))));
   }
 
   const pptx = new PptxGenJS();

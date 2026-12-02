@@ -293,7 +293,7 @@ export async function outfitTrend(weekInput: string, offsets: number[] = [-2, -1
       const k = `${up(r.styleCode)}|${up(r.colorCode)}`;
       if (!want.has(k)) continue;
       let e = ex.get(r.storeName);
-      if (e === undefined) ex.set(r.storeName, (e = isPromoExcludedStore(r.storeName, master as any)));
+      if (e === undefined) ex.set(r.storeName, (e = isPromoExcludedStore(r.storeName, master as any) || isVmdExcluded(r.storeName)));
       if (e) continue;
       const arr = agg.get(k) || weeks.map(() => ({ qty: 0, amount: 0 }));
       arr[wi].qty += r.qty;

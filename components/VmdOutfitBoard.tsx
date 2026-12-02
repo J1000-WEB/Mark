@@ -191,6 +191,17 @@ export default function VmdOutfitBoard() {
     setSlotInfo((o) => ({ ...o, [slot]: v }));
     setDirty(true);
   };
+  // 2026-12-02 소천님: 넣은 상품의 컬러를 칸 안에서 바로 바꿈(태그는 그대로, 같은 품번+컬러가 이미 있으면 안 바꿈)
+  const setColor = (slot: string, i: number, color: string, colorName: string) => {
+    setSlots((s) => {
+      const list = s[slot];
+      if (list.some((x, k) => k !== i && x.style === list[i].style && x.color === color)) return s;
+      const old = list[i];
+      setOpened((o) => o.map((k) => (k === itemKey(old) ? itemKey({ style: old.style, color }) : k)));
+      return { ...s, [slot]: list.map((x, k) => (k === i ? { ...x, color, colorName } : x)) };
+    });
+    setDirty(true);
+  };
   const setTag = (slot: string, i: number, tag: string) => {
     setSlots((s) => ({ ...s, [slot]: s[slot].map((x, k) => (k === i ? { ...x, tag } : x)) }));
     setDirty(true);
@@ -306,6 +317,7 @@ export default function VmdOutfitBoard() {
             slotInfo={slotInfo[slot] || {}}
             onInfo={(v) => setInfoOf(slot, v)}
             onTag={(i, tg) => setTag(slot, i, tg)}
+            onColor={(i, c, n) => setColor(slot, i, c, n)}
             onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
             onRemove={(i) => removeItem(slot, i)}
             onAdd={(it) => addItem(slot, it)}
@@ -346,6 +358,7 @@ export default function VmdOutfitBoard() {
                   slotInfo={slotInfo[slot] || {}}
                   onInfo={(v) => setInfoOf(slot, v)}
                   onTag={(i, tg) => setTag(slot, i, tg)}
+            onColor={(i, c, n) => setColor(slot, i, c, n)}
                   onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
                   onRemove={(i) => removeItem(slot, i)}
                   onAdd={(it) => addItem(slot, it)}
@@ -415,6 +428,7 @@ function SlotCard({
   slotInfo,
   onInfo,
   onTag,
+  onColor,
   onRemoveSlot,
   onRemove,
   onAdd,
@@ -431,6 +445,7 @@ function SlotCard({
   slotInfo: SlotInfo;
   onInfo: (v: SlotInfo) => void;
   onTag: (i: number, tag: string) => void;
+  onColor: (i: number, color: string, colorName: string) => void;
   onRemoveSlot?: () => void;
   onRemove: (i: number) => void;
   onAdd: (it: Item) => void;
@@ -557,6 +572,28 @@ function SlotCard({
                   </div>
                 ) : (
                   <div className="text-[10px] text-slate-300">재고 불러오는 중…</div>
+                )}
+                {/* 컬러 탭: 누르면 이 상품 컬러를 바로 바꿈 */}
+                {(info[it.style]?.colors.length || 0) > 1 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {info[it.style].colors.map((c) => (
+                      <button
+                        key={c.color}
+                        type="button"
+                        onClick={() => c.color !== it.color && onColor(i, c.color, c.colorName)}
+                        title={`${c.colorName} · ${c.verdict ? VERDICT[c.verdict.level].label : ""}`}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                          c.color === it.color
+                            ? "bg-slate-900 text-white"
+                            : c.verdict?.level === "low"
+                              ? "bg-white text-rose-600 ring-1 ring-rose-200 hover:ring-rose-400"
+                              : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-blue-400"
+                        }`}
+                      >
+                        {c.color}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
               <button

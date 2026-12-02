@@ -11,11 +11,11 @@ import { loadChannelMaster } from "@/lib/channelMaster";
 import { normStoreKey, readShipRtConfig } from "@/lib/shipRtCompute";
 
 const TAB = "VMD_착장지시";
-export const SLOTS = ["메인1", "메인2", "서브1", "서브2"] as const;
-// 2026-12-02 소천님: 메인3·서브3…처럼 칸을 더 늘릴 수 있음
-const SLOT_RE = /^(메인|서브)\d{1,2}$/;
+// 2026-12-02 소천님: 칸 = M1·M2·S1 + 여MQ1~3·남MQ1~3(마네킹), 칸은 더 늘릴 수 있음(메인·서브 = 예전 이름, 읽기만)
+export const SLOTS = ["M1", "M2", "S1", "여MQ1", "여MQ2", "여MQ3", "남MQ1", "남MQ2", "남MQ3"] as const;
+const SLOT_RE = /^(M|S|여MQ|남MQ|메인|서브)\d{1,2}$/;
 export function slotOrder(keys: string[]) {
-  const n = (k: string) => (k.startsWith("메인") ? 0 : 100) + (parseInt(k.replace(/\D/g, ""), 10) || 0);
+  const n = (k: string) => ({ M: 0, 메인: 0, S: 100, 서브: 100, 여MQ: 200, 남MQ: 300 } as Record<string, number>)[k.replace(/\d+$/, "")] + (parseInt(k.replace(/\D/g, ""), 10) || 0);
   return [...new Set(keys)].filter((k) => SLOT_RE.test(k)).sort((a, b) => n(a) - n(b));
 }
 export type SlotName = (typeof SLOTS)[number];

@@ -19,7 +19,14 @@ function weekLabel(monday: string) {
   return `${+thu.slice(5, 7)}월 ${Math.ceil(+thu.slice(8, 10) / 7)}주차`;
 }
 const num = (n: number) => Math.round(n || 0).toLocaleString("ko-KR");
-const slotRank = (k: string) => (k.startsWith("메인") ? 0 : 100) + (parseInt(k.replace(/\D/g, ""), 10) || 0);
+const slotRank = (k: string) => {
+  const kind = k.replace(/\d+$/, "");
+  return ({ M: 0, 메인: 0, S: 100, 서브: 100, 여MQ: 200, 남MQ: 300 }[kind] ?? 999) + (parseInt(k.replace(/\D/g, ""), 10) || 0);
+};
+const slotTag = (k: string) => {
+  const kind = k.replace(/\d+$/, "");
+  return kind === "M" || kind === "메인" ? "bg-blue-600" : kind === "여MQ" ? "bg-pink-600" : kind === "남MQ" ? "bg-teal-600" : "bg-slate-700";
+};
 const REL = ["지시 주", "다음 주", "다다음 주"];
 
 function Change({ base, v, days }: { base: number; v: number; days: number }) {
@@ -171,12 +178,12 @@ export default function VmdPerformancePanel() {
                       <tr key={`${slot}${r.style}${r.color}`} className="border-t border-slate-100">
                         {k === 0 && (
                           <td rowSpan={rows.length + 1} className="px-2 py-2 align-top">
-                            <span className={`rounded-lg px-2 py-0.5 font-black text-white ${slot.startsWith("메인") ? "bg-blue-600" : "bg-slate-700"}`}>{slot}</span>
+                            <span className={`rounded-lg px-2 py-0.5 font-black text-white ${slotTag(slot)}`}>{slot}</span>
                           </td>
                         )}
                         <td className="px-2 py-1.5">
                           <div className="flex items-center gap-2">
-                            <ProductThumb styleCode={r.style} size={36} />
+                            <ProductThumb styleCode={r.style} size={72} />
                             <div className="min-w-0">
                               <div className="whitespace-nowrap font-black">
                                 {r.style} <span className="text-slate-500">{r.color}</span> <span className="font-normal text-slate-400">{r.colorName}</span>

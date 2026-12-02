@@ -61,7 +61,8 @@ export default function ProductThumb({ styleCode, size = 40 }: { styleCode: stri
     );
   }
 
-  const thumbUrl = url.replace(/\.jpg$/i, ".thumb.jpg");
+  // 크게 보여줄 땐(100px↑, VMD 등) 썸네일이 흐려서 원본을 씀
+  const thumbUrl = size >= 100 ? url : url.replace(/\.jpg$/i, ".thumb.jpg");
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img

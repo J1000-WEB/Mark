@@ -652,6 +652,8 @@
 - **2026-12-02 하위 탭(`components/VmdTabs.tsx`, SideSubTabs)**: **착장**(VmdOutfitBoard, 칸 머리 오른쪽 "+ 상품 추가", 재고 펼치면 카드로 스크롤) / **성과**(`components/VmdPerformancePanel.tsx`, GET `?perf=주차` =
   저장된 착장의 지시 주·다음 주·다다음 주 품번+컬러 오프라인 판매, 지시 주 대비 증감 — 소천님: 지시하면 다음 주에 반영되니까). 예전 `?trend=`(−2~+3주)는 API에 남음.
   판매 읽기(보관 시트, 30초쯤)는 서버 메모리 10분 캐시(`cachedSales`).
+- **2026-12-02 칸 이름 변경(소천님)**: M1·M2·S1(한 줄에 하나, 안에서 상품 두 개씩) + 그 밑에 **여MQ1~3·남MQ1~3**(마네킹, 한 줄에 셋). 종류별 색(M 파랑·S 회색·여MQ 분홍·남MQ 청록), 각 종류 "+ 칸 추가".
+  예전 이름 메인/서브도 읽음. 상품 이미지 크게(칸 120/100px, 재고 카드 180px, 성과 72px) — ProductThumb는 100px↑이면 썸네일 대신 원본.
 
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)
 

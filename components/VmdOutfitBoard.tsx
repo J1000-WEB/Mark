@@ -1,16 +1,33 @@
 "use client";
 
-// MARK 2026-12-01 소천님: VMD 착장 지시 — 주차 고르기 → 슬롯(메인1·메인2·서브1·서브2)마다 코디 한 벌(품번+컬러 여러 개)
+// MARK 2026-12-01 소천님: VMD 착장 지시 — 주차 고르기 → 슬롯(M1·M2·S1 + 여MQ1~3·남MQ1~3)마다 코디 한 벌(품번+컬러 여러 개)
 //  품번 넣으면 이미지 + 매장별 사이즈 재고(S·M 없는 매장 위로) + 창고 투입가능 → 저장 → 판매 추이
 import { useEffect, useState } from "react";
 import ProductThumb from "@/components/ProductThumb";
 
-const SLOTS = ["메인1", "메인2", "서브1", "서브2"] as const;
-// 2026-12-02 소천님: 메인3·서브3… 칸 추가 가능, 순서 = 메인 → 서브(번호순)
+// 2026-12-02 소천님: 칸 = M1·M2·S1(한 줄에 하나, 안에서 상품 두 개씩) + 그 밑에 여MQ1~3·남MQ1~3(마네킹)
+const SLOTS = ["M1", "M2", "S1", "여MQ1", "여MQ2", "여MQ3", "남MQ1", "남MQ2", "남MQ3"] as const;
+const KINDS = ["M", "S", "여MQ", "남MQ", "메인", "서브"] as const; // 메인·서브 = 예전 이름(읽기만)
+const kindOf = (k: string) => KINDS.find((x) => new RegExp(`^${x}\\d{1,2}$`).test(k)) || "";
 const slotOrder = (keys: string[]) => {
-  const n = (k: string) => (k.startsWith("메인") ? 0 : 100) + (parseInt(k.replace(/\D/g, ""), 10) || 0);
-  return [...new Set(keys)].filter((k) => /^(메인|서브)\d{1,2}$/.test(k)).sort((a, b) => n(a) - n(b));
+  const n = (k: string) => {
+    const kind = kindOf(k);
+    const base = { M: 0, 메인: 0, S: 100, 서브: 100, 여MQ: 200, 남MQ: 300 }[kind as string] ?? 999;
+    return base + (parseInt(k.replace(/\D/g, ""), 10) || 0);
+  };
+  return [...new Set(keys)].filter((k) => kindOf(k)).sort((a, b) => n(a) - n(b));
 };
+// 칸 종류별 색
+const SLOT_STYLE: Record<string, { tag: string; border: string; btn: string }> = {
+  M: { tag: "bg-blue-600 text-white", border: "border-blue-200", btn: "bg-blue-600 hover:bg-blue-700" },
+  메인: { tag: "bg-blue-600 text-white", border: "border-blue-200", btn: "bg-blue-600 hover:bg-blue-700" },
+  S: { tag: "bg-slate-700 text-white", border: "border-slate-200", btn: "bg-slate-700 hover:bg-slate-800" },
+  서브: { tag: "bg-slate-700 text-white", border: "border-slate-200", btn: "bg-slate-700 hover:bg-slate-800" },
+  여MQ: { tag: "bg-pink-600 text-white", border: "border-pink-200", btn: "bg-pink-600 hover:bg-pink-700" },
+  남MQ: { tag: "bg-teal-600 text-white", border: "border-teal-200", btn: "bg-teal-600 hover:bg-teal-700" },
+};
+const slotStyle = (k: string) => SLOT_STYLE[kindOf(k)] || SLOT_STYLE.S;
+const isMq = (k: string) => kindOf(k).endsWith("MQ");
 const itemKey = (i: { style: string; color: string }) => `${i.style}|${i.color}`;
 type Item = { style: string; color: string; colorName?: string; name?: string };
 type StoreRow = { name: string; sizes: Record<string, number>; total: number; missing: string[]; canFill: string[]; sold: number; sellable: number; weeks: number | null; thin: boolean };
@@ -142,7 +159,7 @@ export default function VmdOutfitBoard() {
       setTimeout(() => document.querySelector(`[data-stock-card="${CSS.escape(k)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
       return [...o, k];
     });
-  const addSlot = (kind: "메인" | "서브") => {
+  const addSlot = (kind: "M" | "S" | "여MQ" | "남MQ") => {
     setSlots((s) => {
       let n = 1;
       while (s[`${kind}${n}`]) n++;
@@ -206,9 +223,9 @@ export default function VmdOutfitBoard() {
         </div>
       )}
 
-      {/* 착장 칸 */}
-      <div className="grid gap-3 md:grid-cols-2">
-        {order.map((slot) => (
+      {/* 착장 칸: M·S는 한 줄에 하나(안에서 상품 두 개씩), 그 밑에 여MQ·남MQ는 한 줄에 셋 */}
+      <div className="space-y-3">
+        {order.filter((k) => !isMq(k)).map((slot) => (
           <SlotCard
             key={slot}
             slot={slot}
@@ -222,17 +239,49 @@ export default function VmdOutfitBoard() {
             onAdd={(it) => addItem(slot, it)}
             fetchStyles={fetchStyles}
             info={info}
+            cols={2}
           />
         ))}
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <button type="button" onClick={() => addSlot("메인")} className="rounded-xl border border-dashed border-blue-300 bg-white px-3 py-1.5 text-xs font-black text-blue-700 hover:bg-blue-50">
-          + 메인 칸 추가
+        <button type="button" onClick={() => addSlot("M")} className="rounded-xl border border-dashed border-blue-300 bg-white px-3 py-1.5 text-xs font-black text-blue-700 hover:bg-blue-50">
+          + M 칸 추가
         </button>
-        <button type="button" onClick={() => addSlot("서브")} className="rounded-xl border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-black text-slate-600 hover:bg-slate-50">
-          + 서브 칸 추가
+        <button type="button" onClick={() => addSlot("S")} className="rounded-xl border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-black text-slate-600 hover:bg-slate-50">
+          + S 칸 추가
         </button>
       </div>
+      {(["여MQ", "남MQ"] as const).map((kind) => (
+        <div key={kind}>
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className={`text-sm font-black ${kind === "여MQ" ? "text-pink-700" : "text-teal-700"}`}>{kind === "여MQ" ? "👗 여자 마네킹" : "🧥 남자 마네킹"}</span>
+            <button type="button" onClick={() => addSlot(kind)} className="rounded-lg border border-dashed border-slate-300 bg-white px-2 py-0.5 text-[11px] font-black text-slate-500 hover:bg-slate-50">
+              + {kind} 추가
+            </button>
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {order
+              .filter((k) => kindOf(k) === kind)
+              .map((slot) => (
+                <SlotCard
+                  key={slot}
+                  slot={slot}
+                  items={slots[slot]}
+                  colorInfo={colorInfo}
+                  productName={(s) => info[s]?.productName || ""}
+                  opened={opened}
+                  onToggle={toggleOpen}
+                  onRemoveSlot={!(SLOTS as readonly string[]).includes(slot) && !slots[slot].length ? () => removeSlot(slot) : undefined}
+                  onRemove={(i) => removeItem(slot, i)}
+                  onAdd={(it) => addItem(slot, it)}
+                  fetchStyles={fetchStyles}
+                  info={info}
+                  cols={1}
+                />
+              ))}
+          </div>
+        </div>
+      ))}
 
       <div>
         <div className="mb-1 text-xs font-bold text-slate-500">메모</div>
@@ -293,6 +342,7 @@ function SlotCard({
   onAdd,
   fetchStyles,
   info,
+  cols = 1,
 }: {
   slot: string;
   items: Item[];
@@ -305,6 +355,7 @@ function SlotCard({
   onAdd: (it: Item) => void;
   fetchStyles: (s: string[]) => Promise<void>;
   info: Record<string, Lookup>;
+  cols?: 1 | 2;
 }) {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -312,7 +363,7 @@ function SlotCard({
   const [picking, setPicking] = useState<string>(""); // 컬러 고르는 중인 품번
   const [addingRaw, setAdding] = useState(false); // "+ 상품 추가" 눌러야 입력칸(빈 칸은 바로 입력칸)
   const adding = addingRaw || items.length === 0;
-  const main = slot.startsWith("메인");
+  const st = slotStyle(slot);
 
   async function lookup() {
     const s = q.trim().toUpperCase();
@@ -330,9 +381,9 @@ function SlotCard({
   const look = picking ? info[picking] : null;
 
   return (
-    <div className={`rounded-2xl border bg-white p-3 shadow-sm ${main ? "border-blue-200" : "border-slate-200"}`}>
+    <div className={`rounded-2xl border bg-white p-3 shadow-sm ${st.border}`}>
       <div className="mb-2 flex items-center gap-2">
-        <span className={`rounded-lg px-2 py-0.5 text-sm font-black ${main ? "bg-blue-600 text-white" : "bg-slate-700 text-white"}`}>{slot}</span>
+        <span className={`rounded-lg px-2 py-0.5 text-sm font-black ${st.tag}`}>{slot}</span>
         <span className="text-xs text-slate-400">{items.length ? `${items.length}개 상품` : "비어 있어요"}</span>
         <div className="ml-auto flex items-center gap-1.5">
           {onRemoveSlot && (
@@ -343,19 +394,19 @@ function SlotCard({
           <button
             type="button"
             onClick={() => setAdding(true)}
-            className={`rounded-lg px-2.5 py-1 text-xs font-black text-white ${main ? "bg-blue-600 hover:bg-blue-700" : "bg-slate-700 hover:bg-slate-800"}`}
+            className={`rounded-lg px-2.5 py-1 text-xs font-black text-white ${st.btn}`}
           >
             + 상품 추가
           </button>
         </div>
       </div>
-      <div className="space-y-1.5">
+      <div className={`grid gap-1.5 ${cols === 2 ? "lg:grid-cols-2" : ""}`}>
         {items.map((it, i) => {
           const ci = colorInfo(it.style, it.color);
           const on = opened.includes(itemKey(it));
           return (
             <div key={itemKey(it)} className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-100"}`}>
-              <ProductThumb styleCode={it.style} size={44} />
+              <ProductThumb styleCode={it.style} size={cols === 2 ? 120 : 100} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-black">
                   {it.style} <span className="text-slate-500">{it.color}</span> <span className="font-normal text-slate-400">{it.colorName || ci?.colorName}</span>
@@ -423,7 +474,7 @@ function SlotCard({
       {look && (
         <div className="mt-2 rounded-xl bg-slate-50 p-2">
           <div className="mb-1 flex items-center gap-2">
-            <ProductThumb styleCode={look.style} size={36} />
+            <ProductThumb styleCode={look.style} size={72} />
             <div className="text-xs">
               <div className="font-black">{look.style}</div>
               <div className="text-slate-500">{look.productName || "상품명 없음"}</div>
@@ -475,13 +526,13 @@ function StockDetail({ slot, look, color, onClose }: { slot: string; look: Looku
   const partStores = ci.stores.filter((r) => r.missing.length && r.canFill.length && r.canFill.length < r.missing.length);
   const rtStores = ci.stores.filter((r) => r.missing.length && !r.canFill.length);
   const thin = ci.stores.filter((r) => r.thin && r.total > 0 && !r.missing.length);
-  const main = slot.startsWith("메인");
+  const st = slotStyle(slot);
   const short = (n: string) => n.replace(/^오프라인_/, "");
   return (
-    <div className={`rounded-2xl border-2 bg-white p-4 shadow-sm ${ci.verdict?.level === "low" ? "border-rose-200" : main ? "border-blue-200" : "border-slate-200"}`}>
+    <div className={`rounded-2xl border-2 bg-white p-4 shadow-sm ${ci.verdict?.level === "low" ? "border-rose-200" : st.border}`}>
       {/* 카드 머리: 어느 착장 칸인지 + 대응 요약 + 닫기 */}
       <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2">
-        <span className={`rounded-lg px-2 py-0.5 text-xs font-black text-white ${main ? "bg-blue-600" : "bg-slate-700"}`}>{slot}</span>
+        <span className={`rounded-lg px-2 py-0.5 text-xs font-black ${st.tag}`}>{slot}</span>
         <span className="text-sm font-black">
           {look.style} {color}
         </span>
@@ -498,7 +549,7 @@ function StockDetail({ slot, look, color, onClose }: { slot: string; look: Looku
         <ActionBox tone="slate" title={`디피 빼면 3장 미만 (${thin.length}곳)`} names={thin.map((r) => `${short(r.name)} ${r.sellable}장`)} empty="없음" />
       </div>
       <div className="flex flex-wrap items-start gap-3">
-        <ProductThumb styleCode={look.style} size={96} />
+        <ProductThumb styleCode={look.style} size={180} />
         <div>
           <div className="text-lg font-black">
             {look.style} <span className="text-slate-500">{ci.color}</span> <span className="text-sm font-bold text-slate-400">{ci.colorName}</span>

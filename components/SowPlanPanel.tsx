@@ -16,7 +16,7 @@ const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slic
 export default function SowPlanPanel() {
   const [events, setEvents] = useState<any[]>([]);
   const [id, setId] = useState("");
-  const [opt, setOpt] = useState({ basis: "forecast", ratio: 1.75, perSku: 5, deskSku: 20, hangerSku: 8, desks: "", hangers: "", shipRound: "1", layout: "sku", tol: 20 });
+  const [opt, setOpt] = useState({ basis: "forecast", ratio: 1.75, perSku: 5, maxPerSku: 20, deskSku: 20, hangerSku: 8, desks: "", hangers: "", shipRound: "1", layout: "sku", tol: 20 });
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -42,7 +42,7 @@ export default function SowPlanPanel() {
     if (!id) return;
     setLoading(true);
     setError("");
-    const qs = new URLSearchParams({ plan: id, basis: o.basis, ratio: String(o.ratio), perSku: String(o.perSku), deskSku: String(o.deskSku), hangerSku: String(o.hangerSku), layout: o.layout, tol: String(o.tol) });
+    const qs = new URLSearchParams({ plan: id, basis: o.basis, ratio: String(o.ratio), perSku: String(o.perSku), maxPerSku: String(o.maxPerSku), deskSku: String(o.deskSku), hangerSku: String(o.hangerSku), layout: o.layout, tol: String(o.tol) });
     if (o.desks !== "") qs.set("desks", o.desks);
     if (o.hangers !== "") qs.set("hangers", o.hangers);
     fetch(`/api/sow?${qs}`, { cache: "no-store" })
@@ -111,6 +111,8 @@ export default function SowPlanPanel() {
             <input className={inp} type="number" value={opt.hangerSku} onChange={(e) => setOpt({ ...opt, hangerSku: Number(e.target.value) })} />바코드
             <span className="text-slate-400">바코드당</span>
             <input className={inp} type="number" value={opt.perSku} onChange={(e) => setOpt({ ...opt, perSku: Number(e.target.value) })} />장
+            <span className="text-slate-400" title="투입 목표를 채우려고 수량을 더 얹을 때 바코드 하나에 넣는 최대 장수">최대</span>
+            <input className={inp} type="number" value={opt.maxPerSku} onChange={(e) => setOpt({ ...opt, maxPerSku: Number(e.target.value) })} />장
             <span className="ml-2 text-slate-400">배치</span>
             {([["sku", "SKU 우선"], ["price", "가격 우선"]] as const).map(([k, l]) => (
               <button key={k} type="button" onClick={() => setOpt({ ...opt, layout: k })} className={`rounded-lg px-2 py-1 font-black ${opt.layout === k ? "bg-slate-900 text-white" : "bg-white text-slate-500 border border-slate-200"}`}>
@@ -136,7 +138,7 @@ export default function SowPlanPanel() {
           )}
         </div>
         <p className="mt-2 text-[11px] text-slate-400">
-          매대 1대 = {opt.deskSku} 바코드, 행거 1대 = {opt.hangerSku} 바코드(아우터는 행거, 나머지는 매대), 바코드당 {opt.perSku}장 = 기초 재고(창고 가용이 적으면 있는 만큼), 투입 목표(행사가 기준 — 실제 나올 매출)에 못 미치면 같은 바코드에 수량을 더 얹음(파란 +숫자) · 계절 맞는 이월만(러닝(신품번 5~8과 그 구품번)·ACC·기타·SHOES·SWIM 제외) ·
+          매대 1대 = {opt.deskSku} 바코드, 행거 1대 = {opt.hangerSku} 바코드(아우터는 행거, 나머지는 매대), 바코드당 {opt.perSku}장 = 기초 재고(창고 가용이 적으면 있는 만큼), 투입 목표(행사가 기준 — 실제 나올 매출)에 못 미치면 같은 바코드에 수량을 더 얹음(파란 +숫자, 바코드당 최대 {opt.maxPerSku}장) · 계절 맞는 이월만(러닝(신품번 5~8과 그 구품번)·ACC·기타·SHOES·SWIM 제외) ·
           순위 = 최근 120일 SOW 행사 판매 → 최근 28일 오프라인 판매 → 창고 가용
         </p>
       </div>
@@ -163,7 +165,7 @@ export default function SowPlanPanel() {
             </div>
             {data.plan.amt < data.goalAmt * 0.95 && (
               <p className="mt-2 text-xs font-bold text-rose-600">
-                ⚠ 기초 재고에 수량을 더 얹어도 창고 가용이 모자라 투입 목표의 {Math.round((data.plan.amt / Math.max(1, data.goalAmt)) * 100)}%까지만 채웠어요 — 매대·행거를 늘리거나 배수를 조정해 보세요.
+                ⚠ 기초 재고에 수량을 더 얹어도(바코드당 최대 {data.capacity.maxPerSku}장·창고 가용까지) 투입 목표의 {Math.round((data.plan.amt / Math.max(1, data.goalAmt)) * 100)}%까지만 채웠어요 — 매대·행거를 늘리거나 배수를 조정해 보세요.
               </p>
             )}
 

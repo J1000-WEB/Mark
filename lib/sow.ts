@@ -351,6 +351,7 @@ export type SowPlanOpts = {
   basis?: "forecast" | "target";
   ratio?: number; // 투입 ÷ 매출 (기본 2)
   perSku?: number; // 바코드당 장수(기본 5)
+  maxPerSku?: number; // 바코드당 최대 장수(기본 20, 2026-12-03 소천님) — 수량 얹기 상한
   deskSku?: number; // 매대 1대 바코드 수(20)
   hangerSku?: number; // 행거 1대 바코드 수(8)
   desks?: number; hangers?: number; // 시트 값 대신
@@ -605,7 +606,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
   // ---- 진열 용량
   const desks = o.desks ?? ev.desks;
   const hangers = o.hangers ?? ev.hangers;
-  const deskSku = o.deskSku || 20, hangerSku = o.hangerSku || 8, perSku = o.perSku || 5;
+  const deskSku = o.deskSku || 20, hangerSku = o.hangerSku || 8, perSku = o.perSku || 5, maxPerSku = Math.max(perSku, o.maxPerSku || 20);
   const cap = { desk: desks * deskSku, hanger: hangers * hangerSku };
 
   // ---- 후보: 창고 가용(오프) 있는 바코드 중 "행사 시작일 기준 이월 + 지금 계절에 맞는 시즌"
@@ -692,7 +693,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     if (used.desk >= cap.desk && used.hanger >= cap.hanger) break;
   }
   // 2026-11-24 소천님: 칸×바코드당 장수 = 기초 재고. 그래도 투입 목표(행사가 기준, 2026-12-03)에 못 미치면 같은 바코드를 유지한 채
-  // 수량을 1장씩 더 얹음(순위 높은 품번칼라부터 돌아가며, 창고 가용까지).
+  // 수량을 1장씩 더 얹음(순위 높은 품번칼라부터 돌아가며, 창고 가용·바코드당 최대 장수(기본 20)까지).
   const baseAmt = amt, baseQtySum = qty;
   if (goalAmt > 0 && amt < goalAmt) {
     let progressed = true;
@@ -701,7 +702,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
       for (const p of picked) {
         for (const k of p.skus as Sku[]) {
           if (amt >= goalAmt) break;
-          if (k.qty >= k.avail || !k.val) continue;
+          if (k.qty >= Math.min(k.avail, maxPerSku) || !k.val) continue;
           k.qty += 1;
           p.qty += 1;
           p.amt += k.val;
@@ -766,7 +767,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     store,
     forecast: { baseSum, lift, liftAll, sameStoreLifts: sameStore, lifts: lifts.sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 30), days, amount: forecast },
     basis, ratio, goalAmt,
-    capacity: { desks, hangers, deskSku, hangerSku, perSku, desk: cap.desk, hanger: cap.hanger, usedDesk: used.desk, usedHanger: used.hanger },
+    capacity: { desks, hangers, deskSku, hangerSku, perSku, maxPerSku, desk: cap.desk, hanger: cap.hanger, usedDesk: used.desk, usedHanger: used.hanger },
     plan: { amt, qty, curAmt: picked.reduce((s, p) => s + p.curAmt, 0), baseAmt, baseQty: baseQtySum, addAmt: amt - baseAmt, addQty: qty - baseQtySum, consumerAmt: picked.reduce((s, p) => s + p.consumerAmt, 0), styles: picked.length, ratioToForecast: forecast ? amt / forecast : 0, ratioToTarget: ev.target ? amt / ev.target : 0 },
     picked,
     layout,

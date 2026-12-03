@@ -236,11 +236,11 @@ export default function WeeklyProductPanel() {
           color: (r) => { const u = r.prevRank - r.rank; return u > 0 ? "FF2563EB" : u < 0 ? "FFE11D48" : "FF94A3B8"; },
         });
       }
-      cols.push({ sec: "상품", group: "상품", h: "품번", w: 13, v: (r) => r.style + (r.merged?.length ? ` (+${r.merged.join(", ")})` : ""), bold: true });
+      cols.push({ sec: "상품", group: "상품", h: "품번", w: 24, v: (r) => r.style + (r.merged?.length ? ` (+${r.merged.join(", ")})` : ""), bold: true });
       if (mode === "color") cols.push({ sec: "상품", group: "상품", h: "컬러", w: 12, v: (r) => `${r.color} ${r.colorName || ""}`.trim() });
       cols.push({ sec: "상품", group: "상품", h: "품명", w: 28, v: (r) => r.name });
       if (show.카테고리)
-        for (const [h, k, w] of [["년도", "year", 6], ["시즌", "season", 6], ["품목", "cat", 10], ["복종", "bok", 10], ["아이템", "item", 12]] as const) cols.push({ sec: "카테고리", group: "카테고리", h, w, v: (r) => r[k] });
+        for (const [h, k, w] of [["년도", "year", 6], ["시즌", "season", 10], ["품목", "cat", 10], ["복종", "bok", 10], ["아이템", "item", 12]] as const) cols.push({ sec: "카테고리", group: "카테고리", h, w, v: (r) => r[k] });
       if (show.카테고리) {
         cols.push({ sec: "카테고리", group: "카테고리", h: "재런칭", w: 8, v: (r) => (r.relaunch ? "재런칭" : ""), color: () => "FF7C3AED" });
         cols.push({ sec: "카테고리", group: "카테고리", h: "라인업", w: 16, v: (r) => r.lineup || "", color: () => "FF2563EB" });

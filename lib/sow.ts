@@ -2,7 +2,7 @@
 //  행사 목록 = 세부일정 시트(점포·시작/종료·위치·VMD·MNQ·매대·행거·PT·목표·실적).
 //  리뷰: 점포 일별 매출(매출탭 매출_일별_스냅샷) vs 전주 동기간(−7일), 행사기간 판매 상품(PIP 보관 판매_일별, 채널코드로),
 //        이월 상세(품번체계 isCarryover — 행사 시작일 기준) — 판매·할인율(실판매가 ÷ PIP 판매가)·소진율(판매 ÷ (판매+종료 재고)).
-//  계획: 매출 예측(그 점포 행사 전 8주 같은 요일 평균 × 과거 SOW 증가율) → 투입 목표 = 예측(또는 목표) × 2배,
+//  계획: 매출 예측(그 점포 행사 전 8주 같은 요일 평균 × 과거 SOW 증가율) → 투입 목표 = 예측(또는 목표) × 1.75배(행사가 기준 금액, 2026-12-03),
 //        매대 1대 20 바코드 · 행거 1대 8 바코드, 바코드당 5장(창고 가용(오프)이 적으면 있는 만큼), 계절 맞는 이월만(isSeasonAppropriateNow).
 import { readSpecialOfferSheet, parseDate } from "@/lib/specialOfferWeek";
 import { readSalesSummaryRowsForReports, normalizeStoreKey, readWarehouseStockSnapshot, readStoreStockSnapshot } from "@/lib/dataBuilder";
@@ -619,7 +619,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     const k = `${up(r.styleCode)}|${up(r.color)}|${normSize(r.size)}`;
     storeHave.set(k, (storeHave.get(k) || 0) + Number(r.stock || 0));
   }
-  type Sku = { style: string; color: string; size: string; barcode: string; avail: number; qty: number; baseQty: number; price: number; consumer: number; storeStock: number };
+  type Sku = { style: string; color: string; size: string; barcode: string; avail: number; qty: number; baseQty: number; price: number; consumer: number; storeStock: number; val: number }; // val = 행사가(투입 금액 계산용)
   const groups = new Map<string, { style: string; color: string; name: string; colorName: string; cat: string; bok: string; item: string; season: string; slot: "desk" | "hanger"; skus: Sku[]; avail: number }>();
   for (const r of wh.rows as any[]) {
     const avail = Number(r.offlineStock || 0);
@@ -634,9 +634,17 @@ export async function buildSowPlan(o: SowPlanOpts) {
     const k = `${st}|${co}`;
     const pi = pip.get(`${st}|${co}|${sz}`) || pip.get(`${st}|${co}|`) || pip.get(`${st}||`);
     const g = groups.get(k) || { style: st, color: co, name: pi?.name || inf[5] || "", colorName: pi?.colorName || "", cat: inf[0] || "", bok: inf[1] || "", item: inf[2] || "", season: `${String(p.year).slice(2)} ${SEASON_LABEL[p.season]}`, slot: HANGER_CATS.test(cat) ? "hanger" : "desk", skus: [], avail: 0 };
-    g.skus.push({ style: st, color: co, size: sz, barcode: t(r.barcode), avail, qty: Math.min(perSku, avail), baseQty: Math.min(perSku, avail), price: pi?.price || 0, consumer: pi?.consumer || 0, storeStock: storeHave.get(`${st}|${co}|${sz}`) || 0 });
+    g.skus.push({ style: st, color: co, size: sz, barcode: t(r.barcode), avail, qty: Math.min(perSku, avail), baseQty: Math.min(perSku, avail), price: pi?.price || 0, consumer: pi?.consumer || 0, storeStock: storeHave.get(`${st}|${co}|${sz}`) || 0, val: 0 });
     g.avail += avail;
     groups.set(k, g);
+  }
+
+  // 2026-12-03 소천님: 투입 금액은 "실제 나올 매출" = 행사가 기준(예전엔 현재 판매가 기준이라 행사가로 팔면 목표보다 적게 투입됐음).
+  //  품번마다 행사가 제안(지난 행사가 → 현재가×0.54 단계)을 미리 정해 바코드 금액에 씀(행사가를 못 정하면 현재가).
+  for (const g of groups.values()) {
+    const k0 = g.skus[0];
+    const sg = suggestPrice(k0?.consumer || 0, k0?.price || 0, priceHist.get(g.style));
+    for (const k of g.skus) k.val = sg.price || k.price;
   }
 
   // ---- 순위: 과거 SOW(최근 120일) 행사 기간 판매 수량(전 점포) → 최근 28일 오프라인 판매 → 창고 가용
@@ -676,14 +684,14 @@ export async function buildSowPlan(o: SowPlanOpts) {
     const skus = x.g.skus.sort((a, b) => a.size.localeCompare(b.size, "en", { numeric: true }));
     if (used[slot] + skus.length > cap[slot]) continue;
     used[slot] += skus.length;
-    const a = skus.reduce((s, k) => s + k.qty * k.price, 0);
+    const a = skus.reduce((s, k) => s + k.qty * k.val, 0);
     const q = skus.reduce((s, k) => s + k.qty, 0);
     amt += a;
     qty += q;
-    picked.push({ ...x.g, skus, sowQty: x.sow, recentQty: x.rec, qty: q, amt: a, consumerAmt: skus.reduce((s, k) => s + k.qty * k.consumer, 0) });
+    picked.push({ ...x.g, skus, sowQty: x.sow, recentQty: x.rec, qty: q, amt: a, curAmt: skus.reduce((s, k) => s + k.qty * k.price, 0), consumerAmt: skus.reduce((s, k) => s + k.qty * k.consumer, 0) });
     if (used.desk >= cap.desk && used.hanger >= cap.hanger) break;
   }
-  // 2026-11-24 소천님: 칸×바코드당 장수 = 기초 재고. 그래도 투입 목표(현재 판매가 기준)에 못 미치면 같은 바코드를 유지한 채
+  // 2026-11-24 소천님: 칸×바코드당 장수 = 기초 재고. 그래도 투입 목표(행사가 기준, 2026-12-03)에 못 미치면 같은 바코드를 유지한 채
   // 수량을 1장씩 더 얹음(순위 높은 품번칼라부터 돌아가며, 창고 가용까지).
   const baseAmt = amt, baseQtySum = qty;
   if (goalAmt > 0 && amt < goalAmt) {
@@ -693,12 +701,13 @@ export async function buildSowPlan(o: SowPlanOpts) {
       for (const p of picked) {
         for (const k of p.skus as Sku[]) {
           if (amt >= goalAmt) break;
-          if (k.qty >= k.avail || !k.price) continue;
+          if (k.qty >= k.avail || !k.val) continue;
           k.qty += 1;
           p.qty += 1;
-          p.amt += k.price;
+          p.amt += k.val;
+          p.curAmt += k.price;
           p.consumerAmt += k.consumer;
-          amt += k.price;
+          amt += k.val;
           qty += 1;
           progressed = true;
         }
@@ -758,7 +767,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     forecast: { baseSum, lift, liftAll, sameStoreLifts: sameStore, lifts: lifts.sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 30), days, amount: forecast },
     basis, ratio, goalAmt,
     capacity: { desks, hangers, deskSku, hangerSku, perSku, desk: cap.desk, hanger: cap.hanger, usedDesk: used.desk, usedHanger: used.hanger },
-    plan: { amt, qty, baseAmt, baseQty: baseQtySum, addAmt: amt - baseAmt, addQty: qty - baseQtySum, consumerAmt: picked.reduce((s, p) => s + p.consumerAmt, 0), styles: picked.length, ratioToForecast: forecast ? amt / forecast : 0, ratioToTarget: ev.target ? amt / ev.target : 0 },
+    plan: { amt, qty, curAmt: picked.reduce((s, p) => s + p.curAmt, 0), baseAmt, baseQty: baseQtySum, addAmt: amt - baseAmt, addQty: qty - baseQtySum, consumerAmt: picked.reduce((s, p) => s + p.consumerAmt, 0), styles: picked.length, ratioToForecast: forecast ? amt / forecast : 0, ratioToTarget: ev.target ? amt / ev.target : 0 },
     picked,
     layout,
     layoutMode,

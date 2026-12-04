@@ -264,7 +264,7 @@
   2026-09-01 이후 날짜만(그 전은 일요일 재고만 재고_주별). 같은 형식(s=[[채널i,품목i,재고]], 물류창고 포함). 연도별 새 파일 예정.
   매일 자동: 3:00·9:30 PIP 업로드 성공 뒤 `pip-archive.js --date 어제`(9:30이 덮어써서 위탁 매출 반영). 11/18 시험: 오프라인 49,455,202원 = 매출탭 일치,
   재고 103,230줄(11조각 ≈ 480KB/일 → 1년 약 175MB·4천 칸, 칸 한도 1000만과 무관. 파일을 브라우저로 열면 무거움).
-  **2026-12-04 소천님: 연도별 새 파일**(무거워지지 않게) — 대시보드 `lib/pipArchive.ts` `stockArchiveSheetFor(날짜)`·PC `pip-archive.js` `STOCK_SHEET_IDS`에 연도→시트 ID(2027은 env `GOOGLE_SHEET_ID_STOCK_ARCHIVE_2027` 또는 코드에 직접),
+  **2026-12-04 소천님: 연도별 새 파일**(무거워지지 않게) — 대시보드 `lib/pipArchive.ts` `stockArchiveSheetFor(날짜)`·PC `pip-archive.js` `STOCK_SHEET_IDS`에 연도→시트 ID(2027 = `1cJWZM92xw4cejO8pw7vC3MwqqpwhDX2NE32NrH7LAn4` MARK_STOCK_ARCHIVE_STOCK(2027), 2026-12-04 소천님이 만듦 — env `GOOGLE_SHEET_ID_STOCK_ARCHIVE_2027`로 바꿀 수 있음),
   그 해 ID가 없으면 2026 파일에 이어서 씀. 새 ID를 넣으면 그 해 앞부분(2026 파일로 들어간 날)은 밤 보관(--backfill)이 새 파일로 다시 받음. 새 파일은 소천님이 만들어 서비스 계정에 공유.
 - **연도 범위 5개(2026-12-04 소천님)**: `fetch-pip-direct.js` 올해 포함 5개 연도(2026→F~B, 2027→G~C), `pip-archive.js` 다음해(올해까지)~4년 전 — 27년에도 23년 이월 상품이 PIP·보관에 남게.
 - **해 바뀔 때 체크(2026-12-04)**: 개인 매출시트(드라이브 파일명 "MARK_SALES_TAB", PC .env `GOOGLE_SHEET_ID_PERSONAL_SALES`)에 "27년1월" 탭이 있어야 `sync-personal-sales-sheet.js`가 씀(없으면 그날 종료 → 매출탭 1월 비어 보임).

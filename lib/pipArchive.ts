@@ -115,7 +115,7 @@ export const STOCK_ARCHIVE_SHEET_ID = process.env.GOOGLE_SHEET_ID_STOCK_ARCHIVE 
 //  새 해 파일 ID는 여기(또는 Vercel GOOGLE_SHEET_ID_STOCK_ARCHIVE_<연도>)에 넣으면 됨.
 const STOCK_ARCHIVE_SHEET_IDS: Record<string, string> = {
   "2026": STOCK_ARCHIVE_SHEET_ID,
-  "2027": process.env.GOOGLE_SHEET_ID_STOCK_ARCHIVE_2027 || "",
+  "2027": process.env.GOOGLE_SHEET_ID_STOCK_ARCHIVE_2027 || "1cJWZM92xw4cejO8pw7vC3MwqqpwhDX2NE32NrH7LAn4", // MARK_STOCK_ARCHIVE_STOCK(2027)
 };
 export function stockArchiveSheetFor(d: string) {
   return STOCK_ARCHIVE_SHEET_IDS[d.slice(0, 4)] || STOCK_ARCHIVE_SHEET_ID;

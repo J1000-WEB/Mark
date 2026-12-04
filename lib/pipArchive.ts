@@ -111,6 +111,15 @@ export async function readArchivedSales(dates: string[], opts: { maxGap?: number
 // 9/1 이후 = MARK_STOCK_ARCHIVE_STOCK(2026) "재고_일별"(매일), 그 전 = 이 보관 시트 "재고_주별"(일요일) — 그 날짜 직전 일요일 값으로 대신(소천님 결정).
 // 한 줄 JSON = {v,d,sh:[[채널코드,채널명,팀명]](맨 끝 "9001 물류창고"),sk:["스타일|칼라|사이즈"],s:[[채널i,품목i,재고]]}
 export const STOCK_ARCHIVE_SHEET_ID = process.env.GOOGLE_SHEET_ID_STOCK_ARCHIVE || "1aURwa577GjSwDG1J-70BsmyeQS95KEtIU633Ha2rDOg";
+// 2026-12-04 소천님: 매일 재고 파일은 연도별 새 파일(한 파일이 1년에 ~175MB라 무거워짐). 그 해 파일이 아직 없으면 2026 파일에 이어서 씀(PC pip-archive.js와 같은 규칙).
+//  새 해 파일 ID는 여기(또는 Vercel GOOGLE_SHEET_ID_STOCK_ARCHIVE_<연도>)에 넣으면 됨.
+const STOCK_ARCHIVE_SHEET_IDS: Record<string, string> = {
+  "2026": STOCK_ARCHIVE_SHEET_ID,
+  "2027": process.env.GOOGLE_SHEET_ID_STOCK_ARCHIVE_2027 || "",
+};
+export function stockArchiveSheetFor(d: string) {
+  return STOCK_ARCHIVE_SHEET_IDS[d.slice(0, 4)] || STOCK_ARCHIVE_SHEET_ID;
+}
 const DAILY_STOCK_FROM = "2026-09-01";
 export type ArchivedStockRow = { date: string; channelCode: string; storeName: string; team: string; styleCode: string; colorCode: string; size: string; stock: number };
 
@@ -131,8 +140,9 @@ async function readTabDateIndex(sheetId: string, tab: string) {
 
 /** 재고 보관 시트(재고_일별)에 그 날짜가 저장됐는지 — 아침 점검 알림용 */
 export async function archivedStockHasDate(d: string) {
-  stockIdxCache.delete(`${STOCK_ARCHIVE_SHEET_ID}|재고_일별`);
-  return (await readTabDateIndex(STOCK_ARCHIVE_SHEET_ID, "재고_일별")).has(d);
+  const sid = stockArchiveSheetFor(d);
+  stockIdxCache.delete(`${sid}|재고_일별`);
+  return (await readTabDateIndex(sid, "재고_일별")).has(d);
 }
 
 function prevSunday(ymd: string) {
@@ -145,7 +155,7 @@ function prevSunday(ymd: string) {
 export async function readArchivedStock(dates: string[]): Promise<Map<string, { usedDate: string; rows: ArchivedStockRow[] }>> {
   const want = new Map<string, { sheet: string; tab: string; src: string }>(); // 요청 날짜 → 원본 위치
   for (const d of dates) {
-    if (d >= DAILY_STOCK_FROM) want.set(d, { sheet: STOCK_ARCHIVE_SHEET_ID, tab: "재고_일별", src: d });
+    if (d >= DAILY_STOCK_FROM) want.set(d, { sheet: stockArchiveSheetFor(d), tab: "재고_일별", src: d });
     else want.set(d, { sheet: PIP_ARCHIVE_SHEET_ID, tab: "재고_주별", src: prevSunday(d) });
   }
   const bySrc = new Map<string, ArchivedStockRow[]>();

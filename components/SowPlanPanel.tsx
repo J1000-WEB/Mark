@@ -285,6 +285,7 @@ export default function SowPlanPanel() {
           </p>
         </>
       )}
+      <SowManualPrice />
     </div>
   );
 }
@@ -416,6 +417,116 @@ function Box({ label, value, sub, tone }: { label: string; value: string; sub?: 
       <p className="text-[11px] font-bold text-slate-500">{label}</p>
       <p className={`text-lg font-black ${tone}`}>{value}</p>
       {sub && <p className="text-[10px] text-slate-500">{sub}</p>}
+    </div>
+  );
+}
+
+// MARK 2026-12-04 소천님: 재고 털려고 중간에 임의로 정한 행사가도 기록 — 품번 넣으면 상품명·판가, 행사가 적고 저장 → SOW_가격조정이력(다음 SOW 계획 행사가 제안에 최근 값으로 쓰임)
+function SowManualPrice() {
+  const [input, setInput] = useState("");
+  const [rows, setRows] = useState<any[]>([]);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [date, setDate] = useState(kstToday());
+  const [store, setStore] = useState("임의 설정(재고소진)");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [recent, setRecent] = useState<any[]>([]);
+  const [showRecent, setShowRecent] = useState(false);
+
+  const loadRecent = () =>
+    fetch("/api/sow?prices=1", { cache: "no-store" }).then((r) => r.json()).then((j) => j.ok && setRecent([...(j.rows || [])].reverse().slice(0, 40))).catch(() => {});
+  useEffect(() => { if (showRecent) loadRecent(); }, [showRecent]);
+
+  const lookup = async () => {
+    const styles = input.toUpperCase().split(/[\s,]+/).filter(Boolean);
+    if (!styles.length) return;
+    setBusy(true); setMsg("");
+    try {
+      const j = await fetch(`/api/sow?lookup=${encodeURIComponent(styles.join(","))}`, { cache: "no-store" }).then((r) => r.json());
+      if (!j.ok) throw new Error(j.error || "조회 실패");
+      setRows((prev) => {
+        const m = new Map(prev.map((r) => [r.style, r]));
+        for (const r of j.rows) m.set(r.style, r);
+        return [...m.values()];
+      });
+      setInput("");
+    } catch (e: any) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const save = async () => {
+    const list = rows.filter((r) => Number(prices[r.style]) > 0).map((r) => ({ date, store: store.trim() || "임의 설정", style: r.style, name: r.name, consumer: r.price || r.consumer, price: Number(prices[r.style]) }));
+    if (!list.length) return setMsg("행사가를 적은 품번이 없어요.");
+    setBusy(true); setMsg("");
+    try {
+      const j = await fetch("/api/sow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prices: list }) }).then((r) => r.json());
+      if (!j.ok) throw new Error(j.error || "저장 실패");
+      setMsg(`✅ ${j.saved}개 품번 행사가 저장했어요.`);
+      setRows([]); setPrices({});
+      if (showRecent) loadRecent();
+    } catch (e: any) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const pct = (p: number, base: number) => (p > 0 && base > 0 ? `${Math.round((1 - p / base) * 100)}%↓` : "");
+
+  return (
+    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+      <p className="text-sm font-black">✏️ 행사가 직접 설정</p>
+      <p className="mt-0.5 text-[11px] text-slate-400">재고 소진용으로 임의로 정한 가격도 기록해요. 저장한 가격은 다음 SOW 계획 때 그 품번의 &quot;최근 행사가&quot;로 제안돼요.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); lookup(); } }}
+          placeholder="품번 (여러 개는 쉼표·줄바꿈)" rows={1} className="min-w-[220px] flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold uppercase" />
+        <button type="button" onClick={lookup} disabled={busy} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white disabled:opacity-50">조회</button>
+      </div>
+      {rows.length > 0 && (
+        <>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr><th className="p-2 text-left">품번</th><th className="p-2 text-left">상품명</th><th className="p-2 text-right">소비자가</th><th className="p-2 text-right">현재 판가</th><th className="p-2 text-left">최근 행사가</th><th className="p-2 text-right">행사가</th><th className="p-2"></th></tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const p = Number(prices[r.style]) || 0;
+                  return (
+                    <tr key={r.style} className="border-t border-slate-100 align-middle">
+                      <td className="p-2"><div className="flex items-center gap-2"><ProductThumb styleCode={r.style} size={40} /><span className="font-black">{r.style}</span></div></td>
+                      <td className="p-2 font-bold">{r.found ? r.name : <span className="text-rose-500">PIP에 없는 품번</span>}</td>
+                      <td className="p-2 text-right text-slate-400">{won(r.consumer)}</td>
+                      <td className="p-2 text-right font-black">{r.priceMin && r.priceMin !== r.priceMax ? `${won(r.priceMin)}~${won(r.priceMax)}` : won(r.price)}</td>
+                      <td className="p-2 text-slate-500">{r.history?.length ? r.history.slice(0, 2).map((h: any) => `${won(h.price)} (${h.store} ${md(h.date)})`).join(" · ") : "-"}</td>
+                      <td className="p-2 text-right">
+                        <input type="number" step={100} value={prices[r.style] || ""} onChange={(e) => setPrices({ ...prices, [r.style]: e.target.value })}
+                          className="w-28 rounded-lg border border-slate-200 px-2 py-1 text-right text-sm font-black" placeholder="원" />
+                        <div className="text-[10px] text-rose-500">{pct(p, r.price || r.consumer)}</div>
+                      </td>
+                      <td className="p-2 text-right"><button type="button" onClick={() => setRows(rows.filter((x) => x.style !== r.style))} className="text-slate-300 hover:text-rose-500">✕</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 flex flex-wrap items-end gap-2 text-xs font-bold">
+            <label>적용일<input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="ml-1 rounded-lg border border-slate-200 px-2 py-1" /></label>
+            <label>점포·메모<input value={store} onChange={(e) => setStore(e.target.value)} className="ml-1 w-48 rounded-lg border border-slate-200 px-2 py-1" /></label>
+            <button type="button" onClick={save} disabled={busy} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50">💾 행사가 저장</button>
+          </div>
+        </>
+      )}
+      {msg && <p className="mt-2 text-xs font-bold text-slate-600">{msg}</p>}
+      <button type="button" onClick={() => setShowRecent(!showRecent)} className="mt-3 text-[11px] font-bold text-slate-400 underline">{showRecent ? "최근 저장 내역 닫기" : "최근 저장 내역 보기"}</button>
+      {showRecent && (
+        <div className="mt-2 max-h-72 overflow-y-auto">
+          <table className="w-full text-[11px]">
+            <thead className="sticky top-0 bg-slate-50 text-slate-500"><tr><th className="p-1.5 text-left">적용일</th><th className="p-1.5 text-left">점포·메모</th><th className="p-1.5 text-left">품번</th><th className="p-1.5 text-left">상품명</th><th className="p-1.5 text-right">기준가</th><th className="p-1.5 text-right">행사가</th></tr></thead>
+            <tbody>
+              {recent.map((h, i) => (
+                <tr key={i} className="border-t border-slate-100"><td className="p-1.5">{h.date}</td><td className="p-1.5">{h.store}</td><td className="p-1.5 font-black">{h.style}</td><td className="p-1.5">{h.name}</td><td className="p-1.5 text-right text-slate-400">{won(h.consumer)}</td><td className="p-1.5 text-right font-black">{won(h.price)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

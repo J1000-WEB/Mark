@@ -399,6 +399,28 @@ export async function appendSowPriceHistory(rows: { date: string; store: string;
   return vals.length;
 }
 
+/** MARK 2026-12-04 소천님: 임의 행사가 등록용 — 품번마다 상품명·소비자가(최초)·현재 판매가(PIP, 컬러별로 다르면 범위)·최근 행사가 이력 */
+export async function lookupSowStyles(styles: string[]) {
+  const pip = await readPipInfo();
+  const hist = await readSowPriceHistory().catch(() => [] as any[]);
+  return [...new Set(styles.map(up).filter(Boolean))].map((st) => {
+    const base = pip.get(`${st}||`);
+    const colors = new Map<string, { color: string; colorName: string; price: number; consumer: number }>();
+    for (const [k, v] of pip) {
+      const [s0, c0, z0] = k.split("|");
+      if (s0 !== st || !c0 || !z0 || colors.has(c0)) continue;
+      colors.set(c0, { color: c0, colorName: v.colorName, price: v.price, consumer: v.consumer });
+    }
+    const ps = [...colors.values()].map((c) => c.price).filter((x) => x > 0);
+    const h = hist.filter((x) => x.style === st).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5);
+    return {
+      style: st, found: !!base, name: base?.name || "", consumer: base?.consumer || 0, price: base?.price || 0,
+      priceMin: ps.length ? Math.min(...ps) : 0, priceMax: ps.length ? Math.max(...ps) : 0,
+      colors: [...colors.values()], history: h,
+    };
+  });
+}
+
 /** 행사가 제안: ① 지난 SOW 때 같은 품번 행사가(가장 최근) ② 없으면 소비자가 × 0.54를 가장 가까운 단계로(현재 판매가보다 높으면 그 아래 단계) */
 // ⚠ 팀 가격조정 파일의 "소비자가"는 PIP 판매가(현재 조정된 가격)와 같음(예: WBE3L10511 214,000 = PIP 판매가, 최초 TAG는 269,000) → 기준 = 현재 판매가
 function suggestPrice(consumer: number, current: number, hist?: { price: number; date: string; store: string }) {

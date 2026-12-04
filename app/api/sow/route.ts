@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readSpecialOfferSheet } from "@/lib/specialOfferWeek";
-import { buildSowReview, buildSowPlan, readSowEvents, readSowPriceHistory, appendSowPriceHistory } from "@/lib/sow";
+import { buildSowReview, buildSowPlan, readSowEvents, readSowPriceHistory, appendSowPriceHistory, lookupSowStyles } from "@/lib/sow";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -15,6 +15,8 @@ export async function GET(req: Request) {
       const s = await readSpecialOfferSheet();
       return NextResponse.json({ ok: true, header: s.rows[s.headerRowIdx], rows: s.rows.slice(s.headerRowIdx + 1).filter((r) => r && r[7]), debug: s.debug });
     }
+    // 2026-12-04: 임의 행사가 등록 — ?lookup=품번,품번 → 상품명·판가·최근 행사가
+    if (q("lookup")) return NextResponse.json({ ok: true, rows: await lookupSowStyles(q("lookup")!.split(/[\s,]+/)) });
     if (q("prices")) return NextResponse.json({ ok: true, rows: await readSowPriceHistory() });
     if (q("list")) return NextResponse.json({ ok: true, events: await readSowEvents() });
     if (q("plan")) {

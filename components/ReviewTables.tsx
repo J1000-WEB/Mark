@@ -34,14 +34,15 @@ function Section({ title, children, note }: { title: string; children: React.Rea
     </div>
   );
 }
-const TH = "px-2 py-1.5 text-[11px] font-bold text-slate-400";
-const TD = "px-2 py-1.5 text-[13px] tabular-nums";
+const TH = "px-1.5 py-1.5 text-[11px] font-bold text-slate-400 whitespace-nowrap";
+const TD = "px-1.5 py-1.5 text-[13px] tabular-nums whitespace-nowrap";
+const TDW = "px-1.5 py-1.5 text-[13px]"; // 이름 칸(줄바꿈 허용)
 
 function KpiCard({ label, value, sub, ratio }: { label: string; value: string; sub?: React.ReactNode; ratio?: number | null }) {
   return (
     <div className="rounded-xl bg-slate-50 px-3 py-2">
       <div className="text-[11px] font-bold text-slate-400">{label}</div>
-      <div className="text-lg font-black text-slate-900">{value}</div>
+      <div className="whitespace-nowrap text-base font-black text-slate-900">{value}</div>
       {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
       {ratio !== undefined && <Bar v={ratio ?? null} />}
     </div>
@@ -60,7 +61,7 @@ function StoreTable({ good, bad, mode }: { good: any[]; bad: any[]; mode: "wow" 
             const base = mode === "wow" ? x.w : x.ly;
             return (
               <tr key={i} className={`border-t border-slate-100 ${i === good.length && good.length ? "border-t-2 border-slate-200" : ""}`}>
-                <td className={`${TD} font-bold`}>{x.up ? "📈" : "📉"} {x.n}</td>
+                <td className={`${TDW} font-bold`}>{x.up ? "📈" : "📉"} {x.n}</td>
                 <td className={`${TD} text-right`}>{man(x.a)}</td>
                 <td className={`${TD} text-right text-slate-400`}>{man(base)}</td>
                 <td className={`${TD} text-right`}><Pct v={mode === "wow" ? rate(x.a, x.w) : x.yoy} /></td>
@@ -84,7 +85,7 @@ function OfferTable({ offers, title = "스페셜오퍼위크" }: { offers: any[]
             const r = o.target ? o.act / o.target : null;
             return (
               <tr key={i} className="border-t border-slate-100">
-                <td className={TD}><div className="font-bold">{o.store}</div><div className="text-[11px] text-slate-400">{md(o.start)}~{md(o.end)}{o.ongoing ? " 진행중" : ""}</div></td>
+                <td className={TDW}><div className="font-bold">{o.store}</div><div className="text-[11px] text-slate-400">{md(o.start)}~{md(o.end)}{o.ongoing ? " 진행중" : ""}</div></td>
                 <td className={`${TD} text-right font-black`}>{man(o.act)}</td>
                 <td className={`${TD} text-right text-slate-400`}>{o.target ? man(o.target) : "-"}</td>
                 <td className={`${TD} text-right`}>{r != null ? <><span className="font-black">{Math.round(r * 100)}%</span><Bar v={r} /></> : "-"}</td>
@@ -111,9 +112,9 @@ export function DailyTables({ d }: { d: any }) {
         {tr != null && <div className="mt-1.5 h-1.5 rounded-full bg-white/20"><div className={`h-1.5 rounded-full ${tr >= 1 ? "bg-emerald-400" : "bg-amber-300"}`} style={{ width: `${Math.min(100, tr * 100)}%` }} /></div>}
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <KpiCard label="전주 동요일" value={man(k.aw)} sub={<Pct v={rate(k.a, k.aw)} />} />
-        <KpiCard label="전년" value={man(k.ay)} sub={<Pct v={rate(k.a, k.ay)} />} />
-        <KpiCard label="동일매장" value={k.likeLy ? man(k.likeCur) : "-"} sub={<Pct v={rate(k.likeCur, k.likeLy)} />} />
+        <KpiCard label="전주 동요일" value={eok(k.aw)} sub={<Pct v={rate(k.a, k.aw)} />} />
+        <KpiCard label="전년" value={eok(k.ay)} sub={<Pct v={rate(k.a, k.ay)} />} />
+        <KpiCard label="동일매장" value={k.likeLy ? eok(k.likeCur) : "-"} sub={<Pct v={rate(k.likeCur, k.likeLy)} />} />
       </div>
 
       {(d.month || d.landing) && (
@@ -123,13 +124,13 @@ export function DailyTables({ d }: { d: any }) {
             <tbody>
               {d.month && (
                 <tr className="border-t border-slate-100">
-                  <td className={`${TD} font-bold`}>📅 누계</td><td className={`${TD} text-right font-black`}>{eok(d.month.a)}</td><td className={`${TD} text-right text-slate-400`}>{d.month.t ? eok(d.month.t) : "-"}</td>
+                  <td className={`${TD} font-bold`}>누계</td><td className={`${TD} text-right font-black`}>{eok(d.month.a)}</td><td className={`${TD} text-right text-slate-400`}>{d.month.t ? eok(d.month.t) : "-"}</td>
                   <td className={`${TD} text-right`}>{d.month.t ? <><b>{Math.round((d.month.a / d.month.t) * 100)}%</b><Bar v={d.month.a / d.month.t} /></> : "-"}</td><td className={`${TD} text-right`}><Pct v={rate(d.month.a, d.month.ly)} /></td>
                 </tr>
               )}
               {d.landing && (
                 <tr className="border-t border-slate-100">
-                  <td className={`${TD} font-bold`}>🎯 착지</td><td className={`${TD} text-right font-black`}>{eok(d.landing.a)}</td><td className={`${TD} text-right text-slate-400`}>{d.landing.t ? eok(d.landing.t) : "-"}</td>
+                  <td className={`${TD} font-bold`}>착지예상</td><td className={`${TD} text-right font-black`}>{eok(d.landing.a)}</td><td className={`${TD} text-right text-slate-400`}>{d.landing.t ? eok(d.landing.t) : "-"}</td>
                   <td className={`${TD} text-right`}>{d.landing.t ? <><b>{Math.round((d.landing.a / d.landing.t) * 100)}%</b><Bar v={d.landing.a / d.landing.t} /></> : "-"}</td><td className={`${TD} text-right`}><Pct v={rate(d.landing.a, d.landing.ly)} /></td>
                 </tr>
               )}
@@ -161,7 +162,7 @@ export function DailyTables({ d }: { d: any }) {
                 <tr key={t.style} className="border-t border-slate-100 first:border-t-0">
                   <td className={`${TD} w-6 text-center font-black text-slate-400`}>{i + 1}</td>
                   <td className="py-1"><ProductThumb styleCode={t.style} size={40} /></td>
-                  <td className={TD}><div className="font-bold leading-tight">{t.name || t.style}</div><div className="text-[11px] text-slate-400">{t.style}</div></td>
+                  <td className={TDW}><div className="font-bold leading-tight">{t.name || t.style}</div><div className="text-[11px] text-slate-400">{t.style}</div></td>
                   <td className={`${TD} text-right`}><div className="font-black">{t.qty}장</div><div className="text-[11px] text-slate-400">{man(t.amt)}</div></td>
                 </tr>
               ))}
@@ -217,7 +218,7 @@ export function WeeklyTables({ d }: { d: any }) {
             <tbody>
               {p.groups.map((g: any, i: number) => (
                 <tr key={i} className="border-t border-slate-100">
-                  <td className={`${TD} font-bold`}>{g.t}</td>
+                  <td className={`${TDW} font-bold`}>{g.t}</td>
                   <td className={`${TD} text-right`}>{g.q.toLocaleString("ko-KR")}장</td>
                   <td className={`${TD} text-right`}>{man(g.a)}</td>
                   <td className={`${TD} text-right`}><Pct v={rate(g.a, g.pa)} /></td>
@@ -244,7 +245,7 @@ export function WeeklyTables({ d }: { d: any }) {
                 (xs || []).map((o: any, i: number) => (
                   <tr key={`${lab}${i}`} className="border-t border-slate-100 first:border-t-0">
                     <td className={`${TD} w-12 font-black ${lab === "금주" ? "text-indigo-600" : "text-slate-400"}`}>{i === 0 ? lab : ""}</td>
-                    <td className={`${TD} font-bold`}>{o.store}</td>
+                    <td className={`${TDW} font-bold`}>{o.store}</td>
                     <td className={`${TD} text-right text-slate-500`}>{md(o.start)}~{md(o.end)}</td>
                   </tr>
                 )),

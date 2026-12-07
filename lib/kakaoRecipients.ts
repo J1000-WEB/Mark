@@ -1,0 +1,127 @@
+// MARK 2026-12-07 소천님: 카톡 알림을 다른 사람(팀장님 등)에게도 — 받는 사람마다 각자 MARK 카카오 연결(나에게 보내기)을 한 번 하면 그 사람 "나와의 채팅"으로 같은 알림이 감.
+// 준비: 카카오 개발자 앱에 받는 사람을 팀원으로 등록(심사 전엔 팀원만 연결 가능). 연결 링크 = /api/kakao/login?r=<이름>
+// 저장: MARK_DB "카카오_수신자" — A 이름 · B 토큰(JSON) · C 연결시각 · D 받을 알림(daily,weekly,midday,digest / all, 비우면 daily,weekly,midday) · E 마지막 결과
+import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, updateValuesById, appendValuesById } from "@/lib/googleSheets";
+import { kakaoKey, KAKAO_REDIRECT } from "@/lib/kakao";
+
+const TAB = "카카오_수신자";
+const HEADER = ["이름", "토큰(JSON)", "연결시각", "받을알림", "마지막결과"];
+const SITE = (process.env.NEXT_PUBLIC_SITE_URL || process.env.MARK_BASE_URL || "https://mark-khaki.vercel.app").replace(/\/$/, "");
+const stamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
+const DEFAULT_KINDS = "daily,weekly,midday";
+type Tok = { access: string; refresh: string; accessExp: number; refreshExp: number };
+
+export function recipientLoginUrl(name: string) {
+  const q = new URLSearchParams({ client_id: kakaoKey(), redirect_uri: KAKAO_REDIRECT, response_type: "code", scope: "talk_message", state: `r:${encodeURIComponent(name)}`, prompt: "login" });
+  return `https://kauth.kakao.com/oauth/authorize?${q}`;
+}
+
+async function readAll() {
+  const id = getDbSheetId();
+  await ensureSheetExistsById(id, TAB, HEADER);
+  const v = ((await getSheetValuesById(id, TAB, "A:E").catch(() => [] as any[][])) || []) as any[][];
+  return v.map((r, i) => ({ row: i + 1, name: String(r?.[0] || "").trim(), tok: (() => { try { return JSON.parse(String(r?.[1] || "null")) as Tok | null; } catch { return null; } })(), at: String(r?.[2] || ""), kinds: String(r?.[3] || "").trim(), last: String(r?.[4] || "") })).slice(1).filter((x) => x.name);
+}
+async function writeRow(row: number | null, vals: any[]) {
+  const id = getDbSheetId();
+  if (row) await updateValuesById(id, `'${TAB}'!A${row}:E${row}`, [vals]);
+  else await appendValuesById(id, `'${TAB}'!A:E`, [vals]);
+}
+
+async function tokenRequest(params: Record<string, string>) {
+  const body = new URLSearchParams({ client_id: kakaoKey(), ...params });
+  if (process.env.KAKAO_CLIENT_SECRET?.trim()) body.set("client_secret", process.env.KAKAO_CLIENT_SECRET.trim());
+  const r = await fetch("https://kauth.kakao.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" }, body });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(`카카오 토큰 실패: ${j.error_description || j.error || r.status}`);
+  return j;
+}
+
+/** 로그인 콜백(state r:이름): 그 사람 토큰 저장(같은 이름이면 덮어씀, 받을 알림 설정은 유지) */
+export async function saveRecipientFromCode(name: string, code: string) {
+  const j = await tokenRequest({ grant_type: "authorization_code", redirect_uri: KAKAO_REDIRECT, code });
+  const now = Date.now();
+  const tok: Tok = { access: j.access_token, refresh: j.refresh_token, accessExp: now + (j.expires_in || 21599) * 1000, refreshExp: now + (j.refresh_token_expires_in || 5183999) * 1000 };
+  const all = await readAll();
+  const cur = all.find((x) => x.name === name);
+  await writeRow(cur?.row || null, [name, JSON.stringify(tok), stamp(), cur?.kinds || DEFAULT_KINDS, "연결"]);
+  return { scope: String(j.scope || ""), tok };
+}
+
+async function accessFor(r: { row: number; name: string; tok: Tok | null; at: string; kinds: string; last: string }, force = false) {
+  const t = r.tok;
+  if (!t?.refresh) throw new Error("연결 안 됨");
+  const now = Date.now();
+  if (!force && t.access && t.accessExp - now > 5 * 60 * 1000) return t.access;
+  if (t.refreshExp && t.refreshExp < now) throw new Error("연결 만료 — 다시 연결 필요");
+  const j = await tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh });
+  const next: Tok = { access: j.access_token, accessExp: now + (j.expires_in || 21599) * 1000, refresh: j.refresh_token || t.refresh, refreshExp: j.refresh_token ? now + (j.refresh_token_expires_in || 5183999) * 1000 : t.refreshExp };
+  r.tok = next;
+  await writeRow(r.row, [r.name, JSON.stringify(next), r.at, r.kinds, r.last]);
+  return next.access;
+}
+
+async function memo(access: string, text: string, link: string, button: string | false) {
+  const msg = text.length > 200 ? text.slice(0, 197) + "…" : text;
+  const template: any = { object_type: "text", text: msg, link: { web_url: link, mobile_web_url: link } };
+  if (button === false) template.buttons = [];
+  else template.button_title = button;
+  const r = await fetch("https://kapi.kakao.com/v2/api/talk/memo/default/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" },
+    body: new URLSearchParams({ template_object: JSON.stringify(template) }),
+  });
+  const j: any = await r.json().catch(() => ({}));
+  return r.ok && j.result_code === 0 ? "" : `${r.status}:${j?.code ?? ""}:${String(j?.msg || "").slice(0, 60)}`;
+}
+
+/** kind(daily·weekly·midday·digest·test)를 받기로 한 사람들에게 보냄. only = 이름 하나만 */
+export async function sendToRecipients(kind: string, text: string, link = SITE, opts: { button?: string | false; only?: string } = {}) {
+  if (!kakaoKey()) return [];
+  const all = await readAll().catch(() => []);
+  const out: { name: string; ok: boolean; error?: string }[] = [];
+  for (const r of all) {
+    if (opts.only && r.name !== opts.only) continue;
+    const kinds = (r.kinds || DEFAULT_KINDS).split(/[,\s]+/).filter(Boolean);
+    if (!opts.only && kind !== "test" && !kinds.includes("all") && !kinds.includes(kind)) continue;
+    let err = "";
+    try {
+      err = await memo(await accessFor(r), text, link, opts.button ?? "자세히 보기");
+      if (err) { await new Promise((res) => setTimeout(res, 20000)); err = await memo(await accessFor(r, true), text, link, opts.button ?? "자세히 보기"); }
+    } catch (e: any) {
+      err = String(e?.message || e);
+    }
+    r.last = `${stamp()} ${kind} ${err ? `실패 ${err}` : "ok"}`;
+    await writeRow(r.row, [r.name, JSON.stringify(r.tok), r.at, r.kinds, r.last]).catch(() => {});
+    out.push({ name: r.name, ok: !err, ...(err ? { error: err } : {}) });
+  }
+  return out;
+}
+
+export async function listRecipients() {
+  return (await readAll()).map((r) => ({
+    name: r.name, connected: !!r.tok?.refresh, connectedAt: r.at, kinds: r.kinds || DEFAULT_KINDS, last: r.last,
+    refreshUntil: r.tok?.refreshExp ? new Date(r.tok.refreshExp + 9 * 3600 * 1000).toISOString().slice(0, 10) : "",
+    loginLink: `${SITE}/api/kakao/login?r=${encodeURIComponent(r.name)}`,
+  }));
+}
+export async function setRecipientKinds(name: string, kinds: string) {
+  const r = (await readAll()).find((x) => x.name === name);
+  if (!r) throw new Error("그 이름이 없어요");
+  await writeRow(r.row, [r.name, JSON.stringify(r.tok), r.at, kinds, r.last]);
+}
+export async function removeRecipient(name: string) {
+  const r = (await readAll()).find((x) => x.name === name);
+  if (!r) return false;
+  await writeRow(r.row, ["", "", "", "", ""]);
+  return true;
+}
+/** 매일 크론: refresh가 1달 안 남은 사람은 연장 */
+export async function recipientsKeepAlive() {
+  const out: string[] = [];
+  for (const r of await readAll().catch(() => [])) {
+    if (!r.tok?.refresh || r.tok.refreshExp - Date.now() > 31 * 24 * 3600 * 1000) continue;
+    await accessFor(r, true).then(() => out.push(r.name)).catch(() => {});
+  }
+  return out;
+}

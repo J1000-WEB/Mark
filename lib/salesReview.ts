@@ -323,7 +323,9 @@ async function sendSummary(kind: string, key: string, summary: string[]) {
   let text = summary.join("\n");
   if (text.length > 200) text = chunk(summary, 200)[0];
   const r = await sendKakaoMemo(text, link, { button: "자세히 보기" });
-  return { ...r, text, link };
+  // 2026-12-07: 연결한 다른 사람(팀장님 등)에게도 — 각자 받을 알림 종류(카카오_수신자 D열)에 이 종류가 있으면
+  const others = await (await import("@/lib/kakaoRecipients")).sendToRecipients(kind, text, link).catch((e: any) => [{ name: "?", ok: false, error: String(e?.message || e) }]);
+  return { ...r, text, link, others };
 }
 
 /** kind: auto(매일 전일 + 월요일이면 전주도) | daily | weekly. dryRun이면 안 보내고 안 저장, 글만. */

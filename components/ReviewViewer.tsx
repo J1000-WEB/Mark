@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DailyTables, WeeklyTables, MiddayTables } from "@/components/ReviewTables";
+import KakaoRecipientsCard from "@/components/KakaoRecipientsCard";
 
 type Kind = "daily" | "weekly" | "midday";
 type Item = { kind: Kind; key: string; savedAt: string; summary: string };
@@ -208,6 +209,8 @@ export default function ReviewViewer() {
           </>
         )}
       </div>
+
+      <KakaoRecipientsCard />
 
       {mine.length > 0 && (
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">

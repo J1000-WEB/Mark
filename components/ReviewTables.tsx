@@ -188,7 +188,7 @@ export function WeeklyTables({ d }: { d: any }) {
   const k = d.kpi || {};
   const tr = k.target ? k.cur / k.target : null;
   const p = d.promo;
-  const pt = p?.groups?.reduce((s: any, g: any) => ({ q: s.q + g.q, a: s.a + g.a, pq: s.pq + g.pq, pa: s.pa + g.pa }), { q: 0, a: 0, pq: 0, pa: 0 });
+  const pt = p?.total || p?.groups?.reduce((s: any, g: any) => ({ q: s.q + g.q, a: s.a + g.a, pq: s.pq + g.pq, pa: s.pa + g.pa }), { q: 0, a: 0, pq: 0, pa: 0 });
   return (
     <div className="space-y-3">
       <div className="rounded-2xl bg-slate-900 px-4 py-3 text-white">
@@ -226,7 +226,7 @@ export function WeeklyTables({ d }: { d: any }) {
               ))}
               {pt && (
                 <tr className="border-t-2 border-slate-200 bg-amber-50/60">
-                  <td className={`${TD} font-black`}>합계</td>
+                  <td className={`${TD} font-black`}>합계{p?.total ? <span className="ml-1 text-[10px] font-bold text-slate-400">중복 품번 1번만</span> : null}</td>
                   <td className={`${TD} text-right font-black`}>{pt.q.toLocaleString("ko-KR")}장</td>
                   <td className={`${TD} text-right font-black`}>{man(pt.a)}</td>
                   <td className={`${TD} text-right`}><Pct v={rate(pt.a, pt.pa)} /></td>

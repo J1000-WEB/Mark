@@ -437,6 +437,7 @@
   **같은 날 변경(소천님)**: 리뷰는 **요약 한 통 + "자세히 보기" → `/review?kind=&key=`**(메뉴 "리뷰", `components/ReviewViewer.tsx`: 일간/주간 탭, ◀▶·날짜 고르기, 지난 리뷰 목록, 다시 만들기).
   본문은 MARK_DB `카톡리뷰_기록`(종류·기준·저장시각·요약·본문)에 매일 저장, 저장 안 된 과거 날짜·주는 열면 만들어 저장(GET `/api/review?kind&key[&rebuild=1]`, `?list=1`).
   **표 화면(2026-12-07 소천님)**: 폰에서 글이 읽기 어려워 화면은 표(`components/ReviewTables.tsx` DailyTables/WeeklyTables — 매출 큰 카드·전주/전년/동일매장, 월 누계·착지, 형태별, 매장 신장/부진, TOP5(사진), 스오크 진척, 날씨, 주간은 프로모션·이번주 스오크 일정), 글은 읽어주기용으로 뒤에 숨김("📝 읽어주는 글 보기"로 뒤집기). 숫자는 `buildDailyReview`/`buildWeeklyReview`가 `data`로 같이 만들어 `카톡리뷰_기록` **F열 "표데이터"**(JSON)에 저장(주간은 `buildMeetingAuto` facts에 good/bad/promo/upcoming 추가). F열 없는 예전 리뷰는 열면 뒤에서 한 번 다시 만들어 표로 바꿈.
+  **프로모션 합계 중복 제거(2026-12-07 소천님)**: 같은 품번이 여러 프로모션에 들어 있으면(블프 단독특가 ⊃ 에센셜 등) IMC 현황 요약 합계·엑셀 합계(`sumAll`, "(중복 N 제외)")·회의 지난주 프로모션 실적·비중·리뷰 표 합계는 품번 한 번만 셈(11/30주 비중 103%였음). 그룹별 줄은 그대로.
   **🔊 읽어주기** = POST `/api/review/tts`(`lib/speechText.ts` toSpeech로 "121백→1억 2,100만원", "+2%→2퍼센트 증가" 등 바꿈) → Google Cloud TTS(서비스 계정, 목소리 ko-KR-Chirp3-HD-Aoede → Neural2-A, env TTS_VOICE),
   읽는 속도 기본 0.9(2026-11-29, 예전 1.05 — 화면 선택칸 0.75~1.1, 브라우저 기억). 8:00 크론이 리뷰 글 저장과 함께 소리도 미리 만들어 둠(`lib/reviewTts.ts` synthReview, 결과 응답 tts).   한 번 만든 소리는 드라이브(GOOGLE_DRIVE 폴더)에 mp3로 저장, MARK_DB `카톡리뷰_음성`(해시·파일ID·목소리) — 같은 글은 다시 요청 안 함(요금 = 글 하나당 한 번).
   **프로젝트 24347967100에 Cloud Text-to-Speech API 사용 설정 필요**(안 되어 있으면 기기 브라우저 목소리로 대신 읽음). 9:20 점검 알림은 버튼 없음(`sendKakaoMemo(..., {button:false})` = buttons []).

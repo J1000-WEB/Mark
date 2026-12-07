@@ -171,10 +171,18 @@ export async function buildMeetingAuto(weekMonday: string) {
     if (group && (!nz(s).includes(nz(group)) || /[:：]|개소|매장/.test(s))) return group;
     return s;
   };
+  const promoUniq = { q: 0, a: 0, pq: 0, pa: 0 };
   const pg = Array.isArray(promo?.groups) ? promo.groups.filter((g: any) => g.cur.qty > 0 || g.prev.qty > 0) : [];
   if (pg.length) {
-    const tq = pg.reduce((a: number, g: any) => a + g.cur.qty, 0), ta = pg.reduce((a: number, g: any) => a + g.cur.amount, 0);
-    const pq = pg.reduce((a: number, g: any) => a + g.prev.qty, 0), pa = pg.reduce((a: number, g: any) => a + g.prev.amount, 0);
+    // 2026-12-07 소천님: 같은 품번이 여러 프로모션에 들어 있으면 합계·비중은 한 번만(예전엔 103%처럼 매출보다 커졌음)
+    const seenSt = new Set<string>();
+    let tq = 0, ta = 0, pq = 0, pa = 0;
+    for (const g of pg) for (const r of g.rows || []) {
+      if (seenSt.has(r.style)) continue;
+      seenSt.add(r.style);
+      tq += r.cur.qty; ta += r.cur.amount; pq += r.prev.qty; pa += r.prev.amount;
+    }
+    Object.assign(promoUniq, { q: tq, a: ta, pq, pa });
     L.push("");
     L.push(`[${n++}] 프로모션: **${[...pg].sort((a: any, b: any) => b.cur.amount - a.cur.amount).slice(0, 3).map((g: any) => shortTitle(g.title, g.group)).join(" + ")}**`);
     L.push(`- 실적: 판매 ${tq.toLocaleString("ko-KR")}장, ${eok(ta)}, 비중 ${cur.amt ? Math.round((ta / cur.amt) * 1000) / 10 : "-"}% / 전주 ${pq.toLocaleString("ko-KR")}장, ${eok(pa)}${pa ? `, ${pct(ta / pa - 1, 0)}` : ""}`);
@@ -228,7 +236,8 @@ export async function buildMeetingAuto(weekMonday: string) {
       good: good.map((x) => ({ n: short(x.name), a: x.a, ly: x.ly, yoy: x.yoy })),
       bad: bad.map((x) => ({ n: short(x.name), a: x.a, ly: x.ly, yoy: x.yoy })),
       promo: pg.length ? {
-        share: cur.amt ? pg.reduce((a: number, g: any) => a + g.cur.amount, 0) / cur.amt : null,
+        share: cur.amt ? promoUniq.a / cur.amt : null,
+        total: promoUniq,
         groups: pg.map((g: any) => ({ t: shortTitle(g.title, g.group), q: g.cur.qty, a: g.cur.amount, pq: g.prev.qty, pa: g.prev.amount })),
       } : null,
       upcoming: { w1Start: meetingMonday, w1: w1.map((o) => ({ store: short(o.store), start: o.start, end: o.end })), w2: w2.map((o) => ({ store: short(o.store), start: o.start, end: o.end })) },

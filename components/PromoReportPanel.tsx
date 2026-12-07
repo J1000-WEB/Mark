@@ -284,15 +284,15 @@ export default function PromoReportPanel() {
   );
   // MARK 2026-11-20: 요약 맨 아래 합계(체크된 프로모션 전체)
   const sumAll = useMemo(() => {
-    const cur = { qty: 0, amount: 0 }, prev = { qty: 0, amount: 0 };
-    let styles = 0, colors = 0;
-    for (const g of groups) {
-      cur.qty += g.cur.qty; cur.amount += g.cur.amount; prev.qty += g.prev.qty; prev.amount += g.prev.amount;
-      styles += g.rows.length; colors += g.rows.reduce((a: number, r: any) => a + (r.colors || 0), 0);
-    }
-    const onCur = { qty: 0, amount: 0 }, onPrev = { qty: 0, amount: 0 };
-    for (const g of groups) { onCur.qty += g.onCur?.qty || 0; onCur.amount += g.onCur?.amount || 0; onPrev.qty += g.onPrev?.qty || 0; onPrev.amount += g.onPrev?.amount || 0; }
-    return { cur, prev, onCur, onPrev, gr: growthOf(cur, prev), mix: `${styles}품번 ${colors}컬러`, life: lifeOf(groups.flatMap((g: any) => g.rows || [])) };
+    // 2026-12-07 소천님: 여러 프로모션에 같은 품번이 들어 있으면(예: 블프 단독특가 ⊃ 에센셜) 합계에서 한 번만 셈
+    const seen = new Set<string>();
+    const uniq: any[] = [];
+    for (const g of groups) for (const r of g.rows || []) { if (seen.has(r.style)) continue; seen.add(r.style); uniq.push(r); }
+    const add = (k: string) => uniq.reduce((x, r) => ({ qty: x.qty + (r[k]?.qty || 0), amount: x.amount + (r[k]?.amount || 0) }), { qty: 0, amount: 0 });
+    const cur = add("cur"), prev = add("prev"), onCur = add("onCur"), onPrev = add("onPrev");
+    const colors = uniq.reduce((a: number, r: any) => a + (r.colors || 0), 0);
+    const dup = groups.reduce((a: number, g: any) => a + (g.rows?.length || 0), 0) - uniq.length;
+    return { cur, prev, onCur, onPrev, gr: growthOf(cur, prev), mix: `${uniq.length}품번 ${colors}컬러${dup > 0 ? ` (중복 ${dup} 제외)` : ""}`, life: lifeOf(uniq) };
   }, [groups]);
 
   // MARK 2026-11-19: 엑셀 다운로드(소천님 요청) — 지금 화면에 체크된 프로모션만, 요약 시트 + 상세 시트(팀 "프로모션총요약"처럼 블록으로)

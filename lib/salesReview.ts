@@ -46,6 +46,8 @@ export async function buildDailyReview(day?: string) {
   const lw = addDays(d, -7), ly = addDays(d, -364);
   const lines: string[] = [];
   lines.push(`[MARK] 전일 리뷰 ${md(d)}(${dw(d)})`);
+  // 2026-12-07 소천님: 화면은 표로 보여주고(글은 읽어주기용으로 숨김) — 표에 쓸 숫자를 따로 모아 같이 저장
+  const data: any = { v: 1, kind: "daily", day: d, dow: dw(d) };
 
   const rows = await withRetry("매출탭 매출", () => readSalesSummaryRowsForReports(), (r) => r.some((x) => x.date === d && x.amount));
   const byStore = (date: string) => {
@@ -69,6 +71,7 @@ export async function buildDailyReview(day?: string) {
     const y = py.get(n)?.a || 0;
     if (x.a > 0 && y > 0) { lc += x.a; ll += y; }
   }
+  data.kpi = { a, aw, ay, tgt, likeCur: lc, likeLy: ll };
   lines.push(`💰 매출 ${eok(a)}${tgt ? ` · 목표 ${Math.round((a / tgt) * 100)}%` : ""}`);
   lines.push(`전주 동요일 ${pct(rate(a, aw))} · 전년 ${pct(rate(a, ay))} · 동일매장 ${pct(rate(lc, ll))}`);
 
@@ -80,6 +83,7 @@ export async function buildDailyReview(day?: string) {
     if (r.date >= ms && r.date <= d) { ma += r.amount; mt += r.target; }
     if (r.date >= msLy && r.date <= dLy) mly += r.amount;
   }
+  data.month = { m: +d.slice(5, 7), a: ma, t: mt, ly: mly };
   lines.push(`📅 ${+d.slice(5, 7)}월 누계 ${eok(ma)}${mt ? ` · 목표 ${Math.round((ma / mt) * 100)}%` : ""} · 전년 ${pct(rate(ma, mly))}`);
 
   // 월 착지 예상(매출탭과 같은 방식): 매장마다 지금까지 + 남은 날 × 그 매장 최근 8주 같은 요일 평균(공휴일 제외, 남은 공휴일은 일요일 취급)
@@ -106,6 +110,7 @@ export async function buildDailyReview(day?: string) {
       for (const x of per.values()) if (x.cnt[w]) remain += x.sum[w] / x.cnt[w];
     }
     const landing = ma + remain;
+    if (d < monthEnd) data.landing = { m: m0, a: landing, t: fullTarget, ly: lyMonth };
     if (d < monthEnd) lines.push(`🎯 ${m0}월 착지 예상 ${eok(landing)}${fullTarget ? ` · 월 목표 ${eok(fullTarget)}의 ${Math.round((landing / fullTarget) * 100)}%` : ""}${lyMonth ? ` · 전년 ${m0}월 ${pct(rate(landing, lyMonth))}` : ""}`);
   } catch {}
 
@@ -115,6 +120,7 @@ export async function buildDailyReview(day?: string) {
   for (const [n, x] of pw) { const g = grp.get(x.g) || [0, 0]; g[1] += x.a; grp.set(x.g, g); }
   const gl = [...grp.entries()].filter(([g, v]) => g && v[0] > 0).sort((p, q) => q[1][0] - p[1][0])
     .map(([g, v]) => `${g.replace(/\(오프\)/, "")} ${man(v[0])}(${pct(rate(v[0], v[1]))})`);
+  data.groups = [...grp.entries()].filter(([g, v]) => g && (v[0] > 0 || v[1] > 0)).sort((p, q) => q[1][0] - p[1][0]).map(([g, v]) => ({ g: g.replace(/\(오프\)/, ""), a: v[0], w: v[1] }));
   if (gl.length) lines.push(`형태(전주비) ${gl.join(", ")}`);
 
   // 매장 신장/부진 — 전주 동요일 대비, 인샵 제외, 차액 큰 순
@@ -124,6 +130,8 @@ export async function buildDailyReview(day?: string) {
     .filter((s) => s.w > 0);
   const good = [...st].sort((p, q) => q.diff - p.diff).filter((s) => s.diff > 0).slice(0, 3);
   const bad = [...st].sort((p, q) => p.diff - q.diff).filter((s) => s.diff < 0).slice(0, 3);
+  data.good = good.map((x) => ({ n: short(x.n), a: x.a, w: x.w }));
+  data.bad = bad.map((x) => ({ n: short(x.n), a: x.a, w: x.w }));
   if (good.length) lines.push(`📈 ${good.map((s) => `${short(s.n)} ${man(s.a)}(${pct(rate(s.a, s.w))})`).join(", ")}`);
   if (bad.length) lines.push(`📉 ${bad.map((s) => `${short(s.n)} ${man(s.a)}(${pct(rate(s.a, s.w))})`).join(", ")}`);
 
@@ -135,6 +143,7 @@ export async function buildDailyReview(day?: string) {
     if (w0) {
       const avg = (w: any) => (Number(w.maxTemp) + Number(w.minTemp)) / 2;
       const rain = Number(w0.rainMm) > 0.5 || /비|rain|눈|snow/i.test(String(w0.weather || ""));
+      data.weather = { min: Number(w0.minTemp), max: Number(w0.maxTemp), rain, diff: w1 ? avg(w0) - avg(w1) : null };
       lines.push(`🌡 서울 ${Math.round(w0.minTemp)}~${Math.round(w0.maxTemp)}°C${rain ? " 비/눈" : ""}${w1 ? ` (전년 평균 대비 ${avg(w0) - avg(w1) >= 0 ? "+" : ""}${(avg(w0) - avg(w1)).toFixed(1)}°C)` : ""}`);
     }
   } catch {}
@@ -153,6 +162,7 @@ export async function buildDailyReview(day?: string) {
     // 읽어주기 때 품번은 어색해서 상품명(보관 상품정보 스타일명)을 앞에, 품번은 괄호로(읽을 땐 괄호 품번을 뺌)
     const info = await (await import("@/lib/weeklyTrend")).readStyleInfo().catch(() => ({} as Record<string, string[]>));
     const nm = (st: string) => String(info[st]?.[5] || "").trim();
+    data.top = top.map(([s, v]) => ({ style: s, name: nm(s), qty: v[0], amt: v[1] }));
     if (top.length) lines.push(`👕 TOP5 ${top.map(([s, v]) => `${nm(s) ? `${nm(s)}(${s})` : s} ${v[0]}장`).join(", ")}`);
   } catch {}
 
@@ -179,6 +189,7 @@ export async function buildDailyReview(day?: string) {
         const act = m ? rows.filter((x) => x.storeName === m && x.date >= start && x.date <= d).reduce((s, x) => s + x.amount, 0) : 0;
         const tv = tCol >= 0 ? Number(String(r[tCol] ?? "").replace(/[^\d.-]/g, "")) : NaN;
         const tw = isFinite(tv) && tv > 0 ? (tv < 100000 ? tv * 1e6 : tv) : 0;
+        (data.offers ||= []).push({ store: short(store), start, end, act, target: tw });
         out.push(`${short(store)} ${man(act)}${tw ? ` (목표 ${man(tw)}의 ${Math.round((act / tw) * 100)}%)` : ""}`);
       }
       if (out.length) lines.push(`🏷 스오크 진행 ${out.join(", ")}`);
@@ -186,6 +197,7 @@ export async function buildDailyReview(day?: string) {
   } catch {}
 
   const mus = [...cur.entries()].filter(([n, x]) => /무신사/.test(n) && x.a > 0).length;
+  data.musinsaMissing = !mus;
   if (!mus) lines.push("※ 무신사 매출은 아직 미반영(아침 업로드 후 매출탭에서)");
   const summary = [
     `[MARK] 전일 리뷰 ${md(d)}(${dw(d)})`,
@@ -193,7 +205,7 @@ export async function buildDailyReview(day?: string) {
     `${+d.slice(5, 7)}월 누계 ${eok(ma)}${mt ? `(목표 ${Math.round((ma / mt) * 100)}%)` : ""} · 전년 ${pct(rate(ma, mly))}`,
     ...(good[0] ? [`📈 ${short(good[0].n)} ${pct(rate(good[0].a, good[0].w))} · 📉 ${bad[0] ? `${short(bad[0].n)} ${pct(rate(bad[0].a, bad[0].w))}` : "-"}`] : []),
   ];
-  return { day: d, lines, summary, sales: { a, aw, ay, tgt, like: rate(lc, ll) } };
+  return { day: d, lines, summary, data, sales: { a, aw, ay, tgt, like: rate(lc, ll) } };
 }
 
 /** 회의 탭 "지난주" 칸 자동 초안을 카톡용 줄로 */
@@ -223,19 +235,28 @@ export async function buildWeeklyReview(weekMonday?: string) {
     ...(promoLine ? [`프로모션 ${promoLine.replace(/^- 실적: 판매\s*/, "").split(" / ")[0]}`] : []),
     ...(offers.length ? [`스오크 ${offers.length}개소 매출 ${eok(offers.reduce((x, o) => x + (o.actual || 0), 0))} (${offers.map((o) => `${short(String(o.store)).replace(/\s*(아울렛|백화점|점)$/,"")} ${man(o.actual || 0)}`).join(", ")})`] : []),
   ];
-  return { week: wk, lines, summary };
+  const fx: any = auto.facts || {};
+  const data = {
+    v: 1, kind: "weekly", week: wk, end: addDays(wk, 6),
+    kpi: { cur: f.cur || 0, lw: f.lw || 0, ly: f.ly || 0, target: f.target || 0, like: f.likeYoy ?? null, days: fx.nDays || 7 },
+    temp: fx.tempAvg ?? null, tempLy: fx.tempLy ?? null, rainDays: fx.rainDays || [],
+    good: fx.good || [], bad: fx.bad || [], promo: fx.promo || null,
+    offers: (fx.offers || []).map((o: any) => ({ store: short(String(o.store)), start: o.start, end: o.end, act: o.actual || 0, target: o.target || 0, ongoing: o.end > addDays(wk, 6) })),
+    upcoming: fx.upcoming || null,
+  };
+  return { week: wk, lines, summary, data };
 }
 
 const STORE_TAB = "카톡리뷰_기록";
-const STORE_HEADER = ["종류", "기준", "저장시각", "요약", "본문"];
+const STORE_HEADER = ["종류", "기준", "저장시각", "요약", "본문", "표데이터"];
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || process.env.MARK_BASE_URL || "https://mark-khaki.vercel.app").replace(/\/$/, "");
 
-export type SavedReview = { kind: "daily" | "weekly"; key: string; savedAt: string; summary: string; text: string };
+export type SavedReview = { kind: "daily" | "weekly"; key: string; savedAt: string; summary: string; text: string; data?: any };
 
 async function readStoreRows() {
   const id = getDbSheetId();
   await ensureSheetExistsById(id, STORE_TAB, STORE_HEADER);
-  return ((await getSheetValuesById(id, STORE_TAB, "A:E").catch(() => [] as any[][])) || []) as any[][];
+  return ((await getSheetValuesById(id, STORE_TAB, "A:F").catch(() => [] as any[][])) || []) as any[][];
 }
 export async function listSavedReviews(): Promise<Omit<SavedReview, "text">[]> {
   const v = await readStoreRows();
@@ -245,16 +266,19 @@ export async function listSavedReviews(): Promise<Omit<SavedReview, "text">[]> {
 export async function readSavedReview(kind: string, key: string): Promise<SavedReview | null> {
   const v = await readStoreRows();
   const r = v.find((x, i) => i > 0 && x?.[0] === kind && String(x?.[1]) === key);
-  return r ? { kind: r[0], key, savedAt: String(r[2] || ""), summary: String(r[3] || ""), text: String(r[4] || "") } : null;
+  let data: any = null;
+  try { data = r?.[5] ? JSON.parse(String(r[5])) : null; } catch {}
+  return r ? { kind: r[0], key, savedAt: String(r[2] || ""), summary: String(r[3] || ""), text: String(r[4] || ""), data } : null;
 }
-export async function saveReview(kind: "daily" | "weekly", key: string, summary: string, text: string) {
+export async function saveReview(kind: "daily" | "weekly", key: string, summary: string, text: string, data: any = null) {
   const id = getDbSheetId();
   const v = await readStoreRows();
   const idx = v.findIndex((x, i) => i > 0 && x?.[0] === kind && String(x?.[1]) === key);
-  const row = [kind, key, kstStamp(), summary, text.slice(0, 45000)];
-  if (idx > 0) await updateValuesById(id, `'${STORE_TAB}'!A${idx + 1}:E${idx + 1}`, [row]);
-  else await appendValuesById(id, `'${STORE_TAB}'!A:E`, [row]);
-  return { kind, key, savedAt: row[2], summary, text };
+  const dj = data ? JSON.stringify(data) : "";
+  const row = [kind, key, kstStamp(), summary, text.slice(0, 45000), dj.length < 45000 ? dj : ""];
+  if (idx > 0) await updateValuesById(id, `'${STORE_TAB}'!A${idx + 1}:F${idx + 1}`, [row]);
+  else await appendValuesById(id, `'${STORE_TAB}'!A:F`, [row]);
+  return { kind, key, savedAt: row[2], summary, text, data };
 }
 /** 저장된 게 없으면 만들어서 저장(과거 날짜·주도 열어보면 생김) */
 export async function getOrBuildReview(kind: "daily" | "weekly", key: string, rebuild = false): Promise<SavedReview> {
@@ -264,10 +288,10 @@ export async function getOrBuildReview(kind: "daily" | "weekly", key: string, re
   }
   if (kind === "daily") {
     const r = await buildDailyReview(key);
-    return saveReview("daily", r.day, r.summary.join("\n"), r.lines.join("\n"));
+    return saveReview("daily", r.day, r.summary.join("\n"), r.lines.join("\n"), r.data);
   }
   const r = await buildWeeklyReview(key);
-  return saveReview("weekly", r.week, r.summary.join("\n"), r.lines.join("\n"));
+  return saveReview("weekly", r.week, r.summary.join("\n"), r.lines.join("\n"), r.data);
 }
 
 async function alreadySent(kind: string, key: string) {
@@ -298,14 +322,14 @@ export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly";
   const today = kstToday();
   const doDaily = kind === "auto" || kind === "daily";
   const doWeekly = kind === "weekly" || (kind === "auto" && dw(today) === "월");
-  const jobs: { k: "daily" | "weekly"; build: () => Promise<{ key: string; lines: string[]; summary: string[] }> }[] = [];
-  if (doDaily) jobs.push({ k: "daily", build: async () => { const r = await buildDailyReview(opts.day); return { key: r.day, lines: r.lines, summary: r.summary }; } });
-  if (doWeekly) jobs.push({ k: "weekly", build: async () => { const r = await buildWeeklyReview(opts.week); return { key: r.week, lines: r.lines, summary: r.summary }; } });
+  const jobs: { k: "daily" | "weekly"; build: () => Promise<{ key: string; lines: string[]; summary: string[]; data: any }> }[] = [];
+  if (doDaily) jobs.push({ k: "daily", build: async () => { const r = await buildDailyReview(opts.day); return { key: r.day, lines: r.lines, summary: r.summary, data: r.data }; } });
+  if (doWeekly) jobs.push({ k: "weekly", build: async () => { const r = await buildWeeklyReview(opts.week); return { key: r.week, lines: r.lines, summary: r.summary, data: r.data }; } });
   for (const j of jobs) {
     const r = await j.build();
     const o: any = (out[j.k] = { key: r.key, summary: r.summary.join("\n"), text: r.lines.join("\n") });
     if (opts.dryRun) continue;
-    await saveReview(j.k, r.key, o.summary, o.text).catch((e) => (o.saveError = String(e?.message || e)));
+    await saveReview(j.k, r.key, o.summary, o.text, r.data).catch((e) => (o.saveError = String(e?.message || e)));
     // 리뷰 화면 "읽어주기"가 바로 나오게 소리도 미리 만들어 둠(Google 음성이 꺼져 있으면 그냥 넘어감)
     o.tts = await (await import("@/lib/reviewTts")).synthReview(o.text).then((t) => (t.ok ? (t.cached ? "저장본 있음" : "만듦") : `안 됨: ${String(t.error || "").slice(0, 60)}`)).catch(() => "안 됨");
     if (!opts.force && (await alreadySent(j.k, r.key))) { o.skipped = "이미 보냄"; continue; }

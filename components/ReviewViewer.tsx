@@ -3,10 +3,11 @@
 // MARK 2026-11-27 소천님: 카톡 요약 → "자세히 보기"로 여는 리뷰 화면. 일간/주간 탭, 지난 리뷰 고르기, 소리내어 읽기(자연스러운 여성 목소리).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { DailyTables, WeeklyTables } from "@/components/ReviewTables";
 
 type Kind = "daily" | "weekly";
 type Item = { kind: Kind; key: string; savedAt: string; summary: string };
-type Review = Item & { text: string };
+type Review = Item & { text: string; data?: any };
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -29,6 +30,9 @@ export default function ReviewViewer() {
   const [rev, setRev] = useState<Review | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
+  // 2026-12-07 소천님: 화면은 표, 글(읽어주기용)은 뒤에 숨김 — "글로 보기"로 뒤집어 볼 수 있음
+  const [showText, setShowText] = useState(false);
+  const [upgrading, setUpgrading] = useState(false);
 
   const go = (k: Kind, kk?: string) => router.replace(`/review?kind=${k}&key=${kk || defaultKey(k)}`, { scroll: false });
 
@@ -42,7 +46,17 @@ export default function ReviewViewer() {
     stopAll();
     fetch(`/api/review?kind=${kind}&key=${key}${rebuild ? "&rebuild=1" : ""}`)
       .then((r) => r.json())
-      .then((j) => (j.ok ? setRev(j.review) : (setRev(null), setErr(j.error || "못 읽었어요"))))
+      .then((j) => {
+        if (!j.ok) { setRev(null); setErr(j.error || "못 읽었어요"); return; }
+        setRev(j.review);
+        // 예전 리뷰(표 데이터 없음)는 뒤에서 한 번 다시 만들어 표로 바꿈
+        if (!j.review?.data && !rebuild) {
+          setUpgrading(true);
+          fetch(`/api/review?kind=${kind}&key=${key}&rebuild=1`).then((r) => r.json())
+            .then((x) => { if (x.ok && x.review?.data) setRev((cur) => (cur && cur.key === x.review.key && cur.kind === x.review.kind ? x.review : cur)); })
+            .catch(() => {}).finally(() => setUpgrading(false));
+        }
+      })
       .catch((e) => setErr(String(e)))
       .finally(() => setLoading(false));
   };
@@ -166,6 +180,9 @@ export default function ReviewViewer() {
         {err && <div className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{err}</div>}
         {rev && !loading && (
           <>
+            {rev.data && !showText ? (
+              <div className="mt-4">{rev.data.kind === "weekly" ? <WeeklyTables d={rev.data} /> : <DailyTables d={rev.data} />}</div>
+            ) : (
             <div className="mt-4 space-y-1 text-[14px] leading-7 text-slate-800">
               {rev.text.split("\n").slice(1).map((l, i) => {
                 const head = /^\[\d+\]|^\[이번주/.test(l);
@@ -177,7 +194,15 @@ export default function ReviewViewer() {
                 );
               })}
             </div>
-            <div className="mt-4 text-[11px] text-slate-400">저장 {rev.savedAt}</div>
+            )}
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+              <span>저장 {rev.savedAt}</span>
+              {rev.data ? (
+                <button onClick={() => setShowText(!showText)} className="ml-auto rounded-full bg-slate-100 px-2.5 py-1 font-bold text-slate-500">{showText ? "📊 표로 보기" : "📝 읽어주는 글 보기"}</button>
+              ) : (
+                <span className="ml-auto">{upgrading ? "표로 바꾸는 중… (1분 정도)" : "예전에 저장된 리뷰라 글로 보여요 — \"다시 만들기\"를 누르면 표로 바뀌어요."}</span>
+              )}
+            </div>
           </>
         )}
       </div>

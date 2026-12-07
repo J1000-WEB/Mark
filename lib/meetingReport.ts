@@ -223,6 +223,15 @@ export async function buildMeetingAuto(weekMonday: string) {
       promoGroups: pg.length, promoError: promo?.error || null,
       offers: reviewOffers.map((o) => ({ store: o.store, matched: o.matched, start: o.start, end: o.end, target: o.targetWon, actual: Math.round(o.actual) })),
       offerHeader,
+      // 2026-12-07 리뷰 화면 표용
+      nDays,
+      good: good.map((x) => ({ n: short(x.name), a: x.a, ly: x.ly, yoy: x.yoy })),
+      bad: bad.map((x) => ({ n: short(x.name), a: x.a, ly: x.ly, yoy: x.yoy })),
+      promo: pg.length ? {
+        share: cur.amt ? pg.reduce((a: number, g: any) => a + g.cur.amount, 0) / cur.amt : null,
+        groups: pg.map((g: any) => ({ t: shortTitle(g.title, g.group), q: g.cur.qty, a: g.cur.amount, pq: g.prev.qty, pa: g.prev.amount })),
+      } : null,
+      upcoming: { w1Start: meetingMonday, w1: w1.map((o) => ({ store: short(o.store), start: o.start, end: o.end })), w2: w2.map((o) => ({ store: short(o.store), start: o.start, end: o.end })) },
     },
   };
 }

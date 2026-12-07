@@ -20,9 +20,9 @@ const addDays = (d: string, n: number) => {
 const mondayOf = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const label = (k: Kind, key: string) => (k !== "weekly" ? `${md(key)}(${DOW[new Date(`${key}T00:00:00Z`).getUTCDay()]})` : `${md(key)}~${md(addDays(key, 6))}`);
-// 중간 = 오늘(15:10 크론 뒤) — 그 전엔 어제
+// 15시 = 오늘(15:05 크론 뒤) — 그 전엔 어제
 const kstHm = () => { const d = new Date(Date.now() + 9 * 3600 * 1000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
-const defaultKey = (k: Kind) => (k === "daily" ? addDays(kstToday(), -1) : k === "midday" ? (kstHm() >= 15 * 60 + 10 ? kstToday() : addDays(kstToday(), -1)) : addDays(mondayOf(kstToday()), -7));
+const defaultKey = (k: Kind) => (k === "daily" ? addDays(kstToday(), -1) : k === "midday" ? (kstHm() >= 15 * 60 + 5 ? kstToday() : addDays(kstToday(), -1)) : addDays(mondayOf(kstToday()), -7));
 
 export default function ReviewViewer() {
   const sp = useSearchParams();

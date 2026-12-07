@@ -3,6 +3,7 @@
 // MARK 2026-11-19: 재고CTRL "출고·RT" — 재고MD님 출고·RT 제안기(아티팩트)를 옮긴 화면. 계산은 서버(/api/ship-rt, lib/shipRtEngine.ts).
 // 파일 업로드 없음: 매장 재고·누계 = PIP, 7일 판매 = Daily_Sales_History, 물류 가용(오프)·바코드 = ERP 자동 조회, 금일 지시분 = RT_지시이력.
 // 설정은 MARK_DB "출고RT_설정"에 저장(재고MD님과 같이 씀). 매장요청건은 붙여넣기(엑셀에서 복사 가능).
+import InboundAlertsCard from "@/components/InboundAlertsCard";
 import { useEffect, useMemo, useState } from "react";
 import StorePicker from "./StorePicker";
 
@@ -410,6 +411,8 @@ export default function ShipRtPanel() {
           )}
         </>
       )}
+      {/* 2026-12-07 소천님: 출고 화면 맨 아래 입고 알림(기본 접힘) */}
+      {mode === "ship" && <InboundAlertsCard />}
     </section>
   );
 }

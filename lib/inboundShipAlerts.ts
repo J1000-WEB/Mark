@@ -1,0 +1,113 @@
+// MARK 2026-12-07 소천님: 재고CTRL 출고 화면 아래 "📦 입고 알림"(기본 접힘).
+// 전일자 PIP 물류재고 vs 금일자 PIP 물류재고(재고입고이력 — PIP 업로드 때마다 스타일+컬러 물류재고(PIP 25열)를 날짜별 저장, 10일 보관)를 비교해
+// 늘어난 스타일·컬러 = 입고 → 출고 대기 목록에 올림. 사은품처럼 바로 낼 필요 없는 건 "출고X"로 목록에서 뺌.
+// 다음 날 물류재고가 빠졌으면(입고 뒤 재고에서 입고량의 30% 이상·5장 이상 줄면 = 출고) 자동으로 목록에서 뺌. 14일 지나면 정리.
+// 저장: MARK_DB "입고알림_출고" — 스타일·칼라·입고일·입고전·입고후·입고량·상태(대기/출고X/출고됨/만료)·처리시각
+import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, safeReplaceSheetValuesById } from "@/lib/googleSheets";
+
+const HISTORY = "재고입고이력";
+const TAB = "입고알림_출고";
+const HEADER = ["스타일", "칼라", "입고일", "입고전", "입고후", "입고량", "상태", "처리시각"];
+const MIN_IN = 10; // 이만큼 이상 늘어야 입고로 봄(매장 반품 몇 장은 빼려고)
+const SHIP_RATIO = 0.3;
+const SHIP_MIN = 5;
+const KEEP_DAYS = 14;
+const stamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
+const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+type Row = { style: string; color: string; inDate: string; before: number; after: number; qty: number; status: string; at: string };
+
+async function readHistory() {
+  const v = await getSheetValuesById(getDbSheetId(), HISTORY, "A:D").catch(() => [] as any[][]);
+  const by = new Map<string, Map<string, number>>();
+  for (const r of v.slice(1)) {
+    const d = String(r?.[0] || "").trim();
+    if (!d) continue;
+    if (!by.has(d)) by.set(d, new Map());
+    by.get(d)!.set(`${String(r[1]).trim()}|${String(r[2]).trim()}`, Number(r[3]) || 0);
+  }
+  return by;
+}
+async function readRows(): Promise<Row[]> {
+  const id = getDbSheetId();
+  await ensureSheetExistsById(id, TAB, HEADER);
+  const v = await getSheetValuesById(id, TAB, "A:H").catch(() => [] as any[][]);
+  return v.slice(1).filter((r) => r?.[0]).map((r) => ({ style: String(r[0]), color: String(r[1]), inDate: String(r[2]), before: Number(r[3]) || 0, after: Number(r[4]) || 0, qty: Number(r[5]) || 0, status: String(r[6] || "대기"), at: String(r[7] || "") }));
+}
+async function writeRows(rows: Row[]) {
+  await safeReplaceSheetValuesById(getDbSheetId(), TAB, [HEADER, ...rows.map((r) => [r.style, r.color, r.inDate, r.before, r.after, r.qty, r.status, r.at])]);
+}
+
+/** 최신 이력 날짜 기준으로 목록 갱신(새 입고 추가·출고된 것 빼기·오래된 것 정리) 후 대기 목록 돌려줌 */
+export async function syncInboundAlerts() {
+  const hist = await readHistory();
+  const dates = [...hist.keys()].sort();
+  const D = dates[dates.length - 1];
+  const P = dates[dates.length - 2];
+  let rows = await readRows();
+  let changed = false;
+  if (D && P) {
+    const cur = hist.get(D)!, prev = hist.get(P)!;
+    const key = (r: Row) => `${r.style}|${r.color}`;
+    const waiting = new Map(rows.filter((r) => r.status === "대기").map((r) => [key(r), r]));
+    const seenToday = new Set(rows.filter((r) => r.inDate === D).map(key)); // 같은 날 다시 불러도 두 번 안 더함
+    // ① 출고 확인(입고일 다음 날 이후): 입고 뒤 재고에서 많이 빠졌으면 출고된 걸로
+    for (const r of rows) {
+      if (r.status !== "대기" || r.inDate >= D) continue;
+      const now = cur.get(key(r));
+      if (now == null) continue;
+      if (r.after - now >= Math.max(SHIP_MIN, r.qty * SHIP_RATIO)) { r.status = "출고됨"; r.at = `${stamp()} (물류재고 ${r.after}→${now})`; changed = true; }
+    }
+    // ② 새 입고
+    for (const [k, after] of cur) {
+      const before = prev.get(k) || 0;
+      const inc = after - before;
+      if (inc < MIN_IN || seenToday.has(k)) continue;
+      const w = waiting.get(k);
+      if (w && w.status === "대기") { w.qty += inc; w.after = after; w.inDate = D; w.at = stamp(); }
+      else { const [style, color] = k.split("|"); rows.push({ style, color, inDate: D, before, after, qty: inc, status: "대기", at: stamp() }); }
+      changed = true;
+    }
+    // ③ 오래된 것 정리(대기는 만료로, 나머지 기록은 삭제)
+    const cut = addDays(D, -KEEP_DAYS);
+    const n0 = rows.length;
+    rows = rows.filter((r) => r.inDate >= cut || r.status === "대기");
+    for (const r of rows) if (r.status === "대기" && r.inDate < cut) { r.status = "만료"; changed = true; }
+    if (rows.length !== n0) changed = true;
+    if (changed) await writeRows(rows);
+  }
+  return { latest: D || "", prev: P || "", rows, hist: D ? hist.get(D)! : new Map<string, number>() };
+}
+
+export async function listInboundAlerts() {
+  const { latest, prev, rows, hist } = await syncInboundAlerts();
+  const waiting = rows.filter((r) => r.status === "대기");
+  // 상품명·컬러명·가용(오프)
+  const [info, wh] = await Promise.all([
+    import("@/lib/weeklyTrend").then((m) => m.readStyleInfo()).catch(() => ({} as Record<string, string[]>)),
+    import("@/lib/dataBuilder").then((m) => m.readWarehouseStockSnapshot()).catch(() => ({ rows: [] as any[], meta: null })),
+  ]);
+  const avail = new Map<string, number>();
+  for (const r of wh.rows) { const k = `${String(r.styleCode).toUpperCase()}|${String(r.color).toUpperCase()}`; avail.set(k, (avail.get(k) || 0) + (r.offlineStock || 0)); }
+  const items = waiting
+    .map((r) => ({
+      ...r,
+      name: String((info as any)[r.style.toUpperCase()]?.[5] || ""),
+      nowStock: hist.get(`${r.style}|${r.color}`) ?? null,
+      availOff: avail.get(`${r.style.toUpperCase()}|${r.color.toUpperCase()}`) ?? null,
+    }))
+    .sort((a, b) => (a.inDate < b.inDate ? 1 : a.inDate > b.inDate ? -1 : b.qty - a.qty));
+  const doneRecent = rows.filter((r) => r.status === "출고됨" || r.status === "출고X").sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 20);
+  return { latest, prev, items, doneRecent, availAt: (wh as any).meta?.uploadedAt || "", minIn: MIN_IN };
+}
+
+/** 출고X(바로 낼 필요 없음) / 되돌리기 */
+export async function markInbound(style: string, color: string, status: "출고X" | "대기") {
+  const rows = await readRows();
+  const r = rows.filter((x) => x.style === style && x.color === color && (status === "출고X" ? x.status === "대기" : x.status === "출고X")).sort((a, b) => (a.inDate < b.inDate ? 1 : -1))[0];
+  if (!r) return false;
+  r.status = status;
+  r.at = stamp();
+  await writeRows(rows);
+  return true;
+}

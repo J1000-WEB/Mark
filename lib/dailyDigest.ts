@@ -145,6 +145,11 @@ export async function sendDailyDigest(check?: any, opts: { dryRun?: boolean } = 
   const results = [];
   for (const m of msgs) results.push(await sendKakaoMemo(m, undefined, { button: false })); // 점검은 눌러서 할 게 없어 버튼 없음
   const ok = results.every((r) => r.ok);
+  // 2026-12-07: 받는 사람 중 "아침 점검"을 고른 사람에게도(기본은 안 받음)
+  {
+    const { sendToRecipients } = await import("@/lib/kakaoRecipients");
+    for (const m of msgs) await sendToRecipients("digest", m, undefined, { button: false }).catch(() => []);
+  }
   // 2026-11-30: 점검 알림도 카톡리뷰_로그에 남김(실패 이유 포함)
   {
     const { logSent } = await import("@/lib/salesReview");

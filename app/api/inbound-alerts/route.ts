@@ -8,7 +8,9 @@ export const maxDuration = 60;
 export async function GET(req: Request) {
   try {
     if (new URL(req.url).searchParams.get("probe")) return NextResponse.json({ ok: true, pairs: await probeInbound() }, { headers: { "Cache-Control": "no-store" } });
-    return NextResponse.json({ ok: true, ...(await listInboundAlerts()) }, { headers: { "Cache-Control": "no-store" } });
+    // ?from=YYYY-MM-DD = 그 다음 이력 날짜부터 다시 비교(처음 채울 때)
+    const from = new URL(req.url).searchParams.get("from");
+    return NextResponse.json({ ok: true, ...(await listInboundAlerts(from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : undefined)) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: String(e?.message || e) }, { status: 500 });
   }

@@ -28,59 +28,70 @@ async function readHistory() {
   }
   return by;
 }
+let lastDone = ""; // 헤더 I1 = "처리:YYYY-MM-DD"(이 날짜 이력까지 비교 끝)
 async function readRows(): Promise<Row[]> {
   const id = getDbSheetId();
   await ensureSheetExistsById(id, TAB, HEADER);
-  const v = await getSheetValuesById(id, TAB, "A:H").catch(() => [] as any[][]);
+  const v = await getSheetValuesById(id, TAB, "A:I").catch(() => [] as any[][]);
+  lastDone = String(v?.[0]?.[8] || "").replace(/^처리:/, "");
   return v.slice(1).filter((r) => r?.[0]).map((r) => ({ style: String(r[0]), color: String(r[1]), inDate: String(r[2]), before: Number(r[3]) || 0, after: Number(r[4]) || 0, qty: Number(r[5]) || 0, status: String(r[6] || "대기"), at: String(r[7] || "") }));
 }
 async function writeRows(rows: Row[]) {
-  await safeReplaceSheetValuesById(getDbSheetId(), TAB, [HEADER, ...rows.map((r) => [r.style, r.color, r.inDate, r.before, r.after, r.qty, r.status, r.at])]);
+  await safeReplaceSheetValuesById(getDbSheetId(), TAB, [[...HEADER, lastDone ? `처리:${lastDone}` : ""], ...rows.map((r) => [r.style, r.color, r.inDate, r.before, r.after, r.qty, r.status, r.at, ""])]);
 }
 
 /** 최신 이력 날짜 기준으로 목록 갱신(새 입고 추가·출고된 것 빼기·오래된 것 정리) 후 대기 목록 돌려줌 */
-export async function syncInboundAlerts() {
+/** 아직 비교 안 한 이력 날짜 쌍을 차례로(전일 vs 금일) 처리 — 새 입고 추가·출고된 것 빼기·오래된 것 정리. from = 이 날짜 다음 이력부터 다시(처음 채울 때) */
+export async function syncInboundAlerts(from?: string) {
   const hist = await readHistory();
   const dates = [...hist.keys()].sort();
   const D = dates[dates.length - 1];
-  const P = dates[dates.length - 2];
   let rows = await readRows();
-  let changed = false;
-  if (D && P) {
-    const cur = hist.get(D)!, prev = hist.get(P)!;
-    const key = (r: Row) => `${r.style}|${r.color}`;
+  if (from) lastDone = from;
+  let changed = !!from;
+  const key = (r: Row) => `${r.style}|${r.color}`;
+  // 처음(기록 없음)엔 최신 쌍만
+  const startIdx = lastDone ? dates.findIndex((d) => d > lastDone) : dates.length - 1;
+  for (let i = Math.max(1, startIdx); startIdx >= 0 && i < dates.length; i++) {
+    const P = dates[i - 1], T = dates[i];
+    const cur = hist.get(T)!, prev = hist.get(P)!;
+    // 2026-12-04 PIP 년도 범위가 4→5년으로 늘며 예전 품번 줄이 한꺼번에 새로 생김 → 줄 수가 5%↑ 늘어난 날엔 전날 없던 품번은 입고로 안 봄
+    const structuralJump = cur.size > prev.size * 1.05;
     const waiting = new Map(rows.filter((r) => r.status === "대기").map((r) => [key(r), r]));
-    const seenToday = new Set(rows.filter((r) => r.inDate === D).map(key)); // 같은 날 다시 불러도 두 번 안 더함
-    // ① 출고 확인(입고일 다음 날 이후): 입고 뒤 재고에서 많이 빠졌으면 출고된 걸로
+    // ① 출고 확인: 입고 뒤 재고에서 입고량의 30%↑·5장↑ 빠졌으면 출고된 걸로
     for (const r of rows) {
-      if (r.status !== "대기" || r.inDate >= D) continue;
+      if (r.status !== "대기" || r.inDate >= T) continue;
       const now = cur.get(key(r));
       if (now == null) continue;
-      if (r.after - now >= Math.max(SHIP_MIN, r.qty * SHIP_RATIO)) { r.status = "출고됨"; r.at = `${stamp()} (물류재고 ${r.after}→${now})`; changed = true; }
+      if (r.after - now >= Math.max(SHIP_MIN, r.qty * SHIP_RATIO)) { r.status = "출고됨"; r.at = `${stamp()} (${T.slice(5)} 물류재고 ${r.after}→${now})`; }
     }
     // ② 새 입고
     for (const [k, after] of cur) {
+      if (!prev.has(k) && structuralJump) continue;
       const before = prev.get(k) || 0;
       const inc = after - before;
-      if (inc < MIN_IN || seenToday.has(k)) continue;
+      if (inc < MIN_IN) continue;
       const w = waiting.get(k);
-      if (w && w.status === "대기") { w.qty += inc; w.after = after; w.inDate = D; w.at = stamp(); }
-      else { const [style, color] = k.split("|"); rows.push({ style, color, inDate: D, before, after, qty: inc, status: "대기", at: stamp() }); }
-      changed = true;
+      if (w && w.status === "대기") { w.qty += inc; w.after = after; w.inDate = T; w.at = stamp(); }
+      else { const [style, color] = k.split("|"); rows.push({ style, color, inDate: T, before, after, qty: inc, status: "대기", at: stamp() }); }
     }
-    // ③ 오래된 것 정리(대기는 만료로, 나머지 기록은 삭제)
+    lastDone = T;
+    changed = true;
+  }
+  if (D) {
+    // ③ 오래된 것 정리(대기는 만료로, 끝난 기록은 삭제)
     const cut = addDays(D, -KEEP_DAYS);
     const n0 = rows.length;
     rows = rows.filter((r) => r.inDate >= cut || r.status === "대기");
     for (const r of rows) if (r.status === "대기" && r.inDate < cut) { r.status = "만료"; changed = true; }
     if (rows.length !== n0) changed = true;
-    if (changed) await writeRows(rows);
   }
-  return { latest: D || "", prev: P || "", rows, hist: D ? hist.get(D)! : new Map<string, number>() };
+  if (changed) await writeRows(rows);
+  return { latest: D || "", prev: dates[dates.length - 2] || "", rows, hist: D ? hist.get(D)! : new Map<string, number>() };
 }
 
-export async function listInboundAlerts() {
-  const { latest, prev, rows, hist } = await syncInboundAlerts();
+export async function listInboundAlerts(from?: string) {
+  const { latest, prev, rows, hist } = await syncInboundAlerts(from);
   const waiting = rows.filter((r) => r.status === "대기");
   // 상품명·컬러명·가용(오프)
   const [info, wh] = await Promise.all([

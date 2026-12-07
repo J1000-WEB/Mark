@@ -210,8 +210,6 @@ export default function ReviewViewer() {
         )}
       </div>
 
-      <KakaoRecipientsCard />
-
       {mine.length > 0 && (
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
           <div className="mb-2 text-sm font-black text-slate-700">지난 {kind === "daily" ? "일간" : kind === "midday" ? "15시" : "주간"} 리뷰</div>
@@ -225,6 +223,7 @@ export default function ReviewViewer() {
           </div>
         </div>
       )}
+      <KakaoRecipientsCard />
     </div>
   );
 }

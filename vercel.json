@@ -204,6 +204,14 @@
     {
       "path": "/api/kakao/review",
       "schedule": "10 23 * * *"
+    },
+    {
+      "path": "/api/kakao/review?kind=midday",
+      "schedule": "10 6 * * *"
+    },
+    {
+      "path": "/api/kakao/review?kind=midday",
+      "schedule": "25 6 * * *"
     }
   ]
 }

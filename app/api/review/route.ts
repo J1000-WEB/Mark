@@ -9,11 +9,12 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   try {
     if (u.searchParams.get("list")) return NextResponse.json({ ok: true, items: await listSavedReviews() }, { headers: { "Cache-Control": "no-store" } });
-    const kind = u.searchParams.get("kind") === "weekly" ? "weekly" : "daily";
+    const kq = u.searchParams.get("kind");
+    const kind = kq === "weekly" ? "weekly" : kq === "midday" ? "midday" : "daily";
     const key = String(u.searchParams.get("key") || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return NextResponse.json({ ok: false, error: "key=YYYY-MM-DD" }, { status: 400 });
     const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-    if (key >= today) return NextResponse.json({ ok: false, error: "아직 끝나지 않은 날짜예요." }, { status: 400 });
+    if (kind === "midday" ? key > today : key >= today) return NextResponse.json({ ok: false, error: "아직 끝나지 않은 날짜예요." }, { status: 400 });
     const r = await getOrBuildReview(kind, key, u.searchParams.get("rebuild") === "1");
     return NextResponse.json({ ok: true, review: r }, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {

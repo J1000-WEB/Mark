@@ -251,7 +251,7 @@ const STORE_TAB = "카톡리뷰_기록";
 const STORE_HEADER = ["종류", "기준", "저장시각", "요약", "본문", "표데이터"];
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || process.env.MARK_BASE_URL || "https://mark-khaki.vercel.app").replace(/\/$/, "");
 
-export type SavedReview = { kind: "daily" | "weekly"; key: string; savedAt: string; summary: string; text: string; data?: any };
+export type SavedReview = { kind: "daily" | "weekly" | "midday"; key: string; savedAt: string; summary: string; text: string; data?: any };
 
 async function readStoreRows() {
   const id = getDbSheetId();
@@ -270,7 +270,7 @@ export async function readSavedReview(kind: string, key: string): Promise<SavedR
   try { data = r?.[5] ? JSON.parse(String(r[5])) : null; } catch {}
   return r ? { kind: r[0], key, savedAt: String(r[2] || ""), summary: String(r[3] || ""), text: String(r[4] || ""), data } : null;
 }
-export async function saveReview(kind: "daily" | "weekly", key: string, summary: string, text: string, data: any = null) {
+export async function saveReview(kind: "daily" | "weekly" | "midday", key: string, summary: string, text: string, data: any = null) {
   const id = getDbSheetId();
   const v = await readStoreRows();
   const idx = v.findIndex((x, i) => i > 0 && x?.[0] === kind && String(x?.[1]) === key);
@@ -281,10 +281,14 @@ export async function saveReview(kind: "daily" | "weekly", key: string, summary:
   return { kind, key, savedAt: row[2], summary, text, data };
 }
 /** 저장된 게 없으면 만들어서 저장(과거 날짜·주도 열어보면 생김) */
-export async function getOrBuildReview(kind: "daily" | "weekly", key: string, rebuild = false): Promise<SavedReview> {
+export async function getOrBuildReview(kind: "daily" | "weekly" | "midday", key: string, rebuild = false): Promise<SavedReview> {
   if (!rebuild) {
     const saved = await readSavedReview(kind, key);
     if (saved) return saved;
+  }
+  if (kind === "midday") {
+    const r = await buildMidday(key);
+    return saveReview("midday", r.day, r.summary.join("\n"), r.lines.join("\n"), r.data);
   }
   if (kind === "daily") {
     const r = await buildDailyReview(key);
@@ -292,6 +296,14 @@ export async function getOrBuildReview(kind: "daily" | "weekly", key: string, re
   }
   const r = await buildWeeklyReview(key);
   return saveReview("weekly", r.week, r.summary.join("\n"), r.lines.join("\n"), r.data);
+}
+
+/** 중간 리뷰 — 지난주 같은 요일 중간 리뷰 저장본이 있으면 같은 시각 기점 전주비로 씀 */
+async function buildMidday(day?: string) {
+  const { buildMiddayReview } = await import("@/lib/middayReview");
+  const d = day || kstToday();
+  const prev = await readSavedReview("midday", addDays(d, -7)).catch(() => null);
+  return buildMiddayReview(d, { prevMidday: prev?.data || null });
 }
 
 async function alreadySent(kind: string, key: string) {
@@ -315,17 +327,20 @@ async function sendSummary(kind: string, key: string, summary: string[]) {
 }
 
 /** kind: auto(매일 전일 + 월요일이면 전주도) | daily | weekly. dryRun이면 안 보내고 안 저장, 글만. */
-export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly"; day?: string; week?: string; dryRun?: boolean; force?: boolean } = {}) {
+export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" | "midday"; day?: string; week?: string; dryRun?: boolean; force?: boolean } = {}) {
   const kind = opts.kind || "auto";
   const out: any = { ok: true };
   if (!opts.dryRun) await (await import("@/lib/kakao")).kakaoAccess().catch(() => "");
   const today = kstToday();
   const doDaily = kind === "auto" || kind === "daily";
   const doWeekly = kind === "weekly" || (kind === "auto" && dw(today) === "월");
-  const jobs: { k: "daily" | "weekly"; build: () => Promise<{ key: string; lines: string[]; summary: string[]; data: any }> }[] = [];
+  const jobs: { k: "daily" | "weekly" | "midday"; build: () => Promise<{ key: string; lines: string[]; summary: string[]; data: any }> }[] = [];
   if (doDaily) jobs.push({ k: "daily", build: async () => { const r = await buildDailyReview(opts.day); return { key: r.day, lines: r.lines, summary: r.summary, data: r.data }; } });
+  if (kind === "midday") jobs.push({ k: "midday", build: async () => { const r = await buildMidday(opts.day); return { key: r.day, lines: r.lines, summary: r.summary, data: r.data }; } });
   if (doWeekly) jobs.push({ k: "weekly", build: async () => { const r = await buildWeeklyReview(opts.week); return { key: r.week, lines: r.lines, summary: r.summary, data: r.data }; } });
   for (const j of jobs) {
+    // 중간 리뷰는 보낸 뒤 다시 만들면(15:25 재시도 크론) 보낸 숫자와 저장본이 달라지므로 이미 보냈으면 아예 안 만듦
+    if (j.k === "midday" && !opts.force && !opts.dryRun && (await alreadySent("midday", opts.day || today))) { out.midday = { skipped: "이미 보냄" }; continue; }
     const r = await j.build();
     const o: any = (out[j.k] = { key: r.key, summary: r.summary.join("\n"), text: r.lines.join("\n") });
     if (opts.dryRun) continue;

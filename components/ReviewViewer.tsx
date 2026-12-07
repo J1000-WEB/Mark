@@ -3,9 +3,9 @@
 // MARK 2026-11-27 소천님: 카톡 요약 → "자세히 보기"로 여는 리뷰 화면. 일간/주간 탭, 지난 리뷰 고르기, 소리내어 읽기(자연스러운 여성 목소리).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DailyTables, WeeklyTables } from "@/components/ReviewTables";
+import { DailyTables, WeeklyTables, MiddayTables } from "@/components/ReviewTables";
 
-type Kind = "daily" | "weekly";
+type Kind = "daily" | "weekly" | "midday";
 type Item = { kind: Kind; key: string; savedAt: string; summary: string };
 type Review = Item & { text: string; data?: any };
 
@@ -18,13 +18,15 @@ const addDays = (d: string, n: number) => {
 };
 const mondayOf = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
-const label = (k: Kind, key: string) => (k === "daily" ? `${md(key)}(${DOW[new Date(`${key}T00:00:00Z`).getUTCDay()]})` : `${md(key)}~${md(addDays(key, 6))}`);
-const defaultKey = (k: Kind) => (k === "daily" ? addDays(kstToday(), -1) : addDays(mondayOf(kstToday()), -7));
+const label = (k: Kind, key: string) => (k !== "weekly" ? `${md(key)}(${DOW[new Date(`${key}T00:00:00Z`).getUTCDay()]})` : `${md(key)}~${md(addDays(key, 6))}`);
+// 중간 = 오늘(15:10 크론 뒤) — 그 전엔 어제
+const kstHm = () => { const d = new Date(Date.now() + 9 * 3600 * 1000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const defaultKey = (k: Kind) => (k === "daily" ? addDays(kstToday(), -1) : k === "midday" ? (kstHm() >= 15 * 60 + 10 ? kstToday() : addDays(kstToday(), -1)) : addDays(mondayOf(kstToday()), -7));
 
 export default function ReviewViewer() {
   const sp = useSearchParams();
   const router = useRouter();
-  const kind: Kind = sp.get("kind") === "weekly" ? "weekly" : "daily";
+  const kind: Kind = sp.get("kind") === "weekly" ? "weekly" : sp.get("kind") === "midday" ? "midday" : "daily";
   const key = sp.get("key") || defaultKey(kind);
   const [items, setItems] = useState<Item[]>([]);
   const [rev, setRev] = useState<Review | null>(null);
@@ -65,8 +67,8 @@ export default function ReviewViewer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, key]);
 
-  const step = kind === "daily" ? 1 : 7;
-  const maxKey = defaultKey(kind);
+  const step = kind === "weekly" ? 7 : 1;
+  const maxKey = kind === "midday" ? kstToday() : defaultKey(kind);
   const mine = useMemo(() => items.filter((i) => i.kind === kind), [items, kind]);
 
   // ---------- 소리내어 읽기
@@ -136,9 +138,9 @@ export default function ReviewViewer() {
   return (
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {(["daily", "weekly"] as Kind[]).map((k) => (
+        {(["daily", "midday", "weekly"] as Kind[]).map((k) => (
           <button key={k} onClick={() => go(k)} className={`rounded-full px-4 py-1.5 text-sm font-black ${kind === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>
-            {k === "daily" ? "일간" : "주간"}
+            {k === "daily" ? "일간" : k === "midday" ? "중간" : "주간"}
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1">
@@ -156,7 +158,7 @@ export default function ReviewViewer() {
 
       <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-black text-slate-900">{kind === "daily" ? "전일 리뷰" : "주간 리뷰"} · {label(kind, key)}</h1>
+          <h1 className="text-lg font-black text-slate-900">{kind === "daily" ? "전일 리뷰" : kind === "midday" ? "중간 리뷰" : "주간 리뷰"} · {label(kind, key)}{kind === "midday" && rev?.data?.asOf ? ` ${rev.data.asOf} 기준` : ""}</h1>
           <div className="ml-auto flex gap-1.5">
             {playing ? (
               <button onClick={stopAll} className="rounded-full bg-rose-600 px-3.5 py-1.5 text-sm font-black text-white">{playing === "loading" ? "목소리 준비 중…" : "⏹ 정지"}</button>
@@ -181,7 +183,7 @@ export default function ReviewViewer() {
         {rev && !loading && (
           <>
             {rev.data && !showText ? (
-              <div className="mt-4">{rev.data.kind === "weekly" ? <WeeklyTables d={rev.data} /> : <DailyTables d={rev.data} />}</div>
+              <div className="mt-4">{rev.data.kind === "weekly" ? <WeeklyTables d={rev.data} /> : rev.data.kind === "midday" ? <MiddayTables d={rev.data} /> : <DailyTables d={rev.data} />}</div>
             ) : (
             <div className="mt-4 space-y-1 text-[14px] leading-7 text-slate-800">
               {rev.text.split("\n").slice(1).map((l, i) => {
@@ -209,7 +211,7 @@ export default function ReviewViewer() {
 
       {mine.length > 0 && (
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <div className="mb-2 text-sm font-black text-slate-700">지난 {kind === "daily" ? "일간" : "주간"} 리뷰</div>
+          <div className="mb-2 text-sm font-black text-slate-700">지난 {kind === "daily" ? "일간" : kind === "midday" ? "중간" : "주간"} 리뷰</div>
           <div className="divide-y divide-slate-100">
             {mine.slice(0, 60).map((it) => (
               <button key={it.key} onClick={() => go(kind, it.key)} className={`block w-full py-2 text-left ${it.key === key ? "text-blue-700" : "text-slate-700"}`}>

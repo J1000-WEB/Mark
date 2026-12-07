@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 // 매일 8:00 KST 크론(UTC 23:00) = 전일 리뷰, 월요일엔 전주 리뷰도. 카톡 "나에게 보내기".
+// 2026-12-07: ?kind=midday = 중간 리뷰(15:10 KST 크론, 15시 기점 오늘 마감 예측)
 // 수동: ?kind=daily|weekly&day=YYYY-MM-DD&week=월요일&dryRun=1(안 보내고 글만)&force=1(이미 보낸 날도 다시)
 export async function GET(req: Request) {
   const u = new URL(req.url);
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
   const k = u.searchParams.get("kind");
   try {
     const r = await runSalesReview({
-      kind: k === "daily" || k === "weekly" ? k : "auto",
+      kind: k === "daily" || k === "weekly" || k === "midday" ? k : "auto",
       day: u.searchParams.get("day") || undefined,
       week: u.searchParams.get("week") || undefined,
       dryRun: u.searchParams.get("dryRun") === "1",

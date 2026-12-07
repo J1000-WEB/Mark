@@ -257,3 +257,71 @@ export function WeeklyTables({ d }: { d: any }) {
     </div>
   );
 }
+
+// MARK 2026-12-07 소천님: 중간 리뷰(15시 기점 오늘 마감 예측)
+export function MiddayTables({ d }: { d: any }) {
+  const lw = d.lw || {};
+  const tr = d.target && d.pred ? d.pred / d.target : null;
+  const stores: any[] = d.stores || [];
+  const tot = stores.reduce((s, x) => ({ a: s.a + x.a, lw: s.lw + (x.lw || 0), pred: s.pred + (x.pred || 0), tgt: s.tgt + (x.tgt || 0) }), { a: 0, lw: 0, pred: 0, tgt: 0 });
+  return (
+    <div className="space-y-3">
+      <div className="rounded-2xl bg-slate-900 px-4 py-3 text-white">
+        <div className="text-[11px] font-bold text-slate-300">🎯 {md(d.day)}({d.dow}) 오늘 예상 마감 · {d.asOf} 기준</div>
+        <div className="flex items-end gap-2">
+          <div className="text-3xl font-black">{d.pred ? eok(d.pred) : "-"}</div>
+          {tr != null && <div className="pb-1 text-sm font-bold text-slate-300">목표 {eok(d.target)}의 <span className="text-white">{Math.round(tr * 100)}%</span></div>}
+        </div>
+        {tr != null && <div className="mt-1.5 h-1.5 rounded-full bg-white/20"><div className={`h-1.5 rounded-full ${tr >= 1 ? "bg-emerald-400" : "bg-amber-300"}`} style={{ width: `${Math.min(100, tr * 100)}%` }} /></div>}
+        <div className="mt-1 text-[11px] text-slate-400">지금까지 + 남은 시간 × 같은 요일 최근 8주 평균 (하루 매출의 {Math.round((d.share || 0) * 100)}%가 이 시각까지 나옴)</div>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <KpiCard label={`지금까지 (${d.asOf})`} value={eok(d.now?.a || 0)} sub={<>{(d.now?.q || 0).toLocaleString("ko-KR")}장</>} />
+        <KpiCard label="지난주 같은 시각" value={lw.a ? eok(lw.a) : "-"} sub={<Pct v={lw.a ? rate(d.now.a, lw.a) : null} />} />
+        <KpiCard label="지난주 마감" value={lw.final ? eok(lw.final) : "-"} sub={<>예상 <Pct v={lw.final && d.pred ? rate(d.pred, lw.final) : null} /></>} />
+      </div>
+      {lw.src && <div className="text-[11px] text-slate-400">전주 비교: {lw.src}{/정시/.test(lw.src) ? " — 다음 주부터는 중간 리뷰끼리 같은 시각으로 비교해요" : ""}</div>}
+
+      {stores.length > 0 && (
+        <Section title="매장별" note="실시간 매장(위탁·용인 제외)">
+          <table className="w-full">
+            <thead><tr><th className={`${TH} text-left`}>매장</th><th className={`${TH} text-right`}>지금까지</th><th className={`${TH} text-right`}>전주 동시각</th><th className={`${TH} text-right`}>예상 마감</th></tr></thead>
+            <tbody>
+              {stores.map((s, i) => (
+                <tr key={i} className="border-t border-slate-100">
+                  <td className={`${TDW} font-bold`}>{s.n}</td>
+                  <td className={`${TD} text-right font-black`}>{man(s.a)}</td>
+                  <td className={`${TD} text-right`}>{s.lw ? <><span className="text-slate-400">{man(s.lw)}</span> <Pct v={rate(s.a, s.lw)} /></> : <span className="text-slate-300">-</span>}</td>
+                  <td className={`${TD} text-right`}>{s.pred ? man(s.pred) : "-"}{s.tgt && s.pred ? <div className="text-[10px] text-slate-400">목표 {Math.round((s.pred / s.tgt) * 100)}%</div> : null}</td>
+                </tr>
+              ))}
+              <tr className="border-t-2 border-slate-200 bg-amber-50/60">
+                <td className={`${TD} font-black`}>합계</td>
+                <td className={`${TD} text-right font-black`}>{man(tot.a)}</td>
+                <td className={`${TD} text-right`}>{tot.lw ? <Pct v={rate(tot.a, tot.lw)} /> : "-"}</td>
+                <td className={`${TD} text-right font-black`}>{tot.pred ? man(tot.pred) : "-"}</td>
+              </tr>
+            </tbody>
+          </table>
+        </Section>
+      )}
+
+      {d.top?.length > 0 && (
+        <Section title="👕 오늘 품번 TOP5" note={`${d.asOf}까지 수량 순`}>
+          <table className="w-full">
+            <tbody>
+              {d.top.map((t: any, i: number) => (
+                <tr key={t.style} className="border-t border-slate-100 first:border-t-0">
+                  <td className={`${TD} w-6 text-center font-black text-slate-400`}>{i + 1}</td>
+                  <td className="py-1"><ProductThumb styleCode={t.style} size={40} /></td>
+                  <td className={TDW}><div className="font-bold leading-tight">{t.name || t.style}</div><div className="text-[11px] text-slate-400">{t.style}</div></td>
+                  <td className={`${TD} text-right`}><div className="font-black">{t.qty}장</div><div className="text-[11px] text-slate-400">{man(t.amt)}</div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
+    </div>
+  );
+}

@@ -242,7 +242,7 @@
   (예전엔 손으로 올린 10/28 파일이 마지막, 온라인 가용은 저장된 적 없었음). 결과 사본 `cache/onoff-stock-YYYYMMDD-HHMM.json`(14일), 로그 `logs/onoff-stock.log`.
   - **2026-12-07 ERP 물류 가용 온·오프 통합**(소천님): 예전엔 같은 재고를 가용(온)·가용(오프) 두 칸에 똑같이 보여주고 합계는 그 2배였는데, 12/7 오후부터 가용(오프)=0·가용(온)=가용(합계)로 옴
     → `/api/onoff-stock-upload`가 가용(오프) 합이 0이면 **가용(합계)를 가용(오프) 자리에 넣어 저장**(읽는 쪽은 그대로 "창고 가용"). 재고는 있는데 합계까지 0이면 저장 안 함(이전 값 유지)+알림.
-    온라인 이관요청의 온/오프 기준(오프<30 & 온≥10)은 이제 같은 숫자를 보는 셈 — 기준 다시 정해야 함.
+    같은 날 소천님: 온·오프를 합쳐 쓰니 **온라인 이관요청 탭은 뺌**(재고CTRL INV_TABS, OnlineTransferPanel·mdTools online 코드는 남음).
   - 응답 값 타입 13(이미지 img_thn, u16 길이+바이트)을 erp-mi.js에 추가. `client.call(..., {dumpPath})`로 풀린 응답을 파일로 남길 수 있음(`--dump`).
   - **화면 정의 찾는 법**: ERP 프로그램 캐시 `C:\Users\User\AppData\LocalLow\TOBESOFT\MiPlatform320U\Cache\GENERAL_ERP_*\<모듈>\win32\<화면ID>.xml`
     (0x46바이트 뒤부터 LZSS(Okumura, 4096/18, 공백 채움)로 압축 — 풀면 화면 XML: Title·gfn_Transaction의 서비스 경로·조회 조건·그리드 열). 그 PC에서 한 번 열어본 화면만 있음.

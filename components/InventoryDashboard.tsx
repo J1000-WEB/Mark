@@ -2961,7 +2961,7 @@ function RtControlSection() {
 const INV_TABS = [
   ["rt", "출고·RT"],
   ["outlet", "팩토리아울렛"],
-  ["online", "온라인 이관요청"],
+  // 2026-12-07 소천님: ERP 물류 가용이 온·오프 통합 → 온라인 이관요청 탭 뺌(패널 코드는 남김)
   ["slow", "저소진·프로모션"],
   ["sow", "SOW 계획"],
   ["perf", "성과"],
@@ -3281,16 +3281,6 @@ export default function InventoryDashboard() {
         )}
 
         {invTab === "outlet" && <OutletPanel />}
-
-        {invTab === "online" && (
-          <>
-            <OnlineTransferPanel />
-            <details className="rounded-3xl border border-slate-200 bg-white p-4">
-              <summary className="cursor-pointer text-sm font-black text-slate-600">예전 온라인재고 이관 요청(품번 조회) 보기</summary>
-              <div className="mt-4"><AllocationLookupSection data={data} /></div>
-            </details>
-          </>
-        )}
 
         {invTab === "slow" && (
           <>

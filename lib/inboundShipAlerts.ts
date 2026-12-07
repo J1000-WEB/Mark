@@ -111,3 +111,18 @@ export async function markInbound(style: string, color: string, status: "출고X
   await writeRows(rows);
   return true;
 }
+
+/** 점검용: 이력의 날짜 쌍마다 10장↑ 늘어난 스타일·컬러 수(쓰지 않음) */
+export async function probeInbound() {
+  const hist = await readHistory();
+  const dates = [...hist.keys()].sort();
+  const out: any[] = [];
+  for (let i = 1; i < dates.length; i++) {
+    const a = hist.get(dates[i - 1])!, b = hist.get(dates[i])!;
+    const inc: [string, number][] = [];
+    for (const [k, v] of b) { const d = v - (a.get(k) || 0); if (d >= MIN_IN) inc.push([k, d]); }
+    inc.sort((x, y) => y[1] - x[1]);
+    out.push({ from: dates[i - 1], to: dates[i], keys: b.size, count: inc.length, total: inc.reduce((s, x) => s + x[1], 0), top: inc.slice(0, 5) });
+  }
+  return out;
+}

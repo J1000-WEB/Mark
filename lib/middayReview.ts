@@ -95,11 +95,28 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
     lwStores = pm.raw.map((s: any) => ({ n: s.n, a: s.a }));
     lwSrc = `지난주 중간 리뷰(${pm.asOf})`;
   } else {
-    const row = hourly.get(lw)?.get(`${String(asOfH).padStart(2, "0")}:00`);
-    if (row) { lwStores = row.stores; lwSrc = `지난주 ${asOfH}시 정시 기록`; }
+    // 정시 기록은 빠진 시간이 많고(GitHub Actions 호출 누락), "HH:00" 줄은 그 시간대 마지막 갱신값 → HH:30 값으로 보고
+    // 기점 시각 앞뒤 기록 사이를 직선으로 이어 지난주 같은 시각 값을 추정(매장별도 같은 방식). 10:30 = 0원.
+    const m = hourly.get(lw);
+    if (m) {
+      const pts = [...m.entries()].map(([h, v]) => ({ t: Number(h.slice(0, 2)) * 60 + 30, v })).filter((p) => isFinite(p.t)).sort((p, q) => p.t - q.t);
+      const t = asOfH * 60 + asOfM;
+      const after = pts.find((p) => p.t >= t);
+      const before = [...pts].reverse().find((p) => p.t <= t) || { t: 10 * 60 + 30, v: { a: 0, stores: [] as StoreAmt[] } };
+      if (after) {
+        const w = after.t === before.t ? 1 : (t - before.t) / (after.t - before.t);
+        const bs = new Map(before.v.stores.map((s) => [s.n, s.a]));
+        const names = new Set([...bs.keys(), ...after.v.stores.map((s) => s.n)]);
+        const as = new Map(after.v.stores.map((s) => [s.n, s.a]));
+        lwStores = [...names].map((n) => ({ n, a: Math.round((bs.get(n) || 0) + ((as.get(n) || 0) - (bs.get(n) || 0)) * w) }));
+        const hh = (x: number) => `${Math.floor(x / 60)}시`;
+        lwSrc = before.t === after.t ? `지난주 ${hh(after.t)} 정시 기록` : `지난주 정시 기록(${before.v.a ? hh(before.t) : "오픈"}~${hh(after.t)} 사이 추정)`;
+      }
+    }
   }
   const lwSoFar = lwStores ? lwStores.reduce((s, x) => s + x.a, 0) : null;
-  const lwFinal = hourly.get(lw)?.get("22:00")?.a || null;
+  let lwFinal: number | null = hourly.get(lw)?.get("22:00")?.a || null;
+  let lwFinalSrc = lwFinal ? "정시 22시 기록" : "";
 
   // ---- 예측
   const sales = await readSalesSummaryRowsForReports();
@@ -123,6 +140,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
     if (fin && tot) ratios.push(fin / tot);
   }
   if (ratios.length >= 5) { ratios.sort((a, b) => a - b); calib = Math.min(1.1, Math.max(0.7, ratios[Math.floor(ratios.length / 2)])); }
+  if (!lwFinal && dailyTot.get(lw)) { lwFinal = Math.round((dailyTot.get(lw) || 0) * calib); lwFinalSrc = "매출탭 × 보정"; }
   const hol = isKoreanHoliday(d);
   const refDays: string[] = [];
   if (!hol) for (let k = 1; k <= 8; k++) refDays.push(addDays(d, -7 * k));
@@ -153,7 +171,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   const data = {
     v: 1, kind: "midday", day: d, dow: dw(d), asOf, basis,
     now: { a: soFar, q: qty },
-    lw: { date: lw, a: lwSoFar, final: lwFinal, src: lwSrc },
+    lw: { date: lw, a: lwSoFar, final: lwFinal, src: lwSrc, finalSrc: lwFinalSrc },
     pred, share, avg: avg ? Math.round(avg) : null, target: target || null,
     stores: storeRows,
     // 다음 주 같은 요일 비교용 원본(정규화 전 이름)

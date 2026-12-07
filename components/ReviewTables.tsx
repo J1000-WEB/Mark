@@ -276,8 +276,8 @@ export function MiddayTables({ d }: { d: any }) {
         <div className="mt-1 text-[11px] text-slate-400">지금까지 + 남은 시간 × 같은 요일 최근 8주 평균 (하루 매출의 {Math.round((d.share || 0) * 100)}%가 이 시각까지 나옴)</div>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <KpiCard label={`지금까지 (${d.asOf})`} value={eok(d.now?.a || 0)} sub={<>{(d.now?.q || 0).toLocaleString("ko-KR")}장</>} />
-        <KpiCard label="지난주 같은 시각" value={lw.a ? eok(lw.a) : "-"} sub={<Pct v={lw.a ? rate(d.now.a, lw.a) : null} />} />
+        <KpiCard label="지금까지" value={eok(d.now?.a || 0)} sub={<>{(d.now?.q || 0).toLocaleString("ko-KR")}장</>} />
+        <KpiCard label="전주 동시각" value={lw.a ? eok(lw.a) : "-"} sub={<Pct v={lw.a ? rate(d.now.a, lw.a) : null} />} />
         <KpiCard label="지난주 마감" value={lw.final ? eok(lw.final) : "-"} sub={<>예상 <Pct v={lw.final && d.pred ? rate(d.pred, lw.final) : null} /></>} />
       </div>
       {lw.src && <div className="text-[11px] text-slate-400">전주 비교: {lw.src}{/정시/.test(lw.src) ? " — 다음 주부터는 중간 리뷰끼리 같은 시각으로 비교해요" : ""}</div>}

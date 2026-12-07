@@ -35,16 +35,18 @@ export async function POST(req: Request) {
       const x = Number(v);
       return Number.isFinite(x) ? x : 0;
     };
-    // 2026-12-07: 13:00 조회에서 가용(오프)가 전부 0으로 와서(재고 78.8만·가용(온) 59.9만인데) 출고·RT·VMD·SOW 창고 가용이 다 0이 됨 →
-    // 재고는 있는데 가용(오프)나 가용(온) 합이 0이면 ERP 쪽 일시 이상으로 보고 저장하지 않음(이전 스냅샷 유지) + 아침 점검 알림에 남김
+    // 2026-12-07 소천님: ERP 물류 가용이 온·오프로 나뉘어 있다가(같은 재고를 두 칸에 똑같이 보여줌) 오늘 오후부터 하나로 합쳐짐 →
+    // 가용(오프)는 0, 가용(온)=가용(합계)로 옴. 이제 "창고 가용" = 합친 가용(합계)로 봄 — 가용(오프) 칸이 전부 0이면 가용(합계)를 가용(오프) 자리에 넣어 저장
+    // (출고·RT·VMD·SOW·입고 알림 등 읽는 쪽은 그대로 가용(오프) 칸을 읽음). 재고는 있는데 합계까지 0이면 ERP 이상으로 보고 저장 안 함.
     {
       const s = (i: number) => rows.reduce((a, r) => a + n(r[i]), 0);
-      const stockSum = s(6), onSum = s(8), offSum = s(9);
-      if (stockSum > 10000 && (offSum <= 0 || onSum <= 0)) {
-        const msg = `재고 ${stockSum.toLocaleString("ko-KR")} · 가용(온) ${onSum.toLocaleString("ko-KR")} · 가용(오프) ${offSum.toLocaleString("ko-KR")} — 가용이 0이라 저장 안 함(이전 값 유지)`;
+      const stockSum = s(6), onSum = s(8), offSum = s(9), totSum = s(10);
+      if (stockSum > 10000 && totSum <= 0 && offSum <= 0) {
+        const msg = `재고 ${stockSum.toLocaleString("ko-KR")} · 가용(온) ${onSum.toLocaleString("ko-KR")} · 가용(오프) ${offSum.toLocaleString("ko-KR")} · 가용(합계) 0 — 저장 안 함(이전 값 유지)`;
         await import("@/lib/alerts").then((m) => m.sendEmailAlert("[MARK] ERP 물류 가용재고 이상(저장 안 함)", msg)).catch(() => {});
         return NextResponse.json({ ok: false, error: msg }, { status: 400 });
       }
+      if (offSum <= 0 && totSum > 0) for (const r of rows) r[9] = n(r[10]);
     }
     const warehouseRows = rows.map((r) => [t(r[0]), t(r[2]), t(r[4]), n(r[9]), t(r[5])]);
     const onlineRows = rows.map((r) => ({

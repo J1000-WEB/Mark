@@ -258,7 +258,7 @@ export function WeeklyTables({ d }: { d: any }) {
   );
 }
 
-// MARK 2026-12-07 소천님: 중간 리뷰(15시 기점 오늘 마감 예측)
+// MARK 2026-12-07 소천님: 15시 리뷰(탭 이름 "15시", kind는 midday)(15시 기점 오늘 마감 예측)
 export function MiddayTables({ d }: { d: any }) {
   const lw = d.lw || {};
   const tr = d.target && d.pred ? d.pred / d.target : null;
@@ -280,7 +280,7 @@ export function MiddayTables({ d }: { d: any }) {
         <KpiCard label="전주 동시각" value={lw.a ? eok(lw.a) : "-"} sub={<Pct v={lw.a ? rate(d.now.a, lw.a) : null} />} />
         <KpiCard label="지난주 마감" value={lw.final ? eok(lw.final) : "-"} sub={<>예상 <Pct v={lw.final && d.pred ? rate(d.pred, lw.final) : null} /></>} />
       </div>
-      {lw.src && <div className="text-[11px] text-slate-400">전주 비교: {lw.src}{/정시/.test(lw.src) ? " — 다음 주부터는 중간 리뷰끼리 같은 시각으로 비교해요" : ""}</div>}
+      {lw.src && <div className="text-[11px] text-slate-400">전주 비교: {lw.src}{/정시/.test(lw.src) ? " — 다음 주부터는 15시 리뷰끼리 같은 시각으로 비교해요" : ""}</div>}
 
       {stores.length > 0 && (
         <Section title="매장별" note="실시간 매장(위탁·용인 제외)">

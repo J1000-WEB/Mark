@@ -55,7 +55,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
 
   // ---- 지금까지(기점)
   let asOfH = live ? now.getUTCHours() : opts.hour ?? 15;
-  let asOfM = live ? now.getUTCMinutes() : 30; // 지난 날은 정시 줄이 그 시간대 어느 시점 값인지 몰라 중간(30분)으로 봄
+  let asOfM = live ? now.getUTCMinutes() : 55; // 지난 날은 정시 줄 = 그 시간대 마지막 갱신값(2026-12-07부터 10분마다 갱신) → HH:55로 봄
   let stores: StoreAmt[] = [];
   let tops: { style: string; name: string; qty: number; amt: number }[] = [];
   let basis: "live" | "hourly" = "live";
@@ -93,13 +93,13 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   const pm = opts.prevMidday;
   if (pm?.raw?.length && Number(String(pm.asOf || "").slice(0, 2)) === asOfH) {
     lwStores = pm.raw.map((s: any) => ({ n: s.n, a: s.a }));
-    lwSrc = `지난주 중간 리뷰(${pm.asOf})`;
+    lwSrc = `지난주 15시 리뷰(${pm.asOf})`;
   } else {
-    // 정시 기록은 빠진 시간이 많고(GitHub Actions 호출 누락), "HH:00" 줄은 그 시간대 마지막 갱신값 → HH:30 값으로 보고
+    // 정시 기록은 빠진 시간이 많았고(GitHub Actions 호출 누락, 12/7부터 PC 매출 갱신 때마다 기록), "HH:00" 줄은 그 시간대 마지막 갱신값 → HH:55 값으로 보고
     // 기점 시각 앞뒤 기록 사이를 직선으로 이어 지난주 같은 시각 값을 추정(매장별도 같은 방식). 10:30 = 0원.
     const m = hourly.get(lw);
     if (m) {
-      const pts = [...m.entries()].map(([h, v]) => ({ t: Number(h.slice(0, 2)) * 60 + 30, v })).filter((p) => isFinite(p.t)).sort((p, q) => p.t - q.t);
+      const pts = [...m.entries()].map(([h, v]) => ({ t: Number(h.slice(0, 2)) * 60 + 55, v })).filter((p) => isFinite(p.t)).sort((p, q) => p.t - q.t);
       const t = asOfH * 60 + asOfM;
       const after = pts.find((p) => p.t >= t);
       const before = [...pts].reverse().find((p) => p.t <= t) || { t: 10 * 60 + 30, v: { a: 0, stores: [] as StoreAmt[] } };
@@ -181,7 +181,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
 
   // ---- 읽어주기용 글
   const lines: string[] = [];
-  lines.push(`[MARK] 중간 리뷰 ${md(d)}(${dw(d)}) ${asOfH}시 ${asOfM ? `${asOfM}분 ` : ""}기준`);
+  lines.push(`[MARK] 15시 리뷰 ${md(d)}(${dw(d)}) ${asOfH}시 ${asOfM ? `${asOfM}분 ` : ""}기준`);
   lines.push(`💰 지금까지 ${eok(soFar)}${lwSoFar ? ` · 지난주 같은 시각 ${eok(lwSoFar)} 대비 ${pct(rate(soFar, lwSoFar))}` : ""}`);
   if (pred) lines.push(`🎯 오늘 예상 마감 ${eok(pred)}${lwFinal ? ` · 지난주 마감 ${eok(lwFinal)} 대비 ${pct(rate(pred, lwFinal))}` : ""}${target ? ` · 목표 ${eok(target)}의 ${Math.round((pred / target) * 100)}%` : ""}`);
   const withLw = storeRows.filter((s) => s.lw != null && s.lw > 0);
@@ -191,7 +191,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   if (bad.length) lines.push(`📉 지난주보다 부진한 매장 ${bad.map((s) => `${s.n} ${man(s.a)}(${pct(rate(s.a, s.lw || 0))})`).join(", ")}`);
   if (tops.length) lines.push(`👕 오늘 TOP5 ${tops.map((t) => `${t.name ? `${t.name}(${t.style})` : t.style} ${t.qty}장`).join(", ")}`);
   const summary = [
-    `[MARK] 중간 리뷰 ${md(d)}(${dw(d)}) ${asOf} 기준`,
+    `[MARK] 15시 리뷰 ${md(d)}(${dw(d)}) ${asOf} 기준`,
     `지금까지 ${eok(soFar)}${lwSoFar ? ` (지난주 같은 시각 ${pct(rate(soFar, lwSoFar))})` : ""}`,
     ...(pred ? [`예상 마감 ${eok(pred)}${lwFinal ? ` (지난주 ${pct(rate(pred, lwFinal))})` : ""}${target ? ` · 목표 ${Math.round((pred / target) * 100)}%` : ""}`] : []),
     ...(good[0] || bad[0] ? [`📈 ${good[0] ? `${good[0].n} ${pct(rate(good[0].a, good[0].lw || 0))}` : "-"} · 📉 ${bad[0] ? `${bad[0].n} ${pct(rate(bad[0].a, bad[0].lw || 0))}` : "-"}`] : []),

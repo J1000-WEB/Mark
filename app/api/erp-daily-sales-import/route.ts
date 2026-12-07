@@ -45,7 +45,18 @@ export async function POST(req: Request) {
 
     const result = await backfillFlatRows(flatRows, { mode, onlyFields, force });
 
-    return NextResponse.json({ ok: true, ...result });
+    // MARK 2026-12-07 소천님: 정시 매출 기록(Realtime_Hourly_Snapshot)이 GitHub Actions 호출 누락으로 빠지는 시간이 많았음 →
+    // PC sales-refresh(10분마다, 오늘 매출만 upsert)가 올릴 때마다 지금 시간대 줄도 같이 갱신(운영시간 11~22시만, 같은 시간대는 덮어씀 → 그 시간 마지막 갱신값).
+    let hourly: any = null;
+    const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    if (mode === "upsert" && date === todayKst && (onlyFields || []).includes("amount")) {
+      hourly = await import("@/lib/realtimeHourlySnapshot")
+        .then((m) => m.recordRealtimeHourlySnapshot())
+        .then((r: any) => (r?.skipped ? "skip" : `${r?.hour} ${r?.mode}`))
+        .catch((e: any) => `fail: ${String(e?.message || e).slice(0, 80)}`);
+    }
+
+    return NextResponse.json({ ok: true, ...result, ...(hourly ? { hourly } : {}) });
   } catch (error: any) {
     console.error("erp-daily-sales-import failed:", error);
     return NextResponse.json({ ok: false, error: error?.message || "가져오기 실패" }, { status: 500 });

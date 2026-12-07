@@ -140,7 +140,7 @@ export default function ReviewViewer() {
       <div className="flex flex-wrap items-center gap-2">
         {(["daily", "midday", "weekly"] as Kind[]).map((k) => (
           <button key={k} onClick={() => go(k)} className={`rounded-full px-4 py-1.5 text-sm font-black ${kind === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>
-            {k === "daily" ? "일간" : k === "midday" ? "중간" : "주간"}
+            {k === "daily" ? "일간" : k === "midday" ? "15시" : "주간"}
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1">
@@ -158,7 +158,7 @@ export default function ReviewViewer() {
 
       <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-black text-slate-900">{kind === "daily" ? "전일 리뷰" : kind === "midday" ? "중간 리뷰" : "주간 리뷰"} · {label(kind, key)}{kind === "midday" && rev?.data?.asOf ? ` ${rev.data.asOf} 기준` : ""}</h1>
+          <h1 className="text-lg font-black text-slate-900">{kind === "daily" ? "전일 리뷰" : kind === "midday" ? "15시 리뷰" : "주간 리뷰"} · {label(kind, key)}{kind === "midday" && rev?.data?.asOf ? ` ${rev.data.asOf} 기준` : ""}</h1>
           <div className="ml-auto flex gap-1.5">
             {playing ? (
               <button onClick={stopAll} className="rounded-full bg-rose-600 px-3.5 py-1.5 text-sm font-black text-white">{playing === "loading" ? "목소리 준비 중…" : "⏹ 정지"}</button>
@@ -211,7 +211,7 @@ export default function ReviewViewer() {
 
       {mine.length > 0 && (
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <div className="mb-2 text-sm font-black text-slate-700">지난 {kind === "daily" ? "일간" : kind === "midday" ? "중간" : "주간"} 리뷰</div>
+          <div className="mb-2 text-sm font-black text-slate-700">지난 {kind === "daily" ? "일간" : kind === "midday" ? "15시" : "주간"} 리뷰</div>
           <div className="divide-y divide-slate-100">
             {mine.slice(0, 60).map((it) => (
               <button key={it.key} onClick={() => go(kind, it.key)} className={`block w-full py-2 text-left ${it.key === key ? "text-blue-700" : "text-slate-700"}`}>

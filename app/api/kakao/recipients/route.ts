@@ -19,7 +19,11 @@ export async function POST(req: Request) {
     const name = String(b?.name || "").trim();
     if (!name) return NextResponse.json({ ok: false, error: "name 필요" }, { status: 400 });
     if (b.remove) return NextResponse.json({ ok: await removeRecipient(name) });
-    if (b.test) return NextResponse.json({ ok: true, result: await sendToRecipients("test", String(b.test), undefined, { only: name, button: "대시보드 열기" }) });
+    // link(우리 사이트 주소만)를 주면 "자세히 보기" 버튼으로 그 화면(예: 리뷰 다시 보내기)
+    if (b.test) {
+      const link = typeof b.link === "string" && /^\/[\w\-/?=&%.]*$/.test(b.link) ? new URL(b.link, req.url).toString() : undefined;
+      return NextResponse.json({ ok: true, result: await sendToRecipients("test", String(b.test), link, { only: name, button: link ? "자세히 보기" : "대시보드 열기" }) });
+    }
     if (typeof b.kinds === "string") { await setRecipientKinds(name, b.kinds); return NextResponse.json({ ok: true }); }
     return NextResponse.json({ ok: false, error: "할 일이 없어요" }, { status: 400 });
   } catch (e: any) {

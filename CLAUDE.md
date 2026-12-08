@@ -238,10 +238,11 @@
   남기고, PC `schedule-style-channel-upload.js`가 월요일 6:40에 `?caller=pc-erp-agent`로 백업 호출(같은 주차는 덮어씀).
 - **ONOFF 재고현황 직접 조회(2026-11-19, `fetch-onoff-stock.js`)**: 메뉴 FSDSSR0140, `/fs/dssr/Dssr0140.do` mainList, inDs(wh_cd 9001·stock_chk Y·fr_dt 오늘) →
   outDs SKU당 1줄(재고 stock_qty·할당 asgn_qty·가용(온) aval_qty·가용(오프) aval_qty_1·가용(합계) aval_qty_t·bar_cd·main_sty_cd·분류). 조회 약 10초, 재고 있는 SKU 약 1.2만.
-  매일 7:00·9:40·13:00(`schedule-style-channel-upload.js` ONOFF_TIMES) → 대시보드 POST `/api/onoff-stock-upload`가 **물류가용재고_스냅샷 + 온라인이관_재고_스냅샷**을 같이 갱신
+  매일 7:00·9:40·13:00(→ 2026-12-08부터 7:00 + 9:40~18:10 30분마다, `schedule-style-channel-upload.js` ONOFF_TIMES) → 대시보드 POST `/api/onoff-stock-upload`가 **물류가용재고_스냅샷 + 온라인이관_재고_스냅샷**을 같이 갱신
   (예전엔 손으로 올린 10/28 파일이 마지막, 온라인 가용은 저장된 적 없었음). 결과 사본 `cache/onoff-stock-YYYYMMDD-HHMM.json`(14일), 로그 `logs/onoff-stock.log`.
   - **2026-12-07 ERP 물류 가용 온·오프 통합**(소천님): 예전엔 같은 재고를 가용(온)·가용(오프) 두 칸에 똑같이 보여주고 합계는 그 2배였는데, 12/7 오후부터 가용(오프)=0·가용(온)=가용(합계)로 옴
     → `/api/onoff-stock-upload`가 가용(오프) 합이 0이면 **가용(합계)를 가용(오프) 자리에 넣어 저장**(읽는 쪽은 그대로 "창고 가용"). 재고는 있는데 합계까지 0이면 저장 안 함(이전 값 유지)+알림.
+    **2026-12-08 소천님: 조회 시각 7:00 + 근무 시간 9:40~18:10 30분마다(:10·:40)** — 재고MD님이 9:30쯤 출고 처리하면 가용이 바뀌는데 하루 3번만 받아 오후 출고·RT가 안 맞았음. 온라인이관_재고_스냅샷은 이제 안 씀(body.withOnline=true일 때만), 출고·RT 화면 실행 버튼 옆에 "창고 가용 ○ 기준" 표시.
     같은 날 소천님: 온·오프를 합쳐 쓰니 **온라인 이관요청 탭은 뺌**(재고CTRL INV_TABS, OnlineTransferPanel·mdTools online 코드는 남음).
   - 응답 값 타입 13(이미지 img_thn, u16 길이+바이트)을 erp-mi.js에 추가. `client.call(..., {dumpPath})`로 풀린 응답을 파일로 남길 수 있음(`--dump`).
   - **화면 정의 찾는 법**: ERP 프로그램 캐시 `C:\Users\User\AppData\LocalLow\TOBESOFT\MiPlatform320U\Cache\GENERAL_ERP_*\<모듈>\win32\<화면ID>.xml`

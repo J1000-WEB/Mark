@@ -59,7 +59,8 @@ export async function POST(req: Request) {
       stockOffline: n(r[9]),
     }));
     const warehouse = await saveWarehouseStockSnapshot(warehouseRows, source);
-    const online = await saveOnlineTransferStockSnapshot(onlineRows, source);
+    // 2026-12-08 소천님: 온·오프 통합 + 온라인 이관요청 탭 뺌 → 30분마다 받으면서 온라인이관 시트는 안 씀(가볍게). 다시 쓰려면 body.withOnline=true
+    const online = body?.withOnline ? await saveOnlineTransferStockSnapshot(onlineRows, source) : { skipped: true };
     const sum = (i: number) => rows.reduce((a, r) => a + n(r[i]), 0);
     return NextResponse.json({
       ok: true,

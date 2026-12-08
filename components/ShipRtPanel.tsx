@@ -87,11 +87,13 @@ export default function ShipRtPanel() {
   const [shipPick, setShipPick] = useState<string[]>(SHIP_DEFAULT);
   const [rtPick, setRtPick] = useState<string[]>([]);
   const [rtDir, setRtDir] = useState<"both" | "in" | "out">("both");
+  const [whAt, setWhAt] = useState(""); // 2026-12-08: 창고 가용 받은 시각(ERP 조회 7:00 + 9:40~18:10 30분마다)
 
   useEffect(() => {
     fetch("/api/ship-rt", { cache: "no-store" }).then((r) => r.json()).then((j) => {
       if (j.ok) { setCfg(j.config); setSavedAt(j.savedAt); }
     }).catch(() => {});
+    fetch("/api/onoff-stock-upload", { cache: "no-store" }).then((r) => r.json()).then((j) => setWhAt(j?.warehouse?.meta?.uploadedAt || j?.warehouse?.uploadedAt || "")).catch(() => {});
     try {
       setShipRound(localStorage.getItem("shipRound") || "");
       const sp = localStorage.getItem("shipPick");
@@ -203,6 +205,11 @@ export default function ShipRtPanel() {
             출고차수{" "}
             <input value={shipRound} onChange={(e) => setShipRound(e.target.value)} placeholder="예: 1" className="ml-1 h-9 w-16 rounded-lg border border-slate-300 px-2 text-sm" />
           </label>
+          {whAt && (
+            <span className="text-[11px] font-bold text-slate-500" title="ERP 창고 가용재고는 7:00 + 근무 시간(9:40~18:10) 30분마다 다시 받아요">
+              창고 가용 <span className="text-slate-800">{whAt.slice(5).replace("-", "/")}</span> 기준
+            </span>
+          )}
           <button type="button" onClick={run} disabled={running || !cfg} className="h-9 rounded-full bg-slate-900 px-5 text-sm font-black text-white disabled:opacity-50">
             {running ? `계산 중... ${sec}초` : "▶ 분석 실행"}
           </button>

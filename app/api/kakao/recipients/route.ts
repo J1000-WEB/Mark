@@ -6,8 +6,10 @@ export const maxDuration = 60;
 
 // MARK 2026-12-07: 카톡 알림 받는 사람 관리 — GET 목록(연결 여부·받을 알림·연결 링크, 토큰은 안 돌려줌)
 // POST {name, kinds:"daily,weekly,midday"} 받을 알림 바꾸기 / {name, remove:true} 빼기 / {name, test:"글"} 그 사람에게 시험 발송
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const dn = new URL(req.url).searchParams.get("diag");
+    if (dn) return NextResponse.json(await (await import("@/lib/kakaoRecipients")).diagRecipient(dn), { headers: { "Cache-Control": "no-store" } });
     return NextResponse.json({ ok: true, recipients: await listRecipients() }, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: String(e?.message || e) }, { status: 500 });

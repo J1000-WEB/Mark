@@ -130,3 +130,29 @@ export async function recipientsKeepAlive() {
   }
   return out;
 }
+
+/** 점검: 받는 분 토큰 상태(값은 안 돌려줌). 저장 토큰 → 새로 받기 3번 각각 access_token_info 결과 */
+export async function diagRecipient(name: string) {
+  const r = (await readAll()).find((x) => x.name === name);
+  if (!r?.tok?.refresh) return { ok: false, error: "연결 안 됨" };
+  const info = async (tok: string) => {
+    const x = await fetch("https://kapi.kakao.com/v1/user/access_token_info", { headers: { Authorization: `Bearer ${tok}` } });
+    const j: any = await x.json().catch(() => ({}));
+    return { status: x.status, code: j.code, msg: j.msg, app_id: j.app_id };
+  };
+  const out: any = { stored: await info(r.tok.access), refreshUntil: new Date(r.tok.refreshExp + 9 * 3600 * 1000).toISOString().slice(0, 16), tries: [] };
+  for (let i = 0; i < 3; i++) {
+    try {
+      const j = await tokenRequest({ grant_type: "refresh_token", refresh_token: r.tok.refresh });
+      const inf = await info(j.access_token);
+      out.tries.push({ newRefresh: !!j.refresh_token, scope: j.scope, ...inf });
+      if (inf.status === 200) {
+        r.tok = { ...r.tok, access: j.access_token, accessExp: Date.now() + (j.expires_in || 21599) * 1000 };
+        await writeRow(r.row, [r.name, JSON.stringify(r.tok), r.at, r.kinds, r.last]);
+        break;
+      }
+    } catch (e: any) { out.tries.push({ error: String(e?.message || e) }); }
+    await new Promise((res) => setTimeout(res, 3000));
+  }
+  return { ok: true, ...out };
+}

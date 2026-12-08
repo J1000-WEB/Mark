@@ -25,6 +25,7 @@ export async function GET(req: Request) {
       week: u.searchParams.get("week") || undefined,
       dryRun: u.searchParams.get("dryRun") === "1",
       force: u.searchParams.get("force") === "1",
+      resend: u.searchParams.get("resend") === "1",
     });
     return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {

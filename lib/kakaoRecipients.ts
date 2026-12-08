@@ -2,7 +2,7 @@
 // 준비: 카카오 개발자 앱에 받는 사람을 팀원으로 등록(심사 전엔 팀원만 연결 가능). 연결 링크 = /api/kakao/login?r=<이름>
 // 저장: MARK_DB "카카오_수신자" — A 이름 · B 토큰(JSON) · C 연결시각 · D 받을 알림(daily,weekly,midday,digest / all, 비우면 daily,weekly,midday) · E 마지막 결과
 import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, updateValuesById, appendValuesById } from "@/lib/googleSheets";
-import { kakaoKey, KAKAO_REDIRECT } from "@/lib/kakao";
+import { kakaoKey, KAKAO_REDIRECT, refreshVerified, tokenWorks } from "@/lib/kakao";
 
 const TAB = "카카오_수신자";
 const HEADER = ["이름", "토큰(JSON)", "연결시각", "받을알림", "마지막결과"];
@@ -54,7 +54,7 @@ async function accessFor(r: { row: number; name: string; tok: Tok | null; at: st
   const now = Date.now();
   if (!force && t.access && t.accessExp - now > 5 * 60 * 1000) return t.access;
   if (t.refreshExp && t.refreshExp < now) throw new Error("연결 만료 — 다시 연결 필요");
-  const j = await tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh });
+  const j = await refreshVerified(t.refresh);
   const next: Tok = { access: j.access_token, accessExp: now + (j.expires_in || 21599) * 1000, refresh: j.refresh_token || t.refresh, refreshExp: j.refresh_token ? now + (j.refresh_token_expires_in || 5183999) * 1000 : t.refreshExp };
   r.tok = next;
   await writeRow(r.row, [r.name, JSON.stringify(next), r.at, r.kinds, r.last]);
@@ -87,7 +87,12 @@ export async function sendToRecipients(kind: string, text: string, link = SITE, 
     let err = "";
     try {
       err = await memo(await accessFor(r), text, link, opts.button ?? "자세히 보기");
-      if (err) { await new Promise((res) => setTimeout(res, 20000)); err = await memo(await accessFor(r, true), text, link, opts.button ?? "자세히 보기"); }
+      if (err) {
+        // 토큰이 죽었으면 바로 새로(확인된) 받고, 살아 있으면 20초 쉬고 다시
+        const cur = r.tok?.access || "";
+        if (cur && (await tokenWorks(cur))) await new Promise((res) => setTimeout(res, 20000));
+        err = await memo(await accessFor(r, true), text, link, opts.button ?? "자세히 보기");
+      }
     } catch (e: any) {
       err = String(e?.message || e);
     }

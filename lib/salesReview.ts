@@ -329,7 +329,7 @@ async function sendSummary(kind: string, key: string, summary: string[]) {
 }
 
 /** kind: auto(매일 전일 + 월요일이면 전주도) | daily | weekly. dryRun이면 안 보내고 안 저장, 글만. */
-export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" | "midday"; day?: string; week?: string; dryRun?: boolean; force?: boolean } = {}) {
+export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" | "midday"; day?: string; week?: string; dryRun?: boolean; force?: boolean; resend?: boolean } = {}) {
   const kind = opts.kind || "auto";
   const out: any = { ok: true };
   if (!opts.dryRun) await (await import("@/lib/kakao")).kakaoAccess().catch(() => "");
@@ -340,6 +340,19 @@ export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" 
   if (doDaily) jobs.push({ k: "daily", build: async () => { const r = await buildDailyReview(opts.day); return { key: r.day, lines: r.lines, summary: r.summary, data: r.data }; } });
   if (kind === "midday") jobs.push({ k: "midday", build: async () => { const r = await buildMidday(opts.day); return { key: r.day, lines: r.lines, summary: r.summary, data: r.data }; } });
   if (doWeekly) jobs.push({ k: "weekly", build: async () => { const r = await buildWeeklyReview(opts.week); return { key: r.week, lines: r.lines, summary: r.summary, data: r.data }; } });
+  // 2026-12-08: 발송만 실패했을 때 저장된 요약을 그대로 다시 보냄(다시 만들면 지금 시각 기준 숫자로 바뀌니까)
+  if (opts.resend) {
+    for (const j of jobs) {
+      const key = j.k === "weekly" ? opts.week || "" : opts.day || today;
+      const sv = key ? await readSavedReview(j.k, key) : null;
+      if (!sv?.summary) { out[j.k] = { error: "저장본 없음", key }; out.ok = false; continue; }
+      const s = await sendSummary(j.k, key, sv.summary.split("\n"));
+      await logSent(j.k, key, s.ok, s.ok ? `저장본 재발송${s.retried ? ` ${s.retried.join(" | ")}` : ""}` : `저장본 재발송 실패 ${s.error || ""}`);
+      out[j.k] = { key, resent: true, sent: s };
+      out.ok = out.ok && s.ok;
+    }
+    return out;
+  }
   for (const j of jobs) {
     // 중간 리뷰는 보낸 뒤 다시 만들면(15:25 재시도 크론) 보낸 숫자와 저장본이 달라지므로 이미 보냈으면 아예 안 만듦
     if (j.k === "midday" && !opts.force && !opts.dryRun && (await alreadySent("midday", opts.day || today))) { out.midday = { skipped: "이미 보냄" }; continue; }

@@ -36,7 +36,24 @@ async function writeTok(t: Tok) {
   await sheets.spreadsheets.values.update({ spreadsheetId: id, range: `'${TAB}'!A2:B2`, valueInputOption: "RAW", requestBody: { values: [[JSON.stringify({ ...t, savedAt: stamp }), stamp]] } });
 }
 
-async function tokenRequest(params: Record<string, string>) {
+/** 2026-12-08: 15시 리뷰 때 새로 받은 토큰이 받자마자(그리고 1시간 넘게) -401 "already expired"였음(소천님·팀장님 둘 다).
+ *  같은 refresh로 다시 받은 토큰은 바로 됨 → 새로 받으면 access_token_info로 바로 확인하고, 안 되면 3초·6초 쉬고 다시 받음(최대 3번). */
+export async function tokenWorks(access: string) {
+  const r = await fetch("https://kapi.kakao.com/v1/user/access_token_info", { headers: { Authorization: `Bearer ${access}` } }).catch(() => null);
+  return !!r && r.status === 200;
+}
+export async function refreshVerified(refresh: string) {
+  let j: any = null;
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((res) => setTimeout(res, 3000 * i));
+    j = await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh });
+    if (await tokenWorks(j.access_token)) return j;
+    if (j.refresh_token) refresh = j.refresh_token;
+  }
+  return j;
+}
+
+export async function tokenRequest(params: Record<string, string>) {
   const body = new URLSearchParams({ client_id: kakaoKey(), ...params });
   if (process.env.KAKAO_CLIENT_SECRET?.trim()) body.set("client_secret", process.env.KAKAO_CLIENT_SECRET.trim());
   const r = await fetch("https://kauth.kakao.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" }, body });
@@ -67,7 +84,7 @@ export async function kakaoAccess(force = false): Promise<string> {
   const now = Date.now();
   if (!force && t.access && t.accessExp - now > 5 * 60 * 1000) return t.access;
   if (t.refreshExp && t.refreshExp < now) throw new Error("카카오 연결이 만료됐어요 — /api/kakao/login 에서 다시 로그인해 주세요.");
-  const j = await tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh });
+  const j = await refreshVerified(t.refresh);
   const next: Tok = {
     access: j.access_token,
     accessExp: now + (j.expires_in || 21599) * 1000,
@@ -121,10 +138,16 @@ export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: 
       if (r.ok && j.result_code === 0) break;
       errs.push(`${r.status}:${j?.code ?? ""}:${String(j?.msg || "").slice(0, 60)}`);
       tried.set(access, (tried.get(access) || 0) + 1);
-      await new Promise((res) => setTimeout(res, wait));
-      memTok = null;
-      const fromSheet = await kakaoAccess().catch(() => "");
-      access = fromSheet && (tried.get(fromSheet) || 0) < 2 ? fromSheet : await kakaoAccess(true);
+      // 2026-12-08: 토큰 자체가 죽었으면(access_token_info도 401) 기다리지 않고 바로 새로 받음(확인된 토큰)
+      if (!(await tokenWorks(access))) {
+        memTok = null;
+        access = await kakaoAccess(true);
+      } else {
+        await new Promise((res) => setTimeout(res, wait));
+        memTok = null;
+        const fromSheet = await kakaoAccess().catch(() => "");
+        access = fromSheet && (tried.get(fromSheet) || 0) < 2 ? fromSheet : await kakaoAccess(true);
+      }
       r = await send();
       j = await r.json().catch(() => ({}));
     }

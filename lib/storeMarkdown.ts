@@ -1,6 +1,6 @@
 // MARK 2026-12-08 소천님: RT로 옮기기 비효율적인 매장 잔여상품 → 그 매장에서 자체 소화하도록 점포별 가격조정 제안 + 기록 + 성과.
 //  대상(출고·RT 계산과 같은 데이터로):
-//   · 이월(품번체계 isCarryover) · 러닝 묶음(상품_기준표 재런칭·보관 통합품번)·사은품 제외
+//   · 이월(품번체계 isCarryover) + 지금 계절에 맞는 시즌(isSeasonAppropriateNow — 겨울엔 가을·겨울) · 러닝 묶음(상품_기준표 재런칭·보관 통합품번)·사은품 제외
 //   · 그 매장 그 품번+컬러 재고 1~maxLeft장(사이즈 합)
 //   · 그 매장 최근 noSaleDays일 판매 0
 //   · RT로 보낼 데가 없음 = 오늘 출고·RT 계산에서 그 품번+컬러가 부족한(RT 필요·부족) 매장이 하나도 없고, 이 매장이 RT로 내보내지도 않음
@@ -8,7 +8,7 @@
 //   현재가(PIP 판매가 20열)가 이미 그 값 이하면 현재가에서 한 단계 더 내림("추가 인하", 소천님).
 //  확정하면 MARK_DB "점포가격조정_이력"에 남김(ERP 점포별 가격 변경은 화면 엑셀로) → 성과 = 조정 뒤 14일 그 매장 판매(PIP 보관).
 import { ensureSheetExistsById, getDbSheetId, getSheetValuesById, appendValuesById } from "./googleSheets";
-import { parseStyleCode, isCarryover, getCurrentSeason, SEASON_LABEL } from "./productCode";
+import { parseStyleCode, isCarryover, isSeasonAppropriateNow, getCurrentSeason, SEASON_LABEL } from "./productCode";
 import { SOW_PRICE_TIERS, readPipInfo } from "./sow";
 import { readStyleInfo } from "./weeklyTrend";
 import { buildRefMaps } from "./productRefs";
@@ -72,11 +72,13 @@ export async function proposeMarkdowns(input: {
     byKey.set(k, e);
   }
   const rows: any[] = [];
-  let skipped = { notCarry: 0, running: 0, tooMany: 0, sold: 0, demand: 0, noPrice: 0 };
+  let skipped: Record<string, number> = { notCarry: 0, offSeason: 0, running: 0, tooMany: 0, sold: 0, demand: 0, noPrice: 0 };
   for (const e of byKey.values()) {
     if (e.stock > r.maxLeft) { skipped.tooMany++; continue; }
     const p = parseStyleCode(e.style, cur.year);
     if (!p || !isCarryover(p, now)) { skipped.notCarry++; continue; }
+    // 지금 계절에 팔 수 있는 이월만(겨울엔 가을·겨울) — 12/8 첫 실행 3,475건 중 2,500건이 봄·여름이라 지금 내려도 안 팔림
+    if (!isSeasonAppropriateNow(p.season, now)) { skipped.offSeason = (skipped.offSeason || 0) + 1; continue; }
     if (p.isRunning || running.has(e.style) || p.categoryCode === "FG") { skipped.running++; continue; }
     const sc = `${e.style}|${e.color}`;
     if ((storeSold.get(`${e.storeCode}|${sc}`) || 0) > 0) { skipped.sold++; continue; }

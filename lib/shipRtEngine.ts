@@ -120,10 +120,11 @@ export function runShipRtEngine(input: {
     let reason = "";
     const r = side === "both" ? recvAt.get(`${from}|${style}|${color}`) : undefined;
     const t = sentAt.get(`${to}|${style}|${color}`);
-    if (r) reason = `${storeNameOf(from)}가 ${r.date.slice(5)}에 ${storeNameOf(r.from)}에서 RT로 받은 상품 — 다시 보내지 않음`;
-    else if (t) reason = `${storeNameOf(to)}가 ${t.date.slice(5)}에 ${storeNameOf(t.to)}로 RT 보낸 상품 — 다시 받지 않음`;
+    if (r) reason = `${storeNameOf(from)}: ${r.date.slice(5)} ${storeNameOf(r.from)}에서 RT로 받은 상품 — 다시 보내지 않음`;
+    else if (t) reason = `${storeNameOf(to)}: ${t.date.slice(5)} ${storeNameOf(t.to)}(으)로 RT 보낸 상품 — 다시 받지 않음`;
     if (!reason) return false;
-    const k = `${from}|${to}|${style}|${color}|${flow}`;
+    // 받는 쪽 때문에 막힌 건 보내는 매장마다 따로 적지 않고 한 줄로
+    const k = r ? `${from}|${to}|${style}|${color}|${flow}` : `*|${to}|${style}|${color}|${flow}`;
     if (!pingPongSeen.has(k)) {
       pingPongSeen.add(k);
       pingPongBlocked.push({ flow, exportStoreCode: from, exportStoreName: storeNameOf(from), storeCode: to, storeName: storeNameOf(to), style, color, reason });

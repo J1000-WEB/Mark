@@ -476,7 +476,8 @@
   → 크론 KST 7:20(UTC 22:20) `/api/kakao/test?warm=1`로 미리 새로 받아 둠.
   **2026-12-08 15시 리뷰 안 감**: 15:07·15:22 소천님·팀장님 둘 다 -401 — 이번엔 새로 받은 토큰이 access_token_info로도 401(1시간 뒤에도), 같은 refresh로 다시 받은 토큰은 바로 200.
   → `refreshVerified`(새로 받으면 access_token_info로 확인, 안 되면 3·6초 뒤 다시 받음, 최대 3번)를 소천님·받는 사람 둘 다 씀, 발송 실패 때 토큰이 죽었으면 기다리지 않고 바로 새로 받음.
-  저장본 그대로 다시 보내기: `/api/kakao/review?kind=midday|daily&day=YYYY-MM-DD&resend=1`(다시 안 만듦, 로그 "저장본 재발송"). 점검: GET `/api/kakao/test?diag=1`(저장 토큰 카카오 확인), `?diag=refresh`(새로 받고 바로 확인).
+  저장본 그대로 다시 보내기: `/api/kakao/review?kind=midday|daily&day=YYYY-MM-DD&resend=1`(다시 안 만듦, 로그 "저장본 재발송").
+  받는 분 토큰 점검·복구: GET `/api/kakao/recipients?diag=이름`(저장 토큰 확인 → 새로 받아 되는 걸 저장). 그분께만 다시 보내기 = POST `/api/kakao/recipients` {name, test:글, link:"/review?..."}. 점검: GET `/api/kakao/test?diag=1`(저장 토큰 카카오 확인), `?diag=refresh`(새로 받고 바로 확인).
 - 이미 구축되어 있고 **재사용 대상**: 일간매출 스냅샷 누락 알림, PIP 대용량 업로드 실패 알림
   등에서 이미 씀. 새 알림 기능 만들 때 이 인프라 그대로 재사용하면 됨.
 - 환경변수: `RESEND_API_KEY`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM`(선택).

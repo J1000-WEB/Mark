@@ -21,7 +21,7 @@ const VERDICT_STYLE: Record<string, string> = {
 const TH = "whitespace-nowrap px-2 py-1.5 text-right font-black";
 const TD = "whitespace-nowrap px-2 py-1.5 text-right tabular-nums";
 
-export default function RtRecoveryPanel() {
+export default function RtRecoveryPanel({ onResult }: { onResult?: (r: { from: string; to: string; summary: any }) => void } = {}) {
   const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   const [from, setFrom] = useState(addDays(today, -31));
   const [to, setTo] = useState(addDays(today, -1));
@@ -40,6 +40,7 @@ export default function RtRecoveryPanel() {
       if (!j.ok) throw new Error(j.error || "계산 실패");
       setData(j);
       setOpen(true);
+      onResult?.({ from, to, summary: j.summary });
     } catch (e: any) {
       setError(e?.message || "계산 실패");
     } finally {

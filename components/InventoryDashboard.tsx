@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import RtRecoveryPanel from "@/components/RtRecoveryPanel";
+import RtMarkdownPerformance from "@/components/RtMarkdownPerformance";
 import SideSubTabs from "@/components/SideSubTabs";
 import ShipRtPanel from "@/components/ShipRtPanel";
 import { OutletPanel, OnlineTransferPanel, SlowMoverPanel } from "@/components/MdToolPanels";
@@ -3293,7 +3293,8 @@ export default function InventoryDashboard() {
 
         {invTab === "perf" && (
           <>
-            <RtRecoveryPanel />
+            {/* 2026-12-08 소천님: 성과 = RT + 점포 가격조정 */}
+            <RtMarkdownPerformance />
           </>
         )}
 

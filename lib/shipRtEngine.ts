@@ -37,6 +37,7 @@ export type ShipRtConfig = {
   bestAuto: boolean;
   bestList: string[]; // bestAuto 꺼졌을 때 수동 순위
   shipRound: string; // 출고차수
+  markdown?: { maxLeft: number; noSaleDays: number; rateY0: number; rateY1: number; rateY2: number; evalDays: number }; // 2026-12-08 점포 가격조정 제안 기준
 };
 
 export const DEFAULT_SHIP_RT_CONFIG: ShipRtConfig = {

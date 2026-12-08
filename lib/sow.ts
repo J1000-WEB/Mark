@@ -141,7 +141,7 @@ function buildStoreMatcher(rows: { storeName: string; channelCode?: string }[]) 
 // PIP 시트(최신) — 바코드(스타일|칼라|사이즈)별 이름·소비자가·판매가
 type PipInfo = { name: string; colorName: string; consumer: number; price: number };
 let pipCache: { at: number; map: Map<string, PipInfo> } | null = null;
-async function readPipInfo() {
+export async function readPipInfo() {
   if (pipCache && Date.now() - pipCache.at < 30 * 60 * 1000) return pipCache.map;
   const map = new Map<string, PipInfo>();
   try {

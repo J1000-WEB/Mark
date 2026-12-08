@@ -11,6 +11,7 @@ import { buildRefMaps, readProductRefs } from "./productRefs";
 import { readRtOrders } from "./rtOrders";
 // 2026-12-08 소천님: 최근 14일 RT로 받은 품번+컬러는 다시 못 보내고, 보낸 건 다시 못 받음
 const PINGPONG_DAYS = 14;
+import { proposeMarkdowns, DEFAULT_MARKDOWN_RULES } from "./storeMarkdown";
 import { DEFAULT_SHIP_RT_CONFIG, runShipRtEngine, type ShipRtConfig, type StoreRequest, type StoreOutRequest } from "./shipRtEngine";
 
 const CONFIG_SHEET = "출고RT_설정";
@@ -64,7 +65,8 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     readStoreStockSnapshot({ strict: true }),
     readWarehouseStockSnapshot(),
     // MARK 2026-11-21: Daily_Sales_History 구간 찾기가 가끔 실패("구간을 찾지 못했어요") → PIP 보관 1순위(없는 날짜만 DSH)
-    readOfflineSalesRows(dateList(periodFrom, yesterday)).then((x) => x.rows),
+    // 2026-12-08: 가격조정 제안(최근 28일 그 매장 판매 0)도 같이 보려고 28일치를 읽고, 기간판매는 그중 periodDays만 씀
+    readOfflineSalesRows(dateList(kstDate(-Math.max(cfg.periodDays, (cfg.markdown || DEFAULT_MARKDOWN_RULES).noSaleDays)), yesterday)).then((x) => x.rows),
     readProductRefs().catch(() => [] as any[]),
     // 2026-12-08: 오늘 지시분 차감 + 핑퐁 방지용 최근 14일 RT 이동을 한 번에 읽음
     readRtOrders(kstDate(-PINGPONG_DAYS), today).catch(() => ({ rows: [] as any[], coverFrom: "", coverTo: "" })),
@@ -97,8 +99,14 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     e.cum = Math.max(e.cum, Number(r.cumQty || 0));
     agg.set(k, e);
   }
+  const mdSales: { date: string; storeCode: string; style: string; color: string; qty: number }[] = [];
   for (const r of flat as any[]) {
     if (!r.colorCode || !r.size || !r.styleCode) continue;
+    {
+      const s0 = (r.channelCode && storeByCode.get(String(r.channelCode))) || storeByKey.get(normStoreKey(r.storeName));
+      mdSales.push({ date: r.date, storeCode: s0 ? s0.code : "", style: up(r.styleCode), color: up(r.colorCode), qty: Number(r.qty || 0) });
+    }
+    if (r.date < periodFrom) continue;
     const s = (r.channelCode && storeByCode.get(String(r.channelCode))) || storeByKey.get(normStoreKey(r.storeName));
     if (!s) continue;
     const st = up(r.styleCode), c = up(r.colorCode), z = normSize(r.size);
@@ -129,8 +137,22 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
 
   const result = runShipRtEngine({ cfg, storeRaw, whRaw, issuedToday, storeRequests: requests, storeOutRequests: outRequests, relaunchNewToOld, relaunchSet: maps.relaunch, recentMoves, pingPongDays: PINGPONG_DAYS });
 
+  // 2026-12-08 소천님: RT로 옮기기 비효율적인 매장 잔여상품 → 점포별 가격조정 제안(lib/storeMarkdown.ts)
+  const demand = new Set<string>();
+  for (const r of result.analysisRows as any[]) if ((r.rtNeed || 0) > 0 || (r.shortage || 0) > 0) demand.add(`${r.style}|${r.color}`);
+  const rtOut = new Set<string>();
+  for (const k of ["rtUpload", "bonusRtUpload", "relaunchFallbackRtUpload", "requestRtUpload", "requestOutRtUpload"]) {
+    for (const l of ((result as any)[k] || []) as any[]) if (l.보낼채널코드) rtOut.add(`${l.보낼채널코드}|${up(l.스타일)}|${up(l.칼라)}`);
+  }
+  const md = await proposeMarkdowns({
+    rules: { ...DEFAULT_MARKDOWN_RULES, ...(cfg.markdown || {}) },
+    stores: cfg.stores, storeRaw: storeRaw as any, sales: mdSales, demandStyleColors: demand, rtOutStoreStyleColors: rtOut, refs: refs as any[],
+  }).catch((e) => { console.error("가격조정 제안 실패", e); return { rows: [] as any[], skipped: null, rules: null }; });
+
   return {
     ...result,
+    markdownRows: md.rows,
+    markdownInfo: { skipped: md.skipped, rules: md.rules },
     // 응답 크기 때문에(전체 8만 줄 ≈ 20MB) 재고분석은 부족·출고·RT가 걸린 줄만, 보충RT 매칭 원본(bonusRt)은 업로드 양식만 보냄
     analysisRows: result.analysisRows.filter((r) => r.shortage > 0 || r.shipQty > 0 || r.rtNeed > 0).slice(0, 15000),
     bonusRt: undefined,

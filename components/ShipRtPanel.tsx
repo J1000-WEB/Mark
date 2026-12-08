@@ -17,7 +17,9 @@ const LABELS: Record<string, string> = {
   exportStoreCode: "보낼코드", exportStoreName: "보낼매장", exportGrade: "보낼등급", exportStock: "보낼재고", exportExcess: "과잉량", matchType: "매칭",
   importStoreCode: "받을코드", importStoreName: "받을매장", needQty: "필요", importStock: "받을재고", importWeeks: "받을재고주수", allocQty: "배정",
   splitNote: "분산", need: "요청", unmatched: "미충족", note: "비고", inbound: "받음", outbound: "보냄", statusChange: "상태변화",
-  flow: "구분", receivingStores: "보내는 곳", projStock: "예상재고", projStockWeeks: "예상주수", projStatus: "예상상태",
+  flow: "구분", receivingStores: "보내는 곳",
+  name: "상품명", colorName: "컬러명", sizes: "사이즈별 재고", storeSold: "매장 28일 판매", allSold: "전사 28일 판매", age: "이월", rate: "기준 할인율(%)",
+  tagPrice: "최초가", curPrice: "현재가", newPrice: "제안가", offTag: "최초가 대비 할인(%)", offCur: "현재가 대비 인하(%)", kind: "구분", projStock: "예상재고", projStockWeeks: "예상주수", projStatus: "예상상태",
 };
 
 const TABS: { key: string; label: string; upload?: "ship" | "rt"; desc: string; group?: "ship" | "rt" }[] = [
@@ -38,6 +40,7 @@ const TABS: { key: string; label: string; upload?: "ship" | "rt"; desc: string; 
   { key: "chulgoRows", group: "ship", label: "출고 상세", desc: "출고 배분 근거" },
   { key: "idongDetail", group: "rt", label: "RT 상세", desc: "RT 매칭 근거(매칭없음 포함)" },
   { key: "relaunchFallbackDetail", group: "rt", label: "재런칭 상세", desc: "재런칭 구품번 보충 근거" },
+  { key: "markdownRows", group: "rt", label: "가격조정 제안", desc: "RT로 옮길 데가 없는 매장 잔여상품(이월·재고 1~3장·최근 28일 그 매장 판매 0·다른 매장도 부족 없음) → 그 매장에서 소화하도록 가격조정. 할인 = 이월 연차(당해 30%·1년 40%·2년↑ 50%, 최초가 기준), 현재가가 이미 그 아래면 한 단계 더 내림. 확정하면 기록돼서 성과 탭에 나와요." },
   { key: "pingPongBlocked", group: "rt", label: "핑퐁 제외", desc: "최근 14일 RT로 받은 품번+컬러는 다시 안 보내고, 보낸 건 다시 안 받아서 뺀 짝(ERP RT 지시이력 기준)" },
   { key: "projRows", label: "이동후 예상재고", desc: "이 제안을 다 반영했을 때 매장×SKU 재고·상태 변화(변화 있는 줄만)" },
   { key: "analysisRows", label: "재고분석", desc: "매장×SKU 중 부족·출고·RT가 걸린 줄" },
@@ -181,6 +184,18 @@ export default function ShipRtPanel() {
       XLSX.utils.book_append_sheet(wb, ws, returnForm ? "Sample" : def.label.slice(0, 28));
     }
     XLSX.writeFile(wb, filename);
+  }
+  const [mdSaving, setMdSaving] = useState(false);
+  async function saveMarkdowns() {
+    const rows = filtered("markdownRows");
+    if (!rows.length) return;
+    if (!confirm(`가격조정 ${rows.length}건을 오늘 날짜로 기록할까요?\nERP 점포별 가격 변경을 한 것만 기록하세요 — 성과(조정 뒤 14일 판매)는 이 기록으로 계산돼요.`)) return;
+    setMdSaving(true);
+    try {
+      const r = await fetch("/api/ship-rt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "markdownSave", rows }) }).then((x) => x.json());
+      if (!r.ok) throw new Error(r.error || "기록 실패");
+      alert(`${r.saved}건 기록했어요(${r.date}). 재고CTRL 성과 탭에서 볼 수 있어요.`);
+    } catch (e: any) { alert(e?.message || "기록 실패"); } finally { setMdSaving(false); }
   }
   const stamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
 
@@ -357,6 +372,7 @@ export default function ShipRtPanel() {
                   ["과잉(전체 매장)", res.statusCounts["과잉"], "text-slate-600"],
                   ["RT", `${filtered("rtUpload").length}건 ${fmt(sumQty(filtered("rtUpload")))}장`, ""],
                   ["RT 매칭없음", filtered("idongDetail").filter((r) => r.exportStoreName === "매칭없음").length, "text-amber-600"],
+                  ["가격조정 제안", `${filtered("markdownRows").length}건 ${fmt(filtered("markdownRows").reduce((a: number, r: any) => a + (Number(r.stock) || 0), 0))}장`, filtered("markdownRows").length ? "text-violet-600" : ""],
                   ["핑퐁 제외(최근 14일 이동)", `${filtered("pingPongBlocked").length}건`, filtered("pingPongBlocked").length ? "text-violet-600" : ""],
                   ["보충 RT", `${fmt(sumQty(filtered("bonusRtUpload")))}장`, ""],
                   ["재런칭 RT", `${fmt(sumQty(filtered("relaunchFallbackRtUpload")))}장`, ""],
@@ -377,6 +393,12 @@ export default function ShipRtPanel() {
             ) : (
 <>
               <button type="button" onClick={() => download(["rtUpload", "bonusRtUpload", "relaunchFallbackRtUpload", "requestRtUpload", "requestOutRtUpload"], `RT업로드_${stamp()}.xlsx`)} className="h-9 rounded-full bg-emerald-600 px-4 text-xs font-black text-white">⬇ RT 업로드 엑셀{rtPick.length ? `(${rtPick.length}개 매장)` : "(전체)"}</button>
+              {filtered("markdownRows").length > 0 && (
+                <>
+                  <button type="button" onClick={() => download(["markdownRows"], `점포가격조정_${stamp()}.xlsx`)} className="h-9 rounded-full bg-violet-600 px-4 text-xs font-black text-white">⬇ 가격조정 엑셀({filtered("markdownRows").length}건)</button>
+                  <button type="button" onClick={saveMarkdowns} disabled={mdSaving} className="h-9 rounded-full border border-violet-300 bg-white px-4 text-xs font-black text-violet-700 disabled:opacity-50">{mdSaving ? "기록 중…" : `✔ 가격조정 확정 기록(${filtered("markdownRows").length}건)`}</button>
+                </>
+              )}
               {filtered("requestOutReturnUpload").length > 0 && (
                 <button type="button" onClick={() => download(["requestOutReturnUpload"], `반품업로드_${stamp()}.xlsx`, true)} className="h-9 rounded-full bg-amber-600 px-4 text-xs font-black text-white">⬇ 반품 업로드 엑셀({fmt(sumQty(filtered("requestOutReturnUpload")))}장)</button>
               )}

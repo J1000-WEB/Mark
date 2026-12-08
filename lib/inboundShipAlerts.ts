@@ -8,7 +8,7 @@ import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, safeReplaceShe
 const HISTORY = "재고입고이력";
 const TAB = "입고알림_출고";
 const HEADER = ["스타일", "칼라", "입고일", "입고전", "입고후", "입고량", "상태", "처리시각"];
-const MIN_IN = 10; // 이만큼 이상 늘어야 입고로 봄(매장 반품 몇 장은 빼려고)
+const MIN_IN = 200; // 이만큼 이상 늘어야 입고로 봄 — 2026-12-08 소천님 10→200장(그 아래 대기 줄은 목록에서 정리)
 const SHIP_RATIO = 0.3;
 const SHIP_MIN = 5;
 const KEEP_DAYS = 14;
@@ -83,6 +83,10 @@ export async function syncInboundAlerts(from?: string) {
     const cut = addDays(D, -KEEP_DAYS);
     const n0 = rows.length;
     rows = rows.filter((r) => r.inDate >= cut || r.status === "대기");
+    // 기준(MIN_IN)보다 적게 늘어난 대기 줄은 정리(기준을 올렸을 때 예전 줄이 남지 않게)
+    const before = rows.length;
+    rows = rows.filter((r) => !(r.status === "대기" && r.qty < MIN_IN));
+    if (rows.length !== before) changed = true;
     for (const r of rows) if (r.status === "대기" && r.inDate < cut) { r.status = "만료"; changed = true; }
     if (rows.length !== n0) changed = true;
   }
@@ -92,7 +96,7 @@ export async function syncInboundAlerts(from?: string) {
 
 export async function listInboundAlerts(from?: string) {
   const { latest, prev, rows, hist } = await syncInboundAlerts(from);
-  const waiting = rows.filter((r) => r.status === "대기");
+  const waiting = rows.filter((r) => r.status === "대기" && r.qty >= MIN_IN);
   // 상품명·컬러명·가용(오프)
   const [info, wh] = await Promise.all([
     import("@/lib/weeklyTrend").then((m) => m.readStyleInfo()).catch(() => ({} as Record<string, string[]>)),
@@ -123,7 +127,7 @@ export async function markInbound(style: string, color: string, status: "출고X
   return true;
 }
 
-/** 점검용: 이력의 날짜 쌍마다 10장↑ 늘어난 스타일·컬러 수(쓰지 않음) */
+/** 점검용: 이력의 날짜 쌍마다 MIN_IN장↑ 늘어난 스타일·컬러 수(쓰지 않음) */
 export async function probeInbound() {
   const hist = await readHistory();
   const dates = [...hist.keys()].sort();

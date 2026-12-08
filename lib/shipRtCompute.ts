@@ -9,6 +9,8 @@ import { readStoreStockSnapshot, readWarehouseStockSnapshot } from "./dataBuilde
 import { readOfflineSalesRows } from "./salesSource";
 import { buildRefMaps, readProductRefs } from "./productRefs";
 import { readRtOrders } from "./rtOrders";
+// 2026-12-08 소천님: 최근 14일 RT로 받은 품번+컬러는 다시 못 보내고, 보낸 건 다시 못 받음
+const PINGPONG_DAYS = 14;
 import { DEFAULT_SHIP_RT_CONFIG, runShipRtEngine, type ShipRtConfig, type StoreRequest, type StoreOutRequest } from "./shipRtEngine";
 
 const CONFIG_SHEET = "출고RT_설정";
@@ -64,8 +66,13 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     // MARK 2026-11-21: Daily_Sales_History 구간 찾기가 가끔 실패("구간을 찾지 못했어요") → PIP 보관 1순위(없는 날짜만 DSH)
     readOfflineSalesRows(dateList(periodFrom, yesterday)).then((x) => x.rows),
     readProductRefs().catch(() => [] as any[]),
-    readRtOrders(today, today).catch(() => ({ rows: [] as any[], coverFrom: "", coverTo: "" })),
+    // 2026-12-08: 오늘 지시분 차감 + 핑퐁 방지용 최근 14일 RT 이동을 한 번에 읽음
+    readRtOrders(kstDate(-PINGPONG_DAYS), today).catch(() => ({ rows: [] as any[], coverFrom: "", coverTo: "" })),
   ]);
+  const recentMoves = (orders.rows as any[])
+    .filter((o) => o.fromCode && o.toCode && Number(o.ordQty || o.doneQty || 0) > 0)
+    .map((o) => ({ from: String(o.fromCode), to: String(o.toCode), style: up(o.style), color: up(o.color), date: String(o.date) }));
+  const todayOrders = (orders.rows as any[]).filter((o) => o.date === today);
 
   const storeByKey = new Map(cfg.stores.map((s) => [normStoreKey(s.name), s]));
   const storeByCode = new Map(cfg.stores.map((s) => [String(s.code), s]));
@@ -110,7 +117,7 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     if (r.kind === "재런칭" && r.value && up(r.value) !== up(r.style)) relaunchNewToOld.set(up(r.style), up(r.value));
   }
 
-  const issuedToday = orders.rows.map((o: any) => ({ fromStore: o.fromCode, style: up(o.style), color: up(o.color), size: normSize(o.size), qty: Number(o.ordQty || 0) }));
+  const issuedToday = todayOrders.map((o: any) => ({ fromStore: o.fromCode, style: up(o.style), color: up(o.color), size: normSize(o.size), qty: Number(o.ordQty || 0) }));
 
   const requests = (opts.requests || [])
     .map((r) => ({ ...r, storeCode: String(r.storeCode).trim(), style: up(r.style), color: up(r.color), size: normSize(r.size), qty: Number(r.qty || 0) }))
@@ -120,7 +127,7 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     .map((r) => ({ storeCode: String(r.storeCode || "").trim(), style: up(r.style), color: up(r.color), size: r.size ? normSize(r.size) : "", qty: Number(r.qty || 0), note: r.note || "" }))
     .filter((r) => r.storeCode && r.style);
 
-  const result = runShipRtEngine({ cfg, storeRaw, whRaw, issuedToday, storeRequests: requests, storeOutRequests: outRequests, relaunchNewToOld, relaunchSet: maps.relaunch });
+  const result = runShipRtEngine({ cfg, storeRaw, whRaw, issuedToday, storeRequests: requests, storeOutRequests: outRequests, relaunchNewToOld, relaunchSet: maps.relaunch, recentMoves, pingPongDays: PINGPONG_DAYS });
 
   return {
     ...result,

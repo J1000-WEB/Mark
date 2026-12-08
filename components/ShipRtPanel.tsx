@@ -17,7 +17,7 @@ const LABELS: Record<string, string> = {
   exportStoreCode: "보낼코드", exportStoreName: "보낼매장", exportGrade: "보낼등급", exportStock: "보낼재고", exportExcess: "과잉량", matchType: "매칭",
   importStoreCode: "받을코드", importStoreName: "받을매장", needQty: "필요", importStock: "받을재고", importWeeks: "받을재고주수", allocQty: "배정",
   splitNote: "분산", need: "요청", unmatched: "미충족", note: "비고", inbound: "받음", outbound: "보냄", statusChange: "상태변화",
-  receivingStores: "보내는 곳", projStock: "예상재고", projStockWeeks: "예상주수", projStatus: "예상상태",
+  flow: "구분", receivingStores: "보내는 곳", projStock: "예상재고", projStockWeeks: "예상주수", projStatus: "예상상태",
 };
 
 const TABS: { key: string; label: string; upload?: "ship" | "rt"; desc: string; group?: "ship" | "rt" }[] = [
@@ -38,6 +38,7 @@ const TABS: { key: string; label: string; upload?: "ship" | "rt"; desc: string; 
   { key: "chulgoRows", group: "ship", label: "출고 상세", desc: "출고 배분 근거" },
   { key: "idongDetail", group: "rt", label: "RT 상세", desc: "RT 매칭 근거(매칭없음 포함)" },
   { key: "relaunchFallbackDetail", group: "rt", label: "재런칭 상세", desc: "재런칭 구품번 보충 근거" },
+  { key: "pingPongBlocked", group: "rt", label: "핑퐁 제외", desc: "최근 14일 RT로 받은 품번+컬러는 다시 안 보내고, 보낸 건 다시 안 받아서 뺀 짝(ERP RT 지시이력 기준)" },
   { key: "projRows", label: "이동후 예상재고", desc: "이 제안을 다 반영했을 때 매장×SKU 재고·상태 변화(변화 있는 줄만)" },
   { key: "analysisRows", label: "재고분석", desc: "매장×SKU 중 부족·출고·RT가 걸린 줄" },
 ];
@@ -356,6 +357,7 @@ export default function ShipRtPanel() {
                   ["과잉(전체 매장)", res.statusCounts["과잉"], "text-slate-600"],
                   ["RT", `${filtered("rtUpload").length}건 ${fmt(sumQty(filtered("rtUpload")))}장`, ""],
                   ["RT 매칭없음", filtered("idongDetail").filter((r) => r.exportStoreName === "매칭없음").length, "text-amber-600"],
+                  ["핑퐁 제외(최근 14일 이동)", `${filtered("pingPongBlocked").length}건`, filtered("pingPongBlocked").length ? "text-violet-600" : ""],
                   ["보충 RT", `${fmt(sumQty(filtered("bonusRtUpload")))}장`, ""],
                   ["재런칭 RT", `${fmt(sumQty(filtered("relaunchFallbackRtUpload")))}장`, ""],
                   ["매장요청 RT", `${fmt(sumQty(filtered("requestRtUpload")))}장`, ""],

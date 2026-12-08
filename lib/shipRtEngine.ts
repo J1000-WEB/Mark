@@ -72,6 +72,8 @@ export const DEFAULT_SHIP_RT_CONFIG: ShipRtConfig = {
 export type StoreSkuRow = { storeCode: string; storeName: string; style: string; color: string; size: string; stock: number; cum: number; period: number };
 export type WhRow = { style: string; color: string; size: string; availOff: number; barcode: string };
 export type IssuedRt = { fromStore: string; style: string; color: string; size: string; qty: number };
+// 2026-12-08 소천님: 핑퐁 방지 — 최근 RT 이동(ERP RT 지시이력, 지시일 기준 N일, 품번+컬러 단위)
+export type RecentMove = { from: string; to: string; style: string; color: string; date: string };
 export type StoreRequest = { storeCode: string; style: string; color: string; size: string; qty: number; note?: string };
 // 2026-11-26 소천님: 매장요청(반출) — 매장이 빼고 싶은 품번. 칼라·사이즈를 비우면 그 매장 그 품번(칼라) 재고 전부, 수량 0/비우면 그 SKU 재고 전부
 export type StoreOutRequest = { storeCode: string; style: string; color?: string; size?: string; qty?: number; note?: string };
@@ -88,6 +90,8 @@ export function runShipRtEngine(input: {
   storeOutRequests?: StoreOutRequest[];
   relaunchNewToOld?: Map<string, string>; // 신품번 → 구품번
   relaunchSet?: Set<string>; // 재런칭 목록(신·구 모두)
+  recentMoves?: RecentMove[]; // 최근 RT 이동 — 받은 매장은 그 품번+컬러를 다시 못 보내고, 보낸 매장은 다시 못 받음
+  pingPongDays?: number;
 }) {
   const cfg = input.cfg;
   const storeRaw = input.storeRaw, whRaw = input.whRaw;
@@ -98,6 +102,33 @@ export function runShipRtEngine(input: {
   const shipStoreFilter = new Set((cfg.shipStoreFilter || []).map(String));
   const exclude = new Map(Object.entries(cfg.storeStyleExclude || {}).map(([k, v]) => [String(k), new Set(v)]));
   const isStoreStyleExcluded = (code: string, style: string) => !!exclude.get(String(code))?.has(style);
+
+  // ── 핑퐁 방지(2026-12-08 소천님) ──
+  const recvAt = new Map<string, { date: string; from: string }>(); // 받을매장|품번|컬러 → 가장 최근 받은 날
+  const sentAt = new Map<string, { date: string; to: string }>(); // 보낼매장|품번|컬러 → 가장 최근 보낸 날
+  for (const m of input.recentMoves || []) {
+    const rk = `${m.to}|${m.style}|${m.color}`, sk = `${m.from}|${m.style}|${m.color}`;
+    if (!recvAt.has(rk) || recvAt.get(rk)!.date < m.date) recvAt.set(rk, { date: m.date, from: m.from });
+    if (!sentAt.has(sk) || sentAt.get(sk)!.date < m.date) sentAt.set(sk, { date: m.date, to: m.to });
+  }
+  const pingPongBlocked: any[] = [];
+  const pingPongSeen = new Set<string>();
+  const storeNameOf = (code: string) => stores.get(String(code))?.name || String(code);
+  /** from→to로 style|color를 보내면 핑퐁인지. 막히면 이유를 기록하고 true. side: 받는 쪽만 볼 때 "to" */
+  const pingPong = (from: string, to: string, style: string, color: string, flow: string, side: "both" | "to" = "both") => {
+    let reason = "";
+    const r = side === "both" ? recvAt.get(`${from}|${style}|${color}`) : undefined;
+    const t = sentAt.get(`${to}|${style}|${color}`);
+    if (r) reason = `${storeNameOf(from)}가 ${r.date.slice(5)}에 ${storeNameOf(r.from)}에서 RT로 받은 상품 — 다시 보내지 않음`;
+    else if (t) reason = `${storeNameOf(to)}가 ${t.date.slice(5)}에 ${storeNameOf(t.to)}로 RT 보낸 상품 — 다시 받지 않음`;
+    if (!reason) return false;
+    const k = `${from}|${to}|${style}|${color}|${flow}`;
+    if (!pingPongSeen.has(k)) {
+      pingPongSeen.add(k);
+      pingPongBlocked.push({ flow, exportStoreCode: from, exportStoreName: storeNameOf(from), storeCode: to, storeName: storeNameOf(to), style, color, reason });
+    }
+    return true;
+  };
 
   // 주판BEST 자동계산(7일판매 합 순위) — 끄면 수동 목록
   let autoBestTop = new Set((cfg.bestList || []).slice(0, cfg.topN));
@@ -265,7 +296,7 @@ export function runShipRtEngine(input: {
     const skuKey = `${req.style}-${req.color}-${req.size}`;
     const group = bySku.get(skuKey) || [];
     const suppliers = group
-      .filter((r) => r.status === "과잉" && r.storeCode !== String(req.storeCode) && !isStoreStyleExcluded(r.storeCode, r.style))
+      .filter((r) => r.status === "과잉" && r.storeCode !== String(req.storeCode) && !isStoreStyleExcluded(r.storeCode, r.style) && !pingPong(r.storeCode, String(req.storeCode), r.style, r.color, "매장요청(입고)"))
       .sort((a, b) => b.diff - a.diff)
       .slice(0, maxSupFor(req.need))
       .map((r) => ({ row: r, cap: capOf(r) }));
@@ -357,7 +388,7 @@ export function runShipRtEngine(input: {
       let remaining = c.rtNeed;
       let anyGiven = false;
       const thisMaxSup = maxSupFor(c.rtNeed);
-      const eligible = suppliersAll.slice(0, thisMaxSup).filter((s) => s.cap > 1e-9 && s.row.storeCode !== c.storeCode);
+      const eligible = suppliersAll.filter((s) => s.cap > 1e-9 && s.row.storeCode !== c.storeCode && !pingPong(s.row.storeCode, c.storeCode, c.style, c.color, "RT")).slice(0, thisMaxSup);
       if (eligible.length && remaining > 1e-9) {
         const alloc = evenSplitInt(remaining, eligible);
         let given = 0;
@@ -377,6 +408,7 @@ export function runShipRtEngine(input: {
         for (const f of fallbackPoolAll.slice(0, thisMaxSup)) {
           if (remaining <= 1e-9) break;
           if (f.row.storeCode === c.storeCode || f.cap <= 1e-9) continue;
+          if (pingPong(f.row.storeCode, c.storeCode, c.style, c.color, "RT")) continue;
           const take = Math.min(remaining, f.cap);
           if (take > 1e-9) {
             idongLines.push({ c, exportStore: f.row, qty: take, matchType: "하위판매매장" });
@@ -455,7 +487,7 @@ export function runShipRtEngine(input: {
         }
       }
       if (remaining > 1e-9 && pool.storeSuppliers.length) {
-        const eligible = pool.storeSuppliers.filter((s: any) => s.cap > 1e-9 && s.row.storeCode !== r.storeCode).slice(0, maxSupFor(remaining));
+        const eligible = pool.storeSuppliers.filter((s: any) => s.cap > 1e-9 && s.row.storeCode !== r.storeCode && !pingPong(s.row.storeCode, r.storeCode, oldStyle, r.color, "재런칭 구품번 RT")).slice(0, maxSupFor(remaining));
         if (eligible.length) {
           evenSplitInt(remaining, eligible).forEach((qty, supplier) => {
             if (qty > 0) {
@@ -500,7 +532,7 @@ export function runShipRtEngine(input: {
       .map((r) => ({ row: r, cap: capOf(r) }));
     demanders.forEach((c) => {
       const base = { skuKey: c.skuKey, style: c.style, color: c.color, size: c.size, storeCode: c.storeCode, storeName: c.storeName, need: r1(c.bonusRtNeed) };
-      const eligible = suppliers.filter((s) => s.cap > 1e-9 && s.row.storeCode !== c.storeCode);
+      const eligible = suppliers.filter((s) => s.cap > 1e-9 && s.row.storeCode !== c.storeCode && !pingPong(s.row.storeCode, c.storeCode, c.style, c.color, "보충 RT"));
       if (!eligible.length) {
         bonusRt.push({ ...base, exportStoreCode: "", exportStoreName: "매칭없음", exportGrade: "", qty: 0 });
         return;
@@ -552,7 +584,7 @@ export function runShipRtEngine(input: {
       let give = Math.min(left, Math.floor(plannedOf(from)));
       if (give <= 0) continue;
       left -= give;
-      const group = (bySku.get(from.skuKey) || []).filter((r) => r.storeCode !== code && !isStoreStyleExcluded(r.storeCode, r.style));
+      const group = (bySku.get(from.skuKey) || []).filter((r) => r.storeCode !== code && !isStoreStyleExcluded(r.storeCode, r.style) && !pingPong(code, r.storeCode, from.style, from.color, "매장반출", "to"));
       const send = (to: any, qty: number, why: string) => {
         const before = plannedOf(to);
         outReqRtLines.push({
@@ -579,7 +611,7 @@ export function runShipRtEngine(input: {
       // ②
       if (give > 0) {
         const fans = [...stores.values()]
-          .filter((st) => String(st.code) !== code && !isStoreStyleExcluded(String(st.code), from.style) && (styleSalesByStore.get(`${from.style}|${st.code}`) || 0) > 0)
+          .filter((st) => String(st.code) !== code && !isStoreStyleExcluded(String(st.code), from.style) && (styleSalesByStore.get(`${from.style}|${st.code}`) || 0) > 0 && !pingPong(code, String(st.code), from.style, from.color, "매장반출", "to"))
           .map((st) => {
             let row = group.find((r) => r.storeCode === String(st.code));
             if (!row) {
@@ -687,6 +719,7 @@ export function runShipRtEngine(input: {
     requestOutRtUpload, requestOutDetail, requestOutReturn, requestOutReturnUpload, requestOutNoMatch,
     projRows, analysisRows,
     autoBestTopList: cfg.bestAuto ? [...autoBestTop] : null,
+    pingPongBlocked,
     totals: {
       shipQtySum: chulgoRows.reduce((a, r) => a + r.qty, 0),
       rtQtySum: rtUpload.reduce((a, r) => a + r.지시수량, 0),
@@ -699,6 +732,7 @@ export function runShipRtEngine(input: {
       requestOutRtQtySum: requestOutRtUpload.reduce((a, r) => a + r.지시수량, 0),
       requestOutReturnQtySum: requestOutReturn.reduce((a, r) => a + r.qty, 0),
       relaunchFallbackQtySum: relaunchFallback.reduce((a, f) => a + f.qty, 0),
+      pingPongBlocked: pingPongBlocked.length,
     },
   };
 }

@@ -106,21 +106,72 @@ export default function RtRecoveryPanel({ onResult }: { onResult?: (r: { from: s
 
       {s && (
         <>
-          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-6">
+          <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50 p-4">
+            <div className="text-xs font-bold text-blue-500">RT로 만든 매출</div>
+            <div className="text-3xl font-black text-blue-700">{won(s.gainAmt)}</div>
+            <div className="mt-1 text-xs text-blue-600">
+              {s.lines.toLocaleString()}건 · {s.rtQty.toLocaleString()}장 RT
+              {s.sizeFillAmt > 0 && (
+                <>
+                  {" "}· 사이즈 채움 효과 <b>+{won(s.sizeFillAmt)}</b> 별도(빈 사이즈를 채운 {s.sizeFillGroups}개 품번·컬러에서 다른 사이즈가 더 팔린 몫)
+                </>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              ["RT 건수(SKU)", `${s.lines.toLocaleString()}건 · ${s.rtQty.toLocaleString()}장`, ""],
-              ["예상 기회로스", won(s.lossAmt), "text-rose-600"],
-              ["RT 생성 매출", won(s.gainAmt), "text-blue-600"],
-              ["보낸 매장 포기", won(s.forgoneAmt), "text-slate-500"],
-              ["순 회수 매출", won(s.netAmt), "text-blue-700"],
-              ["회수율", pct(s.recovery), "text-blue-700"],
-            ].map(([label, v, c]) => (
+              ["예상 기회로스", won(s.lossAmt), "text-rose-600", "RT 안 했으면 놓쳤을 매출(추정)"],
+              ["보낸 매장 포기", won(s.forgoneAmt), "text-slate-500", s.forgoneEstAmt != null ? `실제 품절난 날 기준 · 예전 추정 방식이면 ${won(s.forgoneEstAmt)}` : ""],
+              ["순 회수 매출", won(s.netAmt), "text-blue-700", "RT로 만든 매출 − 보낸 매장 포기"],
+              ["회수율", pct(s.recovery), "text-blue-700", "RT로 만든 매출 ÷ 예상 기회로스"],
+            ].map(([label, v, c, sub]) => (
               <div key={label} className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
                 <div className="text-[11px] font-bold text-slate-400">{label}</div>
                 <div className={`text-lg font-black ${c}`}>{v}</div>
+                {sub && <div className="mt-0.5 text-[10px] leading-snug text-slate-400">{sub}</div>}
               </div>
             ))}
           </div>
+          {data?.sizeFill?.length > 0 && (
+            <details className="mt-3 rounded-2xl border border-slate-100 bg-white p-3">
+              <summary className="cursor-pointer text-xs font-black text-slate-600">📏 사이즈 채움 효과 상세 ({data.sizeFill.length}개 품번·컬러)</summary>
+              <div className="mt-2 overflow-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className={`${TH} text-left`}>지시일</th>
+                      <th className={`${TH} text-left`}>받은 매장</th>
+                      <th className={`${TH} text-left`}>품번·컬러</th>
+                      <th className={`${TH} text-left`}>RT로 채운 사이즈</th>
+                      <th className={`${TH} text-left`}>다른 사이즈</th>
+                      <th className={TH}>기대 판매</th>
+                      <th className={TH}>실판매</th>
+                      <th className={TH}>추가 판매</th>
+                      <th className={TH}>금액</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.sizeFill.slice(0, 100).map((f: any, i: number) => (
+                      <tr key={i} className="border-t border-slate-50">
+                        <td className={`${TD} text-left`}>{f.date}</td>
+                        <td className={`${TD} text-left`}>{f.to}</td>
+                        <td className={`${TD} text-left font-bold`}>{f.style} {f.color}</td>
+                        <td className={`${TD} text-left`}>{f.rtSizes}</td>
+                        <td className={`${TD} text-left`}>{f.otherSizes}</td>
+                        <td className={TD} title={`기준 28일 ${f.baseQty}장 · 전사 흐름 ×${f.trend}`}>{f.expectedQty}</td>
+                        <td className={TD}>{f.actualQty}</td>
+                        <td className={`${TD} font-black text-blue-600`}>+{f.liftQty}</td>
+                        <td className={`${TD} font-black`}>{won(f.liftAmt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                지시 전날 받은 매장에 재고 0이던 사이즈를 RT로 채운 경우만. 기대 판매 = 그 매장 다른 사이즈의 지시 전 28일 일평균 × 18일 × 전사 같은 사이즈 판매 흐름(0.5~2배). RT로 만든 매출엔 안 더함.
+              </p>
+            </details>
+          )}
           <p className="mt-2 text-[11px] text-slate-400">
             금액 합계·회수율은 18일이 다 지난 {s.doneLines}건 기준(진행중 {s.lines - s.doneLines}건 제외). 판정:{" "}
             {Object.entries(s.verdicts || {})
@@ -254,8 +305,7 @@ export default function RtRecoveryPanel({ onResult }: { onResult?: (r: { from: s
             </div>
           )}
           <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-            예상 기회로스 = (수요/일 × 18일 − 지시일 받은 매장 재고), RT 수량까지. RT 생성 = 18일 실판매 − 기존 재고로 팔 수 있었던 몫, RT 수량까지. 보낸 포기 = 보낸 매장이 그 물량을 갖고 있었으면 18일
-            동안 팔았을 몫. 금액은 실판매 평균가. 수요/일에 마우스를 올리면 추정 방법이 보여요.
+            예상 기회로스 = (수요/일 × 18일 − 지시일 받은 매장 재고), RT 수량까지. RT 생성 = 18일 실판매 − 기존 재고로 팔 수 있었던 몫, RT 수량까지. 보낸 포기 = 보낸 매장이 18일 중 그 SKU가 실제로 품절된 날 수 × 그 매장 판매속도(품절 안 났으면 0). 금액은 실판매 평균가. 수요/일에 마우스를 올리면 추정 방법이 보여요.
           </p>
         </>
       )}

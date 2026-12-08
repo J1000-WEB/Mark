@@ -26,7 +26,11 @@
 //   ③ 예상 기회로스(수량) = clamp(E − S0, 0, q)   — RT 없이 기존 재고로 못 채웠을 수요(최대 RT 수량까지).
 //   ④ RT 기여 판매(수량) = clamp(A − min(S0, E), 0, q)   — A = W 동안 받은 매장 그 SKU 실판매(반품 차감).
 //      (기존 재고로 팔 수 있었던 만큼은 RT 덕이 아니라고 보고 뺌)
-//   ⑤ 보낸 매장 포기(수량) = clamp(min(T0, Es) − min(max(T0 − q, 0), Es), 0, q)   — Es = 보낸 매장 판매속도(①과 같은 방식) × 평가일수.
+//   ⑤ 보낸 매장 포기(수량) — 2026-12-08 소천님: **실제 결과 기준**. 보낸 매장이 평가기간 중 그 SKU가 실제로 품절(재고 0·판매 0)된 날 수 × 보낸 매장 판매속도, RT 수량까지.
+//      품절이 안 났으면 포기 0(그 매장은 안 팔린 재고를 내보낸 것). 보낸 매장 재고 기록이 기간 중 하루도 없으면 예전 방식(아래 forgoneEst)으로.
+//      예전 방식 forgoneEst = clamp(min(T0, Es) − min(max(T0 − q, 0), Es), 0, q) — Es = 보낸 매장 판매속도 × 평가일수. summary.forgoneEstAmt로 비교용 남김.
+//   ⑨ 사이즈 채움 효과(별도 표시, RT 생성 매출에 안 더함) — 받은 매장에 지시 전날 재고 0이던 사이즈를 RT로 채운 품번·컬러(지시일·받은 매장 단위 한 번)에서,
+//      RT 안 한 다른 사이즈의 평가기간 실판매 − 기대치. 기대치 = 그 매장 그 사이즈들 기준기간 일평균 × 평가일수 × 전사(오프라인) 같은 사이즈들 판매 흐름(평가/기준 일평균 비, 0.5~2). 0 아래면 0.
 //   ⑥ 금액 = 수량 × 단가. 단가 = W 동안 받은 매장 그 SKU 실판매 평균가 → 없으면 전사 그 SKU B·W 평균가.
 //      (실판매가 기준, 정가×수량 추정 금지 원칙)
 //   ⑦ 순 회수 매출 = ④금액 − ⑤금액,  회수율 = ④금액 ÷ ③금액(③이 0이면 표시 안 함).
@@ -150,6 +154,8 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
   const neededSku = new Set<string>();
   const neededStyle = new Set<string>();
   const neededStoreStyle = new Set<string>(); // 받은 매장|스타일
+  const neededSC = new Set<string>(); // 스타일|컬러 (사이즈 채움 효과)
+  const neededStoreSC = new Set<string>(); // 받은 매장|스타일|컬러
   for (const l of lines) {
     const sk = skuKey(l.style, l.color, l.size);
     neededSku.add(sk);
@@ -157,6 +163,8 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
     neededStoreSku.add(`${storeKeyOf(l.to)}|${sk}`);
     neededStoreSku.add(`${storeKeyOf(l.from)}|${sk}`);
     neededStoreStyle.add(`${storeKeyOf(l.to)}|${l.style}`);
+    neededSC.add(`${l.style}|${sk.split("|")[1]}`);
+    neededStoreSC.add(`${storeKeyOf(l.to)}|${l.style}|${sk.split("|")[1]}`);
   }
 
   const master = await loadChannelMaster().catch(() => new Map());
@@ -174,6 +182,9 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
   const coStyleDay = new Map<string, Map<string, number>>(); // style → date → qty
   const storeAmtDay = new Map<string, Map<string, number>>(); // storeKey → date → 매출(오프라인)
   const offAmtDay = new Map<string, number>();
+  const storeSCDay = new Map<string, Map<string, { qty: number; amount: number }>>(); // 받은매장|스타일|컬러|사이즈 → date
+  const coSCDay = new Map<string, Map<string, number>>(); // 스타일|컬러|사이즈 → date → qty(전사 오프라인)
+  const stockReadDates = new Set<string>(); // 보관 재고를 실제로 읽은 날짜(그날 줄이 없으면 재고 0)
   const datesWithData = new Set<string>();
   const bump = <V>(m: Map<string, Map<string, V>>, k: string, d: string, f: (v: V | undefined) => V) => {
     let inner = m.get(k);
@@ -216,6 +227,11 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
       if (neededSku.has(sk) && (qty || amt)) bump(coSkuDay, sk, r.date, (v) => ({ qty: (v?.qty || 0) + qty, amount: (v?.amount || 0) + amt }));
       if (neededStyle.has(style) && qty) bump(coStyleDay, style, r.date, (v) => (v || 0) + qty);
       if (neededStoreStyle.has(`${st}|${style}`) && qty) bump(storeStyleDay, `${st}|${style}`, r.date, (v) => (v || 0) + qty);
+      const [, colN, sizeN] = sk.split("|");
+      if (qty || amt) {
+        if (neededSC.has(`${style}|${colN}`)) bump(coSCDay, sk, r.date, (v) => (v || 0) + qty);
+        if (neededStoreSC.has(`${st}|${style}|${colN}`)) bump(storeSCDay, `${st}|${style}|${colN}|${sizeN}`, r.date, (v) => ({ qty: (v?.qty || 0) + qty, amount: (v?.amount || 0) + amt }));
+      }
       const ssk = `${st}|${sk}`;
       if (neededStoreSku.has(ssk)) {
         const fromHist = !archiveDates.has(r.date); // DSH 줄만 재고가 붙어 있음
@@ -227,6 +243,7 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
     if (stockDates.length) {
       const stock = await readArchivedStock(stockDates).catch(() => new Map());
       for (const [d, v] of stock) {
+        if (v?.rows?.length) stockReadDates.add(d);
         for (const r of v.rows) {
           if (r.team !== "오프라인팀" || !isOff(r.storeName)) continue;
           const st = storeKeyOf(r.storeName);
@@ -245,6 +262,12 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
     let best = "", val = 0;
     for (const [d, c] of cells) if (d <= date && d > best && c.stock !== null) { best = d; val = c.stock || 0; }
     return val;
+  };
+  // 그날 재고: 보관 재고를 읽은 날이면 그날 값(줄 없으면 0), 아니면 null(모름)
+  const stockAt = (cells: Map<string, Cell> | undefined, date: string): number | null => {
+    if (stockReadDates.has(date)) { const c = cells?.get(date); return c && c.stock !== null ? c.stock || 0 : 0; }
+    const c = cells?.get(date);
+    return c && c.stock !== null ? c.stock || 0 : null;
   };
 
   function rateFor(storeName: string, sk: string, style: string, base: string[]) {
@@ -299,7 +322,16 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
     const Aamt = win.reduce((s, d) => s + (rc?.get(d)?.amount || 0), 0);
     const lossQty = clamp(E - S0, 0, Q) * share;
     const gainQty = clamp(A - Math.min(S0, E), 0, Q) * share;
-    const forgoneQty = clamp(Math.min(T0, Es) - Math.min(Math.max(T0 - l.qty, 0), Es), 0, l.qty);
+    const forgoneEstQty = clamp(Math.min(T0, Es) - Math.min(Math.max(T0 - l.qty, 0), Es), 0, l.qty);
+    // 실제 결과: 보낸 매장이 기간 중 품절(재고 0·판매 0)된 날 × 판매속도
+    let knownDays = 0, outDays = 0;
+    for (const d of win) {
+      const stv = stockAt(sc, d);
+      if (stv === null) continue;
+      knownDays++;
+      if (stv <= 0 && !((sc?.get(d)?.qty || 0) > 0)) outDays++;
+    }
+    const forgoneQty = knownDays > 0 ? clamp(sr.rate * outDays, 0, l.qty) : forgoneEstQty;
     // 단가: 받은 매장 W 실판매가 → 전사 그 SKU (B+W) 평균가
     let price = A > 0 && Aamt > 0 ? Aamt / A : 0;
     if (!price) {
@@ -310,6 +342,7 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
     const lossAmt = Math.round(lossQty * price);
     const gainAmt = Math.round(gainQty * price);
     const forgoneAmt = Math.round(forgoneQty * price);
+    const forgoneEstAmt = Math.round(forgoneEstQty * price);
     const recovery = lossAmt > 0 ? gainAmt / lossAmt : null;
     const endStock = Math.max(0, stockOn(rc, win[win.length - 1] || l.date));
     const verdict = !done ? "진행중" : lossAmt <= 0 ? "수요없음(판단보류)" : recovery! >= 0.7 ? "회수" : recovery! >= 0.3 ? "부분회수" : "미회수";
@@ -335,6 +368,9 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
       gainAmt,
       forgoneQty: +forgoneQty.toFixed(1),
       forgoneAmt,
+      forgoneEstAmt,
+      senderOutDays: outDays,
+      senderKnownDays: knownDays,
       netAmt: gainAmt - forgoneAmt,
       recovery,
       endStock,
@@ -343,6 +379,45 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
   });
 
   const doneLines = out.filter((x) => x.done);
+
+  // ⑨ 사이즈 채움 효과 — 지시일·받은 매장·품번·컬러 단위 한 번
+  type FillGroup = { date: string; to: string; style: string; color: string; rtSizes: Set<string>; filled: boolean; win: string[]; base: string[] };
+  const fillGroups = new Map<string, FillGroup>();
+  for (const l of doneLines) {
+    const [, colN, sizeN] = skuKey(l.style, l.color, l.size).split("|");
+    const k = `${l.date}|${storeKeyOf(l.to)}|${l.style}|${colN}`;
+    let g = fillGroups.get(k);
+    if (!g) {
+      g = { date: l.date, to: l.to, style: l.style, color: colN, rtSizes: new Set(), filled: false,
+        win: dateRange(addDays(l.date, 1), addDays(l.date, RT_EVAL_DAYS)), base: dateRange(addDays(l.date, -RT_BASE_DAYS), addDays(l.date, -1)) };
+      fillGroups.set(k, g);
+    }
+    g.rtSizes.add(sizeN);
+    if ((l.receiverStockAtRt || 0) <= 0) g.filled = true;
+  }
+  const sizeFill: { date: string; to: string; style: string; color: string; rtSizes: string; otherSizes: string; baseQty: number; trend: number; expectedQty: number; actualQty: number; liftQty: number; liftAmt: number }[] = [];
+  for (const g of fillGroups.values()) {
+    if (!g.filled) continue;
+    const st = storeKeyOf(g.to);
+    const prefix = `${st}|${g.style}|${g.color}|`;
+    const sizes = [...storeSCDay.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)).filter((sz) => !g.rtSizes.has(sz));
+    if (!sizes.length) continue;
+    let baseQty = 0, winQty = 0, winAmt = 0, coBase = 0, coWin = 0;
+    for (const sz of sizes) {
+      const cells = storeSCDay.get(prefix + sz);
+      const co = coSCDay.get(`${g.style}|${g.color}|${sz}`);
+      for (const d of g.base) { baseQty += cells?.get(d)?.qty || 0; coBase += co?.get(d) || 0; }
+      for (const d of g.win) { winQty += cells?.get(d)?.qty || 0; winAmt += cells?.get(d)?.amount || 0; coWin += co?.get(d) || 0; }
+    }
+    const trend = coBase > 0 ? clamp((coWin / g.win.length) / (coBase / g.base.length), 0.5, 2) : 1;
+    const expectedQty = (baseQty / g.base.length) * g.win.length * trend;
+    const liftQty = Math.max(0, winQty - expectedQty);
+    if (liftQty <= 0) continue;
+    const price = winQty > 0 && winAmt > 0 ? winAmt / winQty : 0;
+    sizeFill.push({ date: g.date, to: g.to, style: g.style, color: g.color, rtSizes: [...g.rtSizes].join(","), otherSizes: sizes.join(","),
+      baseQty, trend: +trend.toFixed(2), expectedQty: +expectedQty.toFixed(1), actualQty: winQty, liftQty: +liftQty.toFixed(1), liftAmt: Math.round(liftQty * price) });
+  }
+  sizeFill.sort((a, b) => b.liftAmt - a.liftAmt);
   const sum = (arr: typeof out, k: "lossAmt" | "gainAmt" | "forgoneAmt" | "netAmt" | "qty") => arr.reduce((s, x) => s + (x[k] as number), 0);
   const summary = {
     lines: out.length,
@@ -351,10 +426,15 @@ export async function buildRtRecovery(opts: { from?: string; to?: string } = {})
     lossAmt: sum(doneLines, "lossAmt"),
     gainAmt: sum(doneLines, "gainAmt"),
     forgoneAmt: sum(doneLines, "forgoneAmt"),
+    forgoneEstAmt: doneLines.reduce((s, x) => s + x.forgoneEstAmt, 0),
+    sizeFillAmt: sizeFill.reduce((s, x) => s + x.liftAmt, 0),
+    sizeFillQty: +sizeFill.reduce((s, x) => s + x.liftQty, 0).toFixed(1),
+    sizeFillGroups: sizeFill.length,
+    fillCandidates: [...fillGroups.values()].filter((g) => g.filled).length,
     netAmt: sum(doneLines, "netAmt"),
     recovery: sum(doneLines, "lossAmt") > 0 ? sum(doneLines, "gainAmt") / sum(doneLines, "lossAmt") : null,
     verdicts: out.reduce((m, x) => ((m[x.verdict] = (m[x.verdict] || 0) + 1), m), {} as Record<string, number>),
   };
   const missingDates = allDates.filter((d) => !datesWithData.has(d));
-  return { from, to, evalDays: RT_EVAL_DAYS, baseDays: RT_BASE_DAYS, yesterday, lines: out, summary, datesRead: allDates.length, datesWithData: datesWithData.size, missingDates, source: lastRtLineSource };
+  return { from, to, evalDays: RT_EVAL_DAYS, baseDays: RT_BASE_DAYS, yesterday, lines: out, summary, sizeFill: sizeFill.slice(0, 300), datesRead: allDates.length, datesWithData: datesWithData.size, missingDates, source: lastRtLineSource };
 }

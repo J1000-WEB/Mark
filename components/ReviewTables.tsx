@@ -273,17 +273,18 @@ export function MiddayTables({ d }: { d: any }) {
           {tr != null && <div className="pb-1 text-sm font-bold text-slate-300">목표 {eok(d.target)}의 <span className="text-white">{Math.round(tr * 100)}%</span></div>}
         </div>
         {tr != null && <div className="mt-1.5 h-1.5 rounded-full bg-white/20"><div className={`h-1.5 rounded-full ${tr >= 1 ? "bg-emerald-400" : "bg-amber-300"}`} style={{ width: `${Math.min(100, tr * 100)}%` }} /></div>}
-        <div className="mt-1 text-[11px] text-slate-400">지금까지 + 남은 시간 × 같은 요일 최근 8주 평균 (하루 매출의 {Math.round((d.share || 0) * 100)}%가 이 시각까지 나옴)</div>
+        {d.inshopPred ? <div className="mt-1 text-[11px] font-bold text-slate-300">실시간 매장 {eok(d.predRt || 0)} + 위탁·용인 {man(d.inshopPred)}</div> : null}
+        <div className="mt-1 text-[11px] text-slate-400">지금까지 + 남은 시간 × 같은 요일 최근 8주 평균{d.momentum && Math.abs(d.momentum - 1) >= 0.01 ? ` × 최근 7일 흐름 ${Math.round(d.momentum * 100)}%` : ""} (하루 매출의 {Math.round((d.share || 0) * 100)}%가 이 시각까지 나옴){d.inshopPred ? " · 위탁·용인은 다음 날 올라와서 같은 요일 8주 중앙값" : ""}</div>
       </div>
       <div className="grid grid-cols-3 gap-2">
         <KpiCard label="지금까지" value={eok(d.now?.a || 0)} sub={<>{(d.now?.q || 0).toLocaleString("ko-KR")}장</>} />
         <KpiCard label="전주 동시각" value={lw.a ? eok(lw.a) : "-"} sub={<Pct v={lw.a ? rate(d.now.a, lw.a) : null} />} />
-        <KpiCard label="지난주 마감" value={lw.final ? eok(lw.final) : "-"} sub={<>예상 <Pct v={lw.final && d.pred ? rate(d.pred, lw.final) : null} /></>} />
+        <KpiCard label={lw.inshop ? "지난주 마감(인샵 포함)" : "지난주 마감"} value={lw.final ? eok(lw.final) : "-"} sub={<>예상 <Pct v={lw.final && d.pred ? rate(d.pred, lw.final) : null} /></>} />
       </div>
       {lw.src && <div className="text-[11px] text-slate-400">전주 비교: {lw.src}{/정시/.test(lw.src) ? " — 다음 주부터는 15시 리뷰끼리 같은 시각으로 비교해요" : ""}</div>}
 
       {stores.length > 0 && (
-        <Section title="매장별" note="실시간 매장(위탁·용인 제외)">
+        <Section title="매장별" note={d.inshopPred ? "실시간 매장 + 위탁·용인 예상" : "실시간 매장(위탁·용인 제외)"}>
           <table className="w-full">
             <thead><tr><th className={`${TH} text-left`}>매장</th><th className={`${TH} text-right`}>지금까지</th><th className={`${TH} text-right`}>전주 동시각</th><th className={`${TH} text-right`}>예상 마감</th></tr></thead>
             <tbody>
@@ -295,11 +296,19 @@ export function MiddayTables({ d }: { d: any }) {
                   <td className={`${TD} text-right`}>{s.pred ? man(s.pred) : "-"}{s.tgt && s.pred ? <div className="text-[10px] text-slate-400">목표 {Math.round((s.pred / s.tgt) * 100)}%</div> : null}</td>
                 </tr>
               ))}
+              {d.inshopPred ? (
+                <tr className="border-t border-slate-100 text-slate-500">
+                  <td className={`${TDW} font-bold`}>위탁·용인(인샵)</td>
+                  <td className={`${TD} text-right`}>다음 날 반영</td>
+                  <td className={`${TD} text-right`}>{lw.inshop ? <span className="text-slate-400">지난주 {man(lw.inshop)}</span> : "-"}</td>
+                  <td className={`${TD} text-right`}>{man(d.inshopPred)}</td>
+                </tr>
+              ) : null}
               <tr className="border-t-2 border-slate-200 bg-amber-50/60">
                 <td className={`${TD} font-black`}>합계</td>
                 <td className={`${TD} text-right font-black`}>{man(tot.a)}</td>
                 <td className={`${TD} text-right`}>{tot.lw ? <Pct v={rate(tot.a, tot.lw)} /> : "-"}</td>
-                <td className={`${TD} text-right font-black`}>{tot.pred ? man(tot.pred) : "-"}</td>
+                <td className={`${TD} text-right font-black`}>{tot.pred ? man(tot.pred + (d.inshopPred || 0)) : "-"}</td>
               </tr>
             </tbody>
           </table>

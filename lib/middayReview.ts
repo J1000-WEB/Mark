@@ -1,6 +1,7 @@
 // MARK 2026-12-07 소천님: 리뷰 탭 "중간" — 15시 실시간 매출 갱신 뒤 15시 기점으로 오늘 마감 예측을 만들어 공유(카톡 요약 + 리뷰 화면 표).
 // 지금까지 = Daily_Sales_History 오늘 줄(실시간 탭과 같은 값, PC sales-refresh가 10분마다 갱신).
-// 예측 = 지금까지 + (아직 안 나온 비율) × 같은 요일 최근 8주 평균(실시간 탭 예상 마감과 같은 방식 — 매출탭 일별 × 보정계수).
+// 예측 = 지금까지 + (아직 안 나온 비율) × 같은 요일 최근 8주 평균 × 최근 7일 흐름(실시간 탭 예상 마감과 같은 방식 — 매출탭 일별 × 보정계수)
+//   + 인샵(위탁·용인) 같은 요일 8주 중앙값(2026-12-08).
 // 전주비 = 지난주 같은 요일 "중간 리뷰" 저장본(같은 시각 기점, 오늘부터 쌓임) → 없으면 정시 기록(Realtime_Hourly_Snapshot) 같은 시각 줄로 대신.
 import { getHistorySheetId, getSheetValuesById } from "@/lib/googleSheets";
 import { readTodayDailyHistoryRows } from "@/lib/dailySales";
@@ -8,6 +9,7 @@ import { readSalesSummaryRowsForReports } from "@/lib/dataBuilder";
 import { REALTIME_STORE_KEYS, normalizeWhitelistStoreKey } from "@/lib/salesStoreWhitelist";
 import { getCumulativeShareAt } from "@/lib/hourlyPaceProfile";
 import { isKoreanHoliday } from "@/lib/koreanHolidays";
+import { recentMomentum, expectedInshopDay } from "@/lib/salesForecast";
 import { HOURLY_SNAPSHOT_SHEET } from "@/lib/realtimeHourlySnapshot";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -123,8 +125,14 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   const dailyTot = new Map<string, number>();
   const perStore = new Map<string, Map<string, number>>(); // 정규화 이름 → 날짜 → 금액
   let target = 0;
+  const inshopTot = new Map<string, number>(); // 2026-12-08: 인샵(위탁·용인) 날짜별 합계 — 예상 마감에 더함
+  let inshopTarget = 0;
   for (const r of sales) {
-    if (!isRealtime(r.storeName)) continue;
+    if (!isRealtime(r.storeName)) {
+      if (r.date === d) inshopTarget += r.target || 0;
+      if (r.amount) inshopTot.set(r.date, (inshopTot.get(r.date) || 0) + r.amount);
+      continue;
+    }
     const k = normalizeWhitelistStoreKey(r.storeName);
     if (r.date === d) target += r.target || 0;
     if (!r.amount) continue;
@@ -151,8 +159,16 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   };
   const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
   const share = getCumulativeShareAt(asOfH, asOfM, wd === 0 || wd === 6 || hol);
-  const avg = avgOf((x) => dailyTot.get(x));
-  const pred = avg ? Math.round(Math.max(soFar, soFar + (1 - share) * avg)) : share > 0.15 ? Math.round(soFar / share) : null;
+  // 2026-12-08: 같은 요일 8주 평균 × 최근 7일 흐름(lib/salesForecast.ts 검증 — 15시 평균 오차 9.2%→7.4%)
+  const momentum = recentMomentum(dailyTot, d);
+  const avg0 = avgOf((x) => dailyTot.get(x));
+  const avg = avg0 ? avg0 * momentum : null;
+  const predRt = avg ? Math.round(Math.max(soFar, soFar + (1 - share) * avg)) : share > 0.15 ? Math.round(soFar / share) : null;
+  const inshopPred = expectedInshopDay(inshopTot, d);
+  const pred = predRt != null ? predRt + (inshopPred || 0) : null;
+  const lwInshop = inshopTot.get(lw) || 0;
+  const lwFinalRt = lwFinal;
+  if (lwFinal && lwInshop) lwFinal += lwInshop;
 
   // ---- 매장별(실시간 대상 매장만)
   const lwBy = new Map((lwStores || []).map((s) => [normalizeWhitelistStoreKey(s.n), s.a]));
@@ -161,18 +177,21 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
     .map((s) => {
       const k = normalizeWhitelistStoreKey(s.n);
       const m = perStore.get(k);
-      const sa = m ? avgOf((x) => m.get(x)) : null;
+      const sa0 = m ? avgOf((x) => m.get(x)) : null;
+      const sa = sa0 != null ? sa0 * momentum : null;
       const sp = sa != null ? Math.round(Math.max(s.a, s.a + (1 - share) * sa)) : null;
       const st = sales.filter((r) => r.date === d && normalizeWhitelistStoreKey(r.storeName) === k).reduce((x, r) => x + (r.target || 0), 0);
       return { n: short(s.n), a: s.a, lw: lwStores ? lwBy.get(k) || 0 : null, pred: sp, tgt: st || null };
     })
     .sort((p, q) => q.a - p.a);
 
+  const totalTarget = target + inshopTarget;
   const data = {
     v: 1, kind: "midday", day: d, dow: dw(d), asOf, basis,
     now: { a: soFar, q: qty },
-    lw: { date: lw, a: lwSoFar, final: lwFinal, src: lwSrc, finalSrc: lwFinalSrc },
-    pred, share, avg: avg ? Math.round(avg) : null, target: target || null,
+    lw: { date: lw, a: lwSoFar, final: lwFinal, finalRt: lwFinalRt, inshop: lwInshop || null, src: lwSrc, finalSrc: lwFinalSrc },
+    pred, predRt, inshopPred, momentum: Math.round(momentum * 1000) / 1000,
+    share, avg: avg ? Math.round(avg) : null, target: totalTarget || null, targetRt: target || null,
     stores: storeRows,
     // 다음 주 같은 요일 비교용 원본(정규화 전 이름)
     raw: stores.map((s) => ({ n: s.n, a: s.a })),
@@ -183,7 +202,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   const lines: string[] = [];
   lines.push(`[MARK] 15시 리뷰 ${md(d)}(${dw(d)}) ${asOfH}시 ${asOfM ? `${asOfM}분 ` : ""}기준`);
   lines.push(`💰 지금까지 ${eok(soFar)}${lwSoFar ? ` · 지난주 같은 시각 ${eok(lwSoFar)} 대비 ${pct(rate(soFar, lwSoFar))}` : ""}`);
-  if (pred) lines.push(`🎯 오늘 예상 마감 ${eok(pred)}${lwFinal ? ` · 지난주 마감 ${eok(lwFinal)} 대비 ${pct(rate(pred, lwFinal))}` : ""}${target ? ` · 목표 ${eok(target)}의 ${Math.round((pred / target) * 100)}%` : ""}`);
+  if (pred) lines.push(`🎯 오늘 예상 마감 ${eok(pred)}${inshopPred ? `(실시간 매장 ${eok(predRt || 0)} + 위탁·용인 ${man(inshopPred)})` : ""}${lwFinal ? ` · 지난주 마감 ${eok(lwFinal)} 대비 ${pct(rate(pred, lwFinal))}` : ""}${totalTarget ? ` · 목표 ${eok(totalTarget)}의 ${Math.round((pred / totalTarget) * 100)}%` : ""}`);
   const withLw = storeRows.filter((s) => s.lw != null && s.lw > 0);
   const good = [...withLw].sort((p, q) => (q.a - (q.lw || 0)) - (p.a - (p.lw || 0))).filter((s) => s.a > (s.lw || 0)).slice(0, 3);
   const bad = [...withLw].sort((p, q) => (p.a - (p.lw || 0)) - (q.a - (q.lw || 0))).filter((s) => s.a < (s.lw || 0)).slice(0, 3);
@@ -193,7 +212,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   const summary = [
     `[MARK] 15시 리뷰 ${md(d)}(${dw(d)}) ${asOf} 기준`,
     `지금까지 ${eok(soFar)}${lwSoFar ? ` (지난주 같은 시각 ${pct(rate(soFar, lwSoFar))})` : ""}`,
-    ...(pred ? [`예상 마감 ${eok(pred)}${lwFinal ? ` (지난주 ${pct(rate(pred, lwFinal))})` : ""}${target ? ` · 목표 ${Math.round((pred / target) * 100)}%` : ""}`] : []),
+    ...(pred ? [`예상 마감 ${eok(pred)}${lwFinal ? ` (지난주 ${pct(rate(pred, lwFinal))})` : ""}${totalTarget ? ` · 목표 ${Math.round((pred / totalTarget) * 100)}%` : ""}`] : []),
     ...(good[0] || bad[0] ? [`📈 ${good[0] ? `${good[0].n} ${pct(rate(good[0].a, good[0].lw || 0))}` : "-"} · 📉 ${bad[0] ? `${bad[0].n} ${pct(rate(bad[0].a, bad[0].lw || 0))}` : "-"}`] : []),
   ];
   return { day: d, lines, summary, data };

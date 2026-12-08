@@ -53,7 +53,8 @@ function HourlyTrendChart({ trend }: { trend: any }) {
   const lastWeekLine = lastWeekPoints.map((p) => `${p.x},${p.y}`).join(" ");
   const labelIdx = [0, Math.floor((hours.length - 1) / 2), hours.length - 1];
 
-  const projected = trend?.projectedEndOfDayAmount;
+  // 2026-12-08: 예상 마감은 인샵(위탁·용인) 기대치까지 더한 합계
+  const projected = trend?.projectedTotalAmount ?? trend?.projectedEndOfDayAmount;
 
   return (
     <Card
@@ -61,7 +62,7 @@ function HourlyTrendChart({ trend }: { trend: any }) {
       right={
         projected ? (
           <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">
-            오늘 예상 마감 매출 {won(projected)}
+            오늘 예상 마감 매출 {won(projected)}{trend?.inshopExpected ? " (인샵 포함)" : ""}
           </span>
         ) : (
           // MARK 2026-09-14: 예상 마감 매출이 이제 과거 6주 평일/주말 실측 배율(hourlyPaceProfile.ts)로
@@ -333,10 +334,12 @@ export default function RealtimeDashboard() {
                   뱃지 하나뿐이라 눈에 잘 안 띄었습니다. 다른 KPI들과 나란히 카드로 하나 더 둡니다. */}
               <Kpi
                 title="오늘 예상 마감 매출"
-                value={data.trend?.projectedEndOfDayAmount ? won(data.trend.projectedEndOfDayAmount) : "—"}
+                value={data.trend?.projectedEndOfDayAmount ? won(data.trend.projectedTotalAmount ?? data.trend.projectedEndOfDayAmount) : "—"}
                 sub={
                   data.trend?.projectedEndOfDayAmount
-                    ? data.trend?.sameWeekdayAvg
+                    ? data.trend?.inshopExpected
+                      ? `실시간 매장 ${won(data.trend.projectedEndOfDayAmount)} + 인샵(위탁·용인) ${won(data.trend.inshopExpected)}`
+                      : data.trend?.sameWeekdayAvg
                       ? `같은 요일 평균 ${won(data.trend.sameWeekdayAvg)} 반영`
                       : undefined
                     : data.trend?.projectionAvailableFromHour

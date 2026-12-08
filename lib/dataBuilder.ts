@@ -4968,6 +4968,20 @@ export async function readRealtimeStoreDailyTotals(): Promise<Map<string, number
   return map;
 }
 
+// MARK 2026-12-08: 인샵(위탁·용인 등 실시간 대상이 아닌 매출탭 점포) 날짜별 합계 — 실시간 탭·15시 리뷰 예상 마감에 더함
+let inshopDailyTotalsCache: { at: number; map: Map<string, number> } | null = null;
+export async function readInshopStoreDailyTotals(): Promise<Map<string, number>> {
+  if (inshopDailyTotalsCache && Date.now() - inshopDailyTotalsCache.at < 60 * 60 * 1000) return inshopDailyTotalsCache.map;
+  const rows = await readSalesSummaryRowsForReports();
+  const map = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.amount || REALTIME_STORE_KEYS.has(normalizeWhitelistStoreKey(r.storeName))) continue;
+    map.set(r.date, (map.get(r.date) || 0) + r.amount);
+  }
+  inshopDailyTotalsCache = { at: Date.now(), map };
+  return map;
+}
+
 export async function buildStoreSalesSummary(options: SalesSummaryQueryOptions = {}): Promise<{
   asOfDate: string;
   dailyDate: string;

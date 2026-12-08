@@ -1,6 +1,7 @@
 import { getHistorySheetId, getSheetValuesById, ensureSheetExistsById, appendValuesById, updateValuesById } from "@/lib/googleSheets";
 import { readTodayDailyHistoryRows } from "@/lib/dailySales";
 import { getCumulativeShareAt } from "@/lib/hourlyPaceProfile";
+import { expectedRealtimeDay, expectedInshopDay } from "@/lib/salesForecast";
 import { isKoreanHoliday } from "@/lib/koreanHolidays";
 
 // MARK 2026-09: "전주 동시간대비 증감율" 추적을 위한 시간별 매출 기록. 요청 배경:
@@ -157,7 +158,7 @@ export type HourlyTrendPoint = { hour: string; todayAmount: number | null; lastW
 // 평균은 매출탭 일별 데이터(실시간 대상 매장) × 보정계수(실시간 집계/매출탭 비율, 정시 22:00 기록으로 계산, 기본 0.93).
 export type RealtimeDailyTotals = Map<string, number>; // 날짜 → 매출탭 기준 실시간 대상 매장 합계
 
-export async function readRealtimeHourlyTrend(todayLiveAmount?: number, dailyTotals?: RealtimeDailyTotals | null) {
+export async function readRealtimeHourlyTrend(todayLiveAmount?: number, dailyTotals?: RealtimeDailyTotals | null, inshopTotals?: RealtimeDailyTotals | null) {
   const historyId = getHistorySheetId();
   const today = kstDateKey();
   const lookbackDates = Array.from({ length: WEEKS_LOOKBACK }, (_, i) => kstDateKeyOffset(-7 * (i + 1)));
@@ -200,28 +201,15 @@ export async function readRealtimeHourlyTrend(todayLiveAmount?: number, dailyTot
       calib = Math.min(1.1, Math.max(0.7, ratios[Math.floor(ratios.length / 2)]));
     }
   }
-  // 같은 요일 최근 8주 평균(매출 있는 날만)
+  // 같은 요일 최근 8주 평균(매출 있는 날만, 공휴일은 빼고 오늘이 공휴일이면 일요일들) × 최근 7일 흐름(2026-12-08, lib/salesForecast.ts 검증 참고)
   let sameWeekdayAvg: number | null = null;
+  let momentum: number | null = null;
   if (dailyTotals && dailyTotals.size) {
-    // 공휴일은 평균에서 빼고, 오늘이 공휴일이면 최근 8주 일요일 평균을 씀
-    const step = isKoreanHoliday(today) ? null : 7;
-    const xs: number[] = [];
-    if (step) {
-      for (let k = 1; k <= 8; k++) {
-        const d = kstDateKeyOffset(-7 * k);
-        const v = dailyTotals.get(d);
-        if (v && v > 0 && !isKoreanHoliday(d)) xs.push(v);
-      }
-    } else {
-      for (let k = 1; k <= 56; k++) {
-        const d = kstDateKeyOffset(-k);
-        const v = dailyTotals.get(d);
-        if (v && v > 0 && !isKoreanHoliday(d) && new Date(`${d}T00:00:00Z`).getUTCDay() === 0) xs.push(v);
-      }
-    }
-    if (xs.length) sameWeekdayAvg = Math.round((calib * xs.reduce((a, b) => a + b, 0)) / xs.length);
+    const e = expectedRealtimeDay(dailyTotals, today);
+    if (e) { sameWeekdayAvg = Math.round(calib * e.expected); momentum = Math.round(e.momentum * 1000) / 1000; }
   }
-
+  // 인샵(위탁·용인) — 그날 매출은 다음 날 올라와서 같은 요일 8주 중앙값으로 더함
+  const inshopExpected = inshopTotals && inshopTotals.size ? expectedInshopDay(inshopTotals, today) : null;
   let projectedEndOfDayAmount: number | null = null;
   let projectionSource: "weekday_avg_blend" | "hourly_profile" | null = null;
   if (todaySoFar !== null && sameWeekdayAvg) {
@@ -233,6 +221,7 @@ export async function readRealtimeHourlyTrend(todayLiveAmount?: number, dailyTot
     projectionSource = "hourly_profile";
   }
   const projectionAvailableFromHour = projectedEndOfDayAmount ? null : "11:00";
+  const projectedTotalAmount = projectedEndOfDayAmount != null ? projectedEndOfDayAmount + (inshopExpected || 0) : null;
 
   return {
     today,
@@ -244,6 +233,9 @@ export async function readRealtimeHourlyTrend(todayLiveAmount?: number, dailyTot
     projectionSource,
     projectionAvailableFromHour,
     sameWeekdayAvg,
+    momentum,
+    inshopExpected,
+    projectedTotalAmount,
     shareSoFar: Math.round(share * 1000) / 1000,
   };
 }

@@ -102,8 +102,24 @@ export async function proposeMarkdowns(input: {
       tagPrice: tag, curPrice: now0, newPrice: price, offTag: Math.round((1 - price / tag) * 100), offCur: Math.round((1 - price / now0) * 100), kind,
     });
   }
-  rows.sort((a, b) => a.storeCode.localeCompare(b.storeCode) || b.stock * b.curPrice - a.stock * a.curPrice);
-  return { rows, skipped, rules: r };
+  // 2026-12-08: ERP 점포별 가격 변경은 "스타일" 단위(컬러 없음) → 그 매장에 있는 그 스타일의 모든 컬러가 대상일 때만 제안
+  //  (한 컬러만 대상인데 내리면 잘 팔리는 다른 컬러까지 같이 내려감). 가격도 스타일 하나로 — 컬러별로 다르면 가장 낮은 값.
+  const colorsInStore = new Map<string, Set<string>>();
+  for (const e of byKey.values()) {
+    const k = `${e.storeCode}|${e.style}`;
+    (colorsInStore.get(k) || colorsInStore.set(k, new Set()).get(k)!).add(e.color);
+  }
+  const propColors = new Map<string, any[]>();
+  for (const x of rows) { const k = `${x.storeCode}|${x.style}`; (propColors.get(k) || propColors.set(k, []).get(k)!).push(x); }
+  const kept: any[] = [];
+  for (const [k, xs] of propColors) {
+    const all = colorsInStore.get(k) || new Set();
+    if (xs.length < all.size) { skipped.otherColor = (skipped.otherColor || 0) + xs.length; continue; }
+    const price = Math.min(...xs.map((x) => x.newPrice));
+    for (const x of xs) kept.push({ ...x, newPrice: price, offTag: Math.round((1 - price / x.tagPrice) * 100), offCur: Math.round((1 - price / x.curPrice) * 100) });
+  }
+  kept.sort((a, b) => a.storeCode.localeCompare(b.storeCode) || a.style.localeCompare(b.style) || a.color.localeCompare(b.color));
+  return { rows: kept, skipped, rules: r };
 }
 
 // ───────── 기록(MARK_DB 점포가격조정_이력) ─────────

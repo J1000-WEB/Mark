@@ -40,7 +40,7 @@ const TABS: { key: string; label: string; upload?: "ship" | "rt"; desc: string; 
   { key: "chulgoRows", group: "ship", label: "출고 상세", desc: "출고 배분 근거" },
   { key: "idongDetail", group: "rt", label: "RT 상세", desc: "RT 매칭 근거(매칭없음 포함)" },
   { key: "relaunchFallbackDetail", group: "rt", label: "재런칭 상세", desc: "재런칭 구품번 보충 근거" },
-  { key: "markdownRows", group: "rt", label: "가격조정 제안", desc: "RT로 옮길 데가 없는 매장 잔여상품(지금 계절에 맞는 이월·재고 1~3장·최근 28일 그 매장 판매 0·다른 매장도 부족 없음) → 그 매장에서 소화하도록 가격조정. 할인 = 이월 연차(당해 30%·1년 40%·2년↑ 50%, 최초가 기준), 현재가가 이미 그 아래면 한 단계 더 내림. 확정하면 기록돼서 성과 탭에 나와요." },
+  { key: "markdownRows", group: "rt", label: "가격조정 제안", desc: "RT로 옮길 데가 없는 매장 잔여상품(지금 계절에 맞는 이월·재고 1~3장·최근 28일 그 매장 판매 0·다른 매장도 부족 없음) → 그 매장에서 소화하도록 가격조정. 할인 = 이월 연차(당해 30%·1년 40%·2년↑ 50%, 최초가 기준), 현재가가 이미 그 아래면 한 단계 더 내림. ERP 가격 변경은 스타일 단위라 그 매장에 있는 그 스타일 컬러가 전부 대상일 때만 나와요. 확정하면 기록돼서 성과 탭에 나와요." },
   { key: "pingPongBlocked", group: "rt", label: "핑퐁 제외", desc: "최근 14일 RT로 받은 품번+컬러는 다시 안 보내고, 보낸 건 다시 안 받아서 뺀 짝(ERP RT 지시이력 기준)" },
   { key: "projRows", label: "이동후 예상재고", desc: "이 제안을 다 반영했을 때 매장×SKU 재고·상태 변화(변화 있는 줄만)" },
   { key: "analysisRows", label: "재고분석", desc: "매장×SKU 중 부족·출고·RT가 걸린 줄" },
@@ -186,6 +186,27 @@ export default function ShipRtPanel() {
     XLSX.writeFile(wb, filename);
   }
   const [mdSaving, setMdSaving] = useState(false);
+  // 2026-12-08 소천님: ERP 점포별 가격 변경 업로드 양식(시트 "Sample") — 채널코드·시작일자(오늘)·종료일자(20991231)·스타일·할인율(비움)·판매단가·상세비고, 매장+스타일당 한 줄
+  async function downloadMarkdownUpload() {
+    const rows = filtered("markdownRows");
+    if (!rows.length) return;
+    const XLSX = await import("xlsx");
+    const today = stamp();
+    const seen = new Map<string, any>();
+    for (const r of rows) { const k = `${r.storeCode}|${r.style}`; if (!seen.has(k)) seen.set(k, r); }
+    const aoa: any[][] = [["채널코드", "시작일자", "종료일자", "스타일", "할인율", "판매단가", "상세비고"]];
+    for (const r of seen.values()) aoa.push([String(r.storeCode), today, "20991231", r.style, "", Number(r.newPrice), "잔여상품 매장소화"]);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    // 채널코드·날짜·스타일은 텍스트(앞자리 0 유지), 판매단가만 숫자
+    aoa.forEach((row, ri) => row.forEach((v, ci) => {
+      if (ri === 0 || ci === 5) return;
+      const addr = XLSX.utils.encode_cell({ r: ri, c: ci });
+      ws[addr] = { t: "s", v: String(v ?? ""), z: "@" };
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Sample");
+    XLSX.writeFile(wb, `점포가격변경_업로드_${today}.xlsx`);
+  }
   async function saveMarkdowns() {
     const rows = filtered("markdownRows");
     if (!rows.length) return;
@@ -395,7 +416,7 @@ export default function ShipRtPanel() {
               <button type="button" onClick={() => download(["rtUpload", "bonusRtUpload", "relaunchFallbackRtUpload", "requestRtUpload", "requestOutRtUpload"], `RT업로드_${stamp()}.xlsx`)} className="h-9 rounded-full bg-emerald-600 px-4 text-xs font-black text-white">⬇ RT 업로드 엑셀{rtPick.length ? `(${rtPick.length}개 매장)` : "(전체)"}</button>
               {filtered("markdownRows").length > 0 && (
                 <>
-                  <button type="button" onClick={() => download(["markdownRows"], `점포가격조정_${stamp()}.xlsx`)} className="h-9 rounded-full bg-violet-600 px-4 text-xs font-black text-white">⬇ 가격조정 엑셀({filtered("markdownRows").length}건)</button>
+                  <button type="button" onClick={downloadMarkdownUpload} className="h-9 rounded-full bg-violet-600 px-4 text-xs font-black text-white">⬇ 가격변경 업로드 엑셀({new Set(filtered("markdownRows").map((r: any) => `${r.storeCode}|${r.style}`)).size}줄)</button>
                   <button type="button" onClick={saveMarkdowns} disabled={mdSaving} className="h-9 rounded-full border border-violet-300 bg-white px-4 text-xs font-black text-violet-700 disabled:opacity-50">{mdSaving ? "기록 중…" : `✔ 가격조정 확정 기록(${filtered("markdownRows").length}건)`}</button>
                 </>
               )}

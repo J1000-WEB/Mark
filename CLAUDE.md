@@ -559,7 +559,7 @@
   - **2026-12-08 소천님: 인샵(위탁·용인)까지 넣고 다시 검증**(`lib/salesForecast.ts`): 실시간 탭·15시 리뷰 예상 마감 = 실시간 매장 예측 + 인샵 기대치.
     실시간 매장 = 지금까지 + 남은 비율 × 같은 요일 8주 평균 × **최근 7일 흐름**(최근 7일 실적 ÷ 그 날들의 같은 요일 8주 평균, 0.7~1.4) — 9/10~12/7 정시 기록 시험:
     8주 평균만 쓰면 시즌 상승기라 평균 −3% 낮게 잡힘 → 흐름 곱하니 치우침 0%대, 평균 오차 7.4→6.6%, 15시 9.2→7.4%(속도 가중·4주 평균·중앙값은 나빠지거나 같음).
-    인샵 = 같은 요일 8주 **중앙값**(그날 매출은 다음 날 들어옴, 오차 약 28%지만 전체의 8% → 합계 오차 7.1%, 15시 7.0%). `readInshopStoreDailyTotals`(dataBuilder, 매출탭 점포 − 실시간 대상).
+    인샵 = 같은 요일 8주 **중앙값 × 최근 14일 흐름**(중앙값 기준, 그날 매출은 다음 날 들어옴 — 11월부터 인샵이 늘어 중앙값만이면 −17%, 흐름 곱해 −2%·오차 22→19%. 전체의 8%라 합계 오차 약 7%). `readInshopStoreDailyTotals`(dataBuilder, 매출탭 점포 − 실시간 대상).
     실시간 API trend에 momentum·inshopExpected·projectedTotalAmount, 15시 리뷰 data에 predRt·inshopPred·momentum·lw.inshop/finalRt·targetRt(target은 인샵 목표 포함).
   - 공휴일 목록 `lib/koreanHolidays.ts`(해마다 추가 필요). 시험용 데이터: GET `/api/sales-summary?exportDailyTotals=1[&realtimeOnly=1]`,
     `/api/realtime?exportHourly=1`.

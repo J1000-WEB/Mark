@@ -4,7 +4,7 @@
 //    흐름 = 최근 7일 실적 ÷ 그 7일 각각의 같은 요일 8주 평균(0.7~1.4로 자름). 시즌에 매출이 오르는 중이라 8주 평균이 늘 낮게 잡혀
 //    예측이 평균 −3% 낮았음 → 흐름을 곱하니 치우침 0%대, 평균 오차 7.4%→6.6%, 15시 9.2%→7.4%.
 //    (그날 지금까지 속도를 더 믿는 방식·4주 평균·중앙값은 오히려 나빠지거나 차이 없음)
-//  · 인샵(위탁·용인) = 그날 실시간 매출이 없어(다음 날 올라옴) 같은 요일 최근 8주 "중앙값". 하루 편차가 커서 오차 약 28%(금액 가중)지만
+//  · 인샵(위탁·용인) = 그날 실시간 매출이 없어(다음 날 올라옴) 같은 요일 최근 8주 "중앙값" × 최근 14일 흐름. 하루 편차가 커서 오차 약 28%(금액 가중)지만
 //    전체의 8% 정도라 합계 오차는 7.1%(15시 7.0%). 평균보다 중앙값이 튀는 날(행사 등)에 덜 흔들림.
 import { isKoreanHoliday } from "@/lib/koreanHolidays";
 
@@ -31,12 +31,12 @@ export function sameWeekdayStat(totals: Map<string, number>, d: string, opts: { 
 }
 
 /** 최근 7일 흐름 = Σ최근 7일 실적 ÷ Σ그 날들의 같은 요일 8주 평균, 0.7~1.4 */
-export function recentMomentum(totals: Map<string, number>, d: string, days = 7): number {
+export function recentMomentum(totals: Map<string, number>, d: string, days = 7, median = false): number {
   let a = 0, b = 0;
   for (let k = 1; k <= days; k++) {
     const x = addDays(d, -k);
     const v = totals.get(x) || 0;
-    const base = sameWeekdayStat(totals, x);
+    const base = sameWeekdayStat(totals, x, { median });
     if (v > 0 && base) { a += v; b += base; }
   }
   if (!b) return 1;
@@ -52,7 +52,8 @@ export function expectedRealtimeDay(totals: Map<string, number>, d: string): { a
 }
 
 /** 인샵(위탁·용인) 기대 하루 매출 = 같은 요일 8주 중앙값 */
+//   × 최근 14일 흐름(중앙값 기준) — 11월부터 신라면세 입점 등으로 인샵이 늘어 중앙값만 쓰면 11월 이후 −17% 낮게 잡혔음 → 흐름을 곱하니 −2%, 오차 22→19%
 export function expectedInshopDay(totals: Map<string, number>, d: string): number | null {
   const v = sameWeekdayStat(totals, d, { median: true });
-  return v ? Math.round(v) : null;
+  return v ? Math.round(v * recentMomentum(totals, d, 14, true)) : null;
 }

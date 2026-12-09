@@ -198,6 +198,14 @@
       "schedule": "20 22 * * *"
     },
     {
+      "path": "/api/kakao/test?warm=1",
+      "schedule": "50 3 * * *"
+    },
+    {
+      "path": "/api/kakao/test?warm=1",
+      "schedule": "35 5 * * *"
+    },
+    {
       "path": "/api/kakao/digest?retry=1",
       "schedule": "5 23 * * *"
     },

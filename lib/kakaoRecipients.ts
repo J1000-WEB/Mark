@@ -122,6 +122,16 @@ export async function removeRecipient(name: string) {
   return true;
 }
 /** 매일 크론: refresh가 1달 안 남은 사람은 연장 */
+/** 2026-12-09: 발송 전에 받는 분 토큰도 미리 새로 받기(만료된 뒤 처음 새로 받은 토큰이 한동안 거절되는 일 — 15시 리뷰 이틀 연속) */
+export async function warmRecipients() {
+  const out: { name: string; ok: boolean; error?: string }[] = [];
+  for (const r of await readAll().catch(() => [])) {
+    if (!r.tok?.refresh) continue;
+    try { const a = await accessFor(r, true); out.push({ name: r.name, ok: await tokenWorks(a) }); }
+    catch (e: any) { out.push({ name: r.name, ok: false, error: String(e?.message || e).slice(0, 80) }); }
+  }
+  return out;
+}
 export async function recipientsKeepAlive() {
   const out: string[] = [];
   for (const r of await readAll().catch(() => [])) {

@@ -381,7 +381,13 @@ function baselineFor(dm: Map<string, number> | undefined, date: string, before: 
 const PRICE_TAB = "SOW_가격조정이력";
 const PRICE_HEADER = ["적용일", "점포", "스타일", "스타일명", "소비자가", "행사가", "저장시각"];
 // 팀이 쓰는 행사가 단계(위 4개 파일에 나온 값) — 비슷한 가격끼리 묶어 매대 가격을 맞추려고 이 단계 중 하나로 맞춤
-export const SOW_PRICE_TIERS = [9900, 16000, 18000, 20000, 25000, 30000, 35000, 40000, 49000, 59000, 75000, 88000, 99000, 129000, 159000];
+// 2026-12-09 소천님: 가격 저항 줄이게 9로 끝나는 가격(30,000→29,000·40,000→39,000·20,000→19,000·25,000→24,000·88,000→89,000).
+// 16,000·35,000은 메인 어필 가격이라 그대로 두고, 가격 종류 줄이기·가격 우선 배치에서도 다른 단계로 합치지 않음(SOW_KEEP_TIERS).
+export const SOW_PRICE_TIERS = [9900, 16000, 18000, 19000, 24000, 29000, 35000, 39000, 49000, 59000, 75000, 89000, 99000, 129000, 159000];
+export const SOW_KEEP_TIERS = new Set([16000, 35000]);
+/** 예전 단계(이력에 남은 가격) → 새 단계 */
+export const SOW_TIER_REMAP: Record<number, number> = { 20000: 19000, 25000: 24000, 30000: 29000, 40000: 39000, 88000: 89000 };
+export const remapSowPrice = (p: number) => SOW_TIER_REMAP[p] || p;
 const SOW_PRICE_RATIO = 0.54; // 4개 파일 129줄 행사가 ÷ 소비자가 중앙값
 
 export async function readSowPriceHistory() {
@@ -424,7 +430,10 @@ export async function lookupSowStyles(styles: string[]) {
 /** 행사가 제안: ① 지난 SOW 때 같은 품번 행사가(가장 최근) ② 없으면 소비자가 × 0.54를 가장 가까운 단계로(현재 판매가보다 높으면 그 아래 단계) */
 // ⚠ 팀 가격조정 파일의 "소비자가"는 PIP 판매가(현재 조정된 가격)와 같음(예: WBE3L10511 214,000 = PIP 판매가, 최초 TAG는 269,000) → 기준 = 현재 판매가
 function suggestPrice(consumer: number, current: number, hist?: { price: number; date: string; store: string }) {
-  if (hist && hist.price > 0) return { price: hist.price, why: `지난 행사가(${hist.store} ${hist.date.slice(5)})` };
+  if (hist && hist.price > 0) {
+    const np = remapSowPrice(hist.price);
+    return { price: np, why: `지난 행사가(${hist.store} ${hist.date.slice(5)})${np !== hist.price ? ` ${hist.price.toLocaleString("ko-KR")}→${np.toLocaleString("ko-KR")}` : ""}` };
+  }
   const base = current || consumer;
   if (!base) return { price: 0, why: "가격 정보 없음" };
   const target = base * SOW_PRICE_RATIO;
@@ -506,10 +515,12 @@ function layoutFixturesByPrice(items: any[], perFixture: number, count: number, 
   const merged: { from: number; to: number; n: number }[] = [];
   let withTol = total(false) > count;
   const tiny = Math.ceil(perFixture / 4); // 한 칸의 1/4도 안 되는 가격 단계는 칸이 남아도 합침(빈 매대 방지)
-  const isTiny = () => [...groups.values()].some((g) => n(g) < tiny);
+  const isTiny = () => [...groups.entries()].some(([p, g]) => !SOW_KEEP_TIERS.has(p) && n(g) < tiny);
   while (((withTol && total(true) > count) || isTiny()) && groups.size > 1) {
     const tiers = [...groups.keys()].sort((a, b) => b - a);
-    const small = tiers.reduce((m, p) => (n(groups.get(p)!) < n(groups.get(m)!) ? p : m), tiers[0]);
+    const cand = tiers.filter((p) => !SOW_KEEP_TIERS.has(p));
+    if (!cand.length) break;
+    const small = cand.reduce((m, p) => (n(groups.get(p)!) < n(groups.get(m)!) ? p : m), cand[0]);
     const i = tiers.indexOf(small);
     const to = i < tiers.length - 1 ? tiers[i + 1] : tiers[i - 1];
     for (const it of groups.get(small)!) {
@@ -756,7 +767,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     for (const p of picked.filter((x) => x.slot === slot)) cnt.set(p.sowPrice, (cnt.get(p.sowPrice) || 0) + p.skus.length);
     const tiers = [...cnt.keys()].sort((a, b) => b - a);
     for (const p of picked.filter((x) => x.slot === slot)) {
-      if ((cnt.get(p.sowPrice) || 0) >= 3 || priceHist.has(p.style)) continue;
+      if ((cnt.get(p.sowPrice) || 0) >= 3 || priceHist.has(p.style) || SOW_KEEP_TIERS.has(p.sowPrice)) continue;
       const lower = tiers.find((x) => x < p.sowPrice && (cnt.get(x) || 0) >= 3);
       if (lower) {
         p.sowPrice = lower;

@@ -298,17 +298,21 @@ export function parseHancollection(workbook: XLSX.WorkBook, storeCodeMap: Map<st
       stillInvalidCount++;
     }
 
-    rows.push({
-      date: parseDateLike(dateRaw),
-      pos: "P1",
-      channel,
-      barcode,
-      qty,
-      price,
-      flagged,
-      flagReason,
-      autoFixed,
-    });
+    // MARK 2026-12-10 소천님: 수량 2 이상이면 1장씩 ±1 줄로 나눔(수량 2·40,000 → 1·40,000 + 1·40,000) — PC build-inshop-upload.js와 같음
+    const sign = qty < 0 ? -1 : 1;
+    for (let u = 0; u < Math.abs(qty); u++) {
+      rows.push({
+        date: parseDateLike(dateRaw),
+        pos: "P1",
+        channel,
+        barcode,
+        qty: sign,
+        price,
+        flagged,
+        flagReason,
+        autoFixed,
+      });
+    }
   }
 
   if (colorNameFixedCount) warnings.push(`칼라코드 매핑으로 ${colorNameFixedCount}건의 품번코드를 자동 수정했습니다.`);

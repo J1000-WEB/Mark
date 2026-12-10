@@ -49,6 +49,9 @@
   새 `fixTruncatedColorName`이 실제 바코드 목록(data/barcodeMaster.json)의 같은 스타일(앞 10자) 바코드를 [사이즈][칼라]/[칼라][사이즈]로 풀어 "칼라명 앞 3자↑ + 사이즈"로 딱 하나 맞으면 바꿈(→ SBE3U08009MAK).
   신품번(G…, 스타일 9자)도 같은 문제(GF7LKC503DARK NAM → GF7LKC503DNM, DEEP BL·MELANGE GR·DARK BR 등): 목록에 같은 스타일이 없으면 칼라명 앞부분이 칼라코드 하나로만 이어질 때 신품번 스타일+칼라+사이즈/구품번 스타일+사이즈+칼라로 만듦.
   꼬리가 이미 정상이면 안 건드림. 11/9~11/22 확인필요 17줄 전부 수정·목록 일치, 정상 936줄은 하나도 안 바뀜(검증). 대시보드 consignmentUpload.ts(한컬렉션·용인) + PC build-inshop-upload.js 둘 다 적용(PC는 MARK\\lib\\barcodeFix.js를 require).
+- **한컬렉션 수량 2↑ 분할·원본 검증(2026-12-10 소천님)**: 12/9 GF8LPT517MGXL 수량 2·40,000 한 줄 → **1장씩 ±1 줄**로 나눔(롯데처럼, PC build-inshop-upload.js + 대시보드 parseHancollection). 금액 합은 같음(ERP도 2×40,000=80,000으로 들어가 있었음).
+  원본 저장 `cache/hankollection-raw_YYYYMMDD.json`(사이트 응답 그대로: sale_cnt·cur_price(판매가)·sale_amt(=판매가×수량)·dc_amt(한컬렉션 할인)·real_amt(할인 뒤)·o_price(최초가)) → `verify-inshop-upload.js`가 **원본 sale_amt 합 ↔ 업로드 ↔ ERP** 비교(원본 파일 없으면 그 자리에서 한 번 조회해 남김), 할인 합은 로그에 따로.
+  업로드·ERP는 **할인 전 판매가(cur_price)** 기준 — 12/8 할인 10,600원·12/9 7,000원(10% 할인 줄)만큼 real_amt가 작음. 할인 뒤 금액으로 올릴지는 소천님 확인 필요.
 - **무신사**: A열 정산일자(ISO)→YYYYMMDD, H열 매장명→점포코드 시트에서 채널번호 조회,
   P열 업체바코드, Q열 판매수량, R열 판매금액. "합계" 행(매장명 없음) 자동 제외.
 - **면세(롯데)**: 파일에 날짜 없음 — 업로드 시 날짜 직접 지정 필요. H열=Ref No.(바코드),

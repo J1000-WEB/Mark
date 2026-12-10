@@ -600,7 +600,7 @@ export function buildSowSummary(picked: any[], ev: SowEvent, cap: { desks: numbe
     if (!q) continue;
     const a = q * (p.sowPrice || 0);
     const season = String(p.season || "").replace(/\s/g, "");
-    const gender = parseStyleCode(p.style, refYear)?.gender || "미분류";
+    const gender = p.sex || parseStyleCode(p.style, refYear)?.gender || "미분류"; // 양식과 같이 ERP 성별(보관 상품정보 L열) 우선
     const cat = SOW_SUM_CAT1.includes(p.cat) ? p.cat : p.cat || "기타";
     const item = p.item || p.bok || "미분류";
     add(bySeason, season, p, q, live.length, a);
@@ -730,7 +730,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     storeHave.set(k, (storeHave.get(k) || 0) + Number(r.stock || 0));
   }
   type Sku = { style: string; color: string; size: string; barcode: string; avail: number; qty: number; baseQty: number; price: number; consumer: number; storeStock: number; val: number }; // val = 행사가(투입 금액 계산용)
-  const groups = new Map<string, { style: string; color: string; name: string; colorName: string; cat: string; bok: string; item: string; season: string; slot: "desk" | "hanger"; skus: Sku[]; avail: number }>();
+  const groups = new Map<string, { style: string; color: string; name: string; colorName: string; cat: string; bok: string; item: string; sex: string; season: string; slot: "desk" | "hanger"; skus: Sku[]; avail: number }>();
   for (const r of wh.rows as any[]) {
     const avail = Number(r.offlineStock || 0);
     if (avail <= 0) continue;
@@ -743,7 +743,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     if (exclude.has(cat)) continue;
     const k = `${st}|${co}`;
     const pi = pip.get(`${st}|${co}|${sz}`) || pip.get(`${st}|${co}|`) || pip.get(`${st}||`);
-    const g = groups.get(k) || { style: st, color: co, name: pi?.name || inf[5] || "", colorName: pi?.colorName || "", cat: inf[0] || "", bok: inf[1] || "", item: inf[2] || "", season: `${String(p.year).slice(2)} ${SEASON_LABEL[p.season]}`, slot: HANGER_CATS.test(cat) ? "hanger" : "desk", skus: [], avail: 0 };
+    const g = groups.get(k) || { style: st, color: co, name: pi?.name || inf[5] || "", colorName: pi?.colorName || "", cat: inf[0] || "", bok: inf[1] || "", item: inf[2] || "", sex: inf[4] || "", season: `${String(p.year).slice(2)} ${SEASON_LABEL[p.season]}`, slot: HANGER_CATS.test(cat) ? "hanger" : "desk", skus: [], avail: 0 };
     g.skus.push({ style: st, color: co, size: sz, barcode: t(r.barcode), avail, qty: Math.min(perSku, avail), baseQty: Math.min(perSku, avail), price: pi?.price || 0, consumer: pi?.consumer || 0, storeStock: storeHave.get(`${st}|${co}|${sz}`) || 0, val: 0 });
     g.avail += avail;
     groups.set(k, g);

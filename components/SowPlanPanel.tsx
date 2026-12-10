@@ -5,6 +5,7 @@
 // 매대 1대 20 바코드 · 행거 1대 8 바코드(아우터는 행거, 나머지 매대), 바코드당 5장(창고 가용(오프)이 적으면 있는 만큼), 계절 맞는 이월만.
 // 순위 = 최근 120일 SOW 행사 기간 판매(전 점포) → 최근 28일 오프라인 판매 → 창고 가용. 결과는 출고업로드 엑셀로.
 import { useEffect, useMemo, useState } from "react";
+import { downloadSowSummaryExcel } from "@/lib/sowSummaryExcel";
 import ProductThumb from "@/components/ProductThumb";
 
 const won = (v: number) => (v ? Math.round(v).toLocaleString("ko-KR") : "-");
@@ -323,63 +324,8 @@ function SowSummary({ data }: { data: any }) {
       </table>
     </div>
   );
-  // 팀 양식 "요약_물량(김해)" 그대로: B2~B6 머리말, 8·9행 머리글(회색), 10행부터 시즌/성별/카테고리/CAT.1별 세부, 마지막 합계(연회색), Noto Sans KR 9pt, 블록마다 굵은 테두리
-  const download = async () => {
-    const ExcelJS = (await import("exceljs")).default;
-    const H = sm.header;
-    const short = String(H.store || "").trim().split(/\s+/).pop() || "매장";
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(`요약_물량(${short})`.slice(0, 31), { views: [{ showGridLines: false }] });
-    ws.columns = [{ width: 2.5 }, { width: 13 }, { width: 16 }, { width: 7 }, { width: 9 }, { width: 9 }, { width: 10 }, { width: 13 }, { width: 9 }];
-    const F = "Noto Sans KR";
-    const heads = [`■ ${H.store} 스페셜오퍼위크 행사 수량`, `일정 :  ${H.schedule}`, `장소 : ${H.place}`, `규모 : ${H.scale}`, `매출 목표 : ${H.target}`];
-    heads.forEach((t, i) => { const c = ws.getCell(2 + i, 2); c.value = t; c.font = { name: F, size: 11, bold: i === 0 }; ws.getRow(2 + i).height = 19.5; });
-    const GRAY = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFD9D9D9" } };
-    const LIGHT = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFF2F2F2" } };
-    const M = { style: "medium" as const }, T = { style: "thin" as const };
-    const NUM = '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-';
-    const center = { horizontal: "center" as const, vertical: "middle" as const };
-    ws.getCell("B8").value = "CAT.1"; ws.getCell("C8").value = "CAT.2"; ws.getCell("D8").value = "제품";
-    ["STY", "COL", "SKU", "재고수량", "재고금액", "비중(금액)"].forEach((t, i) => (ws.getCell(9, 4 + i).value = t));
-    ws.mergeCells("B8:B9"); ws.mergeCells("C8:C9"); ws.mergeCells("D8:I8");
-    for (let r = 8; r <= 9; r++) for (let c = 2; c <= 9; c++) {
-      const cell = ws.getCell(r, c);
-      cell.fill = GRAY; cell.font = { name: F, size: 9, bold: true }; cell.alignment = center;
-      cell.border = { top: r === 8 ? M : undefined, bottom: r === 9 || c <= 3 ? M : undefined, left: c === 2 || c === 4 ? M : undefined, right: c === 9 ? M : undefined };
-    }
-    let r = 10;
-    const put = (label1: string | null, rows: any[], total = false) => {
-      const start = r;
-      rows.forEach((x, i) => {
-        const vals = [x.sty, x.col, x.sku, x.qty, x.amt, x.share];
-        ws.getCell(r, 2).value = i === 0 ? label1 : null;
-        ws.getCell(r, 3).value = total ? null : x.label;
-        vals.forEach((v, j) => (ws.getCell(r, 4 + j).value = v || 0));
-        const first = i === 0, last = i === rows.length - 1;
-        for (let c = 2; c <= 9; c++) {
-          const cell = ws.getCell(r, c);
-          cell.font = { name: F, size: 9, bold: total || c === 2 };
-          cell.alignment = center;
-          if (c >= 4) cell.numFmt = c === 9 ? "0%" : NUM;
-          if (total) cell.fill = LIGHT;
-          cell.border = { top: first ? M : T, bottom: last ? M : T, left: c === 2 || c === 4 ? M : T, right: c === 9 ? M : T };
-        }
-        r++;
-      });
-      if (total) ws.mergeCells(start, 2, start, 3);
-      else if (rows.length > 1) ws.mergeCells(start, 2, r - 1, 2);
-    };
-    put("시즌", sm.seasons);
-    put("성별", sm.genders);
-    put("카테고리", sm.cats);
-    for (const d of sm.detail) put(d.cat, d.rows);
-    put("합계", [sm.total], true);
-    const buf = await wb.xlsx.writeBuffer();
-    const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `요약_물량(${short})_${data.event.start}.xlsx`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  };
+  // 팀 양식 파일(public/templates/sow-summary-template.xlsx)에 값만 채움 — 요약 + 행사리스트(투입 상품)
+  const download = async () => { try { await downloadSowSummaryExcel(data); } catch (e: any) { alert(e?.message || String(e)); } };
   const H = sm.header;
   return (
     <details open className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">

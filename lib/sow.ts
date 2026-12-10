@@ -561,6 +561,82 @@ function layoutFixturesByPrice(items: any[], perFixture: number, count: number, 
   };
 }
 
+
+// ---- 2026-12-10 소천님: SOW 물량 요약(팀 보고 양식 "요약_물량") — 투입 계획을 시즌·성별·카테고리(CAT.1)·세부(CAT.2)별로 STY·COL·SKU·재고수량·재고금액(행사가 기준)·비중으로 요약
+export const SOW_SUM_CAT1 = ["OUTER", "KNIT", "INNER (W/O KNIT)", "BOTTOM", "ACC", "SHOES", "SWIM", "기타"];
+export const SOW_SUM_CAT2: Record<string, string[]> = {
+  OUTER: ["점퍼", "자켓", "코트", "우븐베스트", "니트베스트", "우븐셋업상의", "저지세트(이너)"],
+  KNIT: ["니트가디건", "니트풀오버", "니트세트(이너)", "니트세트(아우터)", "니트셋업상의"],
+  "INNER (W/O KNIT)": ["티셔츠", "원피스", "블라우스", "우븐셔츠(블라우스)", "스웻셔츠", "저지셋업상의", "저지세트(아우터)"],
+  BOTTOM: ["긴바지", "반바지", "스커트", "우븐셋업하의", "저지셋업하의", "니트셋업하의"],
+  ACC: ["모자", "가방", "스카프", "기타액세서리", "양말", "벨트", "장갑"],
+  SHOES: ["슈즈"],
+  SWIM: ["수영복"],
+  "기타": ["사은품"],
+};
+const sumKrw = (n: number) => {
+  if (!n) return "-";
+  const eok = Math.floor(n / 1e8), man = Math.round((n % 1e8) / 1e4);
+  const th = Math.floor(man / 1000), rest = man % 1000;
+  const manPart = th || rest ? `${th ? `${th}천` : ""}${rest ? ` ${rest}` : ""}만`.trim() : "";
+  return `${[eok ? `${eok}억` : "", manPart].filter(Boolean).join(" ")} 원`; // 1억 원 · 8천만 원 · 1억 5천만 원
+};
+
+type SumRow = { label: string; sty: number; col: number; sku: number; qty: number; amt: number; share: number };
+/** picked(품번칼라 묶음)를 요약 양식으로 집계 — 재고금액 = 행사가(sowPrice) × 투입수량 */
+export function buildSowSummary(picked: any[], ev: SowEvent, cap: { desks: number; hangers: number }, refYear: number) {
+  type Acc = { sty: Set<string>; col: number; sku: number; qty: number; amt: number };
+  const mk = (): Acc => ({ sty: new Set(), col: 0, sku: 0, qty: 0, amt: 0 });
+  const add = (m: Map<string, Acc>, key: string, p: any, q: number, k: number, a: number) => {
+    const x = m.get(key) || m.set(key, mk()).get(key)!;
+    x.sty.add(p.style);
+    if (q > 0) { x.col += 1; x.sku += k; x.qty += q; x.amt += a; }
+  };
+  const bySeason = new Map<string, Acc>(), byGender = new Map<string, Acc>(), byCat = new Map<string, Acc>(), byItem = new Map<string, Acc>();
+  const total = mk();
+  for (const p of picked) {
+    const live = (p.skus as any[]).filter((k) => k.qty > 0);
+    const q = live.reduce((a, k) => a + k.qty, 0);
+    if (!q) continue;
+    const a = q * (p.sowPrice || 0);
+    const season = String(p.season || "").replace(/\s/g, "");
+    const gender = parseStyleCode(p.style, refYear)?.gender || "미분류";
+    const cat = SOW_SUM_CAT1.includes(p.cat) ? p.cat : p.cat || "기타";
+    const item = p.item || p.bok || "미분류";
+    add(bySeason, season, p, q, live.length, a);
+    add(byGender, gender, p, q, live.length, a);
+    add(byCat, cat, p, q, live.length, a);
+    add(byItem, `${cat}|${item}`, p, q, live.length, a);
+    total.sty.add(p.style); total.col += 1; total.sku += live.length; total.qty += q; total.amt += a;
+  }
+  const row = (label: string, x?: Acc): SumRow => ({ label, sty: x ? x.sty.size : 0, col: x ? x.col : 0, sku: x ? x.sku : 0, qty: x ? x.qty : 0, amt: x ? x.amt : 0, share: x && total.amt ? x.amt / total.amt : 0 });
+  // 시즌: 23봄~26겨울 전부(0도 표시) + 그 밖의 시즌은 뒤에 덧붙임
+  const seasonList: string[] = [];
+  for (let y = 23; y <= 26; y++) for (const s of ["봄", "여름", "가을", "겨울"]) seasonList.push(`${y}${s}`);
+  for (const k of bySeason.keys()) if (!seasonList.includes(k)) seasonList.push(k);
+  const genderList = ["남성", "여성", "공용", ...[...byGender.keys()].filter((k) => !["남성", "여성", "공용"].includes(k))];
+  const catList = [...SOW_SUM_CAT1, ...[...byCat.keys()].filter((k) => !SOW_SUM_CAT1.includes(k))];
+  const detail = catList.map((c) => {
+    const items = [...(SOW_SUM_CAT2[c] || [])];
+    for (const k of byItem.keys()) { const [cc, it] = k.split("|"); if (cc === c && !items.includes(it)) items.push(it); }
+    return { cat: c, rows: items.map((it) => row(it, byItem.get(`${c}|${it}`))) };
+  });
+  return {
+    header: {
+      store: ev.store,
+      schedule: `${ev.start.slice(5).replace("-", "/")} ~ ${ev.end.slice(5).replace("-", "/")} (${ev.days}일간)`,
+      place: ev.location || "-",
+      scale: `매대${cap.desks} , 행거${cap.hangers}`,
+      target: ev.target ? sumKrw(ev.target) : "-",
+    },
+    seasons: seasonList.map((k) => row(k, bySeason.get(k))),
+    genders: genderList.map((k) => row(k, byGender.get(k))),
+    cats: catList.map((k) => row(k, byCat.get(k))),
+    detail,
+    total: { label: "합계", sty: total.sty.size, col: total.col, sku: total.sku, qty: total.qty, amt: total.amt, share: total.amt ? 1 : 0 } as SumRow,
+  };
+}
+
 export async function buildSowPlan(o: SowPlanOpts) {
   const t0 = Date.now();
   const today = kstToday();
@@ -809,6 +885,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     priceMerges,
     priceList,
     sowValue,
+    summary: buildSowSummary(picked, ev, { desks, hangers }, ref.getFullYear()),
     candidates: ranked.length,
     upload,
     inputs: { warehouse: (wh as any).meta?.uploadedAt || "", storeStock: (storeStock as any).meta?.uploadedAt || "", sowHistoryEvents: recentEvents.length },

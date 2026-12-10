@@ -279,6 +279,7 @@ export default function SowPlanPanel() {
               )}
             </div>
           ))}
+          <SowSummary data={data} />
           <SowLayout data={data} loading={loading} onMode={(layout: string) => run({ layout })} />
           <p className="text-[11px] text-slate-400">
             창고 가용 {data.inputs.warehouse} · 매장 재고 {data.inputs.storeStock} · 계절 맞는 이월 후보 {data.candidates}품번칼라 · 최근 120일 SOW {data.inputs.sowHistoryEvents}건 참고 · 계산 {Math.round(data.ms / 1000)}초
@@ -291,6 +292,105 @@ export default function SowPlanPanel() {
 }
 
 // MARK 2026-11-24 소천님: 매대·행사 상품 레이아웃(기본 접힘) + 매장 공유용 엑셀/PDF(원가 없음) + 가격조정 양식
+// 2026-12-10 소천님: 팀 보고 양식 "요약_물량" — 투입 계획을 시즌·성별·카테고리·세부(CAT.2)별 STY/COL/SKU/재고수량/재고금액(행사가 기준)/비중으로 요약. 화면 + 엑셀(양식 그대로).
+function SowSummary({ data }: { data: any }) {
+  const sm = data?.summary;
+  if (!sm) return null;
+  const pct = (v: number) => (v ? `${(v * 100).toFixed(1)}%` : "0.0%");
+  const n = (v: number) => (v ? Math.round(v).toLocaleString("ko-KR") : "0");
+  const Row = ({ r, bold }: { r: any; bold?: boolean }) => (
+    <tr className={`${r.qty ? "" : "text-slate-300"} ${bold ? "bg-slate-50 font-black" : ""}`}>
+      <td className="px-2 py-0.5 font-bold">{r.label}</td>
+      <td className="px-1 text-right tabular-nums">{n(r.sty)}</td>
+      <td className="px-1 text-right tabular-nums">{n(r.col)}</td>
+      <td className="px-1 text-right tabular-nums">{n(r.sku)}</td>
+      <td className="px-1 text-right tabular-nums">{n(r.qty)}</td>
+      <td className="px-1 text-right tabular-nums">{n(r.amt)}</td>
+      <td className="px-1 text-right tabular-nums">{pct(r.share)}</td>
+    </tr>
+  );
+  const Table = ({ title, rows, total }: { title: string; rows: any[]; total?: any }) => (
+    <div className="min-w-[300px] flex-1 rounded-2xl border border-slate-200 p-3">
+      <p className="mb-1 text-xs font-black">{title}</p>
+      <table className="w-full text-[11px]">
+        <thead className="text-slate-400">
+          <tr><th className="px-2 text-left">구분</th><th className="px-1 text-right">STY</th><th className="px-1 text-right">COL</th><th className="px-1 text-right">SKU</th><th className="px-1 text-right">재고수량</th><th className="px-1 text-right">재고금액</th><th className="px-1 text-right">비중</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => <Row key={r.label} r={r} />)}
+          {total && <Row r={total} bold />}
+        </tbody>
+      </table>
+    </div>
+  );
+  const download = async () => {
+    const XLSX = await import("xlsx");
+    const H = sm.header;
+    const aoa: any[][] = [
+      [null, `■ ${H.store} 스페셜오퍼위크 행사 수량`],
+      [null, `일정 :  ${H.schedule}`],
+      [null, `장소 : ${H.place}`],
+      [null, `규모 : ${H.scale}`],
+      [null, `매출 목표 : ${H.target}`],
+      [],
+      [null, "CAT.1", "CAT.2", "제품"],
+      [null, null, null, "STY", "COL", "SKU", "재고수량", "재고금액", "비중(금액)"],
+    ];
+    const merges: any[] = [{ s: { r: 6, c: 1 }, e: { r: 7, c: 1 } }, { s: { r: 6, c: 2 }, e: { r: 7, c: 2 } }];
+    const line = (r: any) => [r.sty, r.col, r.sku, r.qty, r.amt, r.share];
+    const block = (name: string, rows: any[]) => {
+      const start = aoa.length;
+      rows.forEach((r, i) => aoa.push([null, i === 0 ? name : null, r.label, ...line(r)]));
+      if (rows.length > 1) merges.push({ s: { r: start, c: 1 }, e: { r: start + rows.length - 1, c: 1 } });
+    };
+    block("시즌", sm.seasons);
+    block("성별", sm.genders);
+    block("카테고리", sm.cats);
+    for (const d of sm.detail) block(d.cat, d.rows);
+    aoa.push([null, "합계", null, ...line(sm.total)]);
+    merges.push({ s: { r: aoa.length - 1, c: 1 }, e: { r: aoa.length - 1, c: 2 } });
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!merges"] = merges;
+    ws["!cols"] = [{ wch: 2 }, { wch: 16 }, { wch: 20 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 11 }, { wch: 15 }, { wch: 11 }];
+    for (let r = 8; r < aoa.length; r++) {
+      const amt = ws[XLSX.utils.encode_cell({ r, c: 7 })], share = ws[XLSX.utils.encode_cell({ r, c: 8 })], qty = ws[XLSX.utils.encode_cell({ r, c: 6 })];
+      if (amt) amt.z = "#,##0";
+      if (qty) qty.z = "#,##0";
+      if (share) share.z = "0.0%";
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "요약_물량");
+    XLSX.writeFile(wb, `SOW물량요약_${H.store}_${data.event.start}.xlsx`);
+  };
+  const H = sm.header;
+  return (
+    <details open className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+      <summary className="cursor-pointer text-sm font-black">
+        📋 물량 요약 <span className="text-xs font-bold text-slate-400">(시즌·성별·카테고리별 STY/COL/SKU · 재고금액은 행사가 기준 · 보고용 엑셀)</span>
+      </summary>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold">
+        <span>■ {H.store}</span>
+        <span className="text-slate-500">일정 {H.schedule}</span>
+        <span className="text-slate-500">장소 {H.place}</span>
+        <span className="text-slate-500">규모 {H.scale}</span>
+        <span className="text-slate-500">매출 목표 {H.target}</span>
+        <button type="button" onClick={download} className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black">⬇ 물량 요약 엑셀</button>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">STY = 품번 수 · COL = 품번칼라 수 · SKU = 바코드(사이즈) 수 · 재고금액 = 행사가 × 투입수량 · 투입 계획(위 표)을 그대로 집계해요.</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <Table title="시즌" rows={sm.seasons.filter((r: any) => r.qty)} total={sm.total} />
+        <Table title="성별" rows={sm.genders.filter((r: any) => r.qty)} />
+        <Table title="카테고리(CAT.1)" rows={sm.cats.filter((r: any) => r.qty)} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {sm.detail.filter((d: any) => d.rows.some((r: any) => r.qty)).map((d: any) => (
+          <Table key={d.cat} title={`${d.cat} 세부(CAT.2)`} rows={d.rows.filter((r: any) => r.qty)} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function SowLayout({ data, loading, onMode }: { data: any; loading?: boolean; onMode?: (m: string) => void }) {
   const ev = data.event;
   const [saved, setSaved] = useState("");

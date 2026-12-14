@@ -43,6 +43,12 @@ async function fetchJsonOrThrow(url: string, init?: RequestInit) {
  */
 export async function GET(req: Request) {
   const ua = req.headers.get("user-agent") || "";
+  if (new URL(req.url).searchParams.get("log")) {
+    // 점검용: 최근 실행 기록(시각·호출자·결과·기준주·오류)
+    const { getSheetValuesById } = await import("@/lib/googleSheets");
+    const rows = await getSheetValuesById(getDbSheetId(), RUN_LOG_SHEET, "A:E").catch((e: any) => [[String(e?.message || e)]]);
+    return NextResponse.json({ log: (rows || []).slice(-15) }, { headers: { "Cache-Control": "no-store" } });
+  }
   const caller = /vercel-cron/i.test(ua) ? "vercel-cron" : new URL(req.url).searchParams.get("caller") || "manual";
   try {
     const secret = process.env.CRON_SECRET;

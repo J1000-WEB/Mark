@@ -172,7 +172,9 @@ function displayDailyStoreName(storeName: string) {
     "광주신세계": "신세계 광주점",
     "신세계광주": "신세계 광주점",
   };
-  return aliases[key] || raw;
+  // 원본 머리글이 "무신사(송도"처럼 닫는 괄호가 잘린 경우
+  const fixed = (raw.match(/\(/g) || []).length > (raw.match(/\)/g) || []).length ? `${raw})` : raw;
+  return aliases[key] || fixed;
 }
 
 function isDailyOfflineTeamValue(value: any) {
@@ -1999,15 +2001,54 @@ export async function getWeeklyDashboardPayload(requestedWeek = "", options: { r
     row.monthTargetAvailable = !!savedMonthlyTarget;
     row.monthRate = row.monthTarget ? (Number(row.monthSales || 0) / row.monthTarget) * 100 : 0;
   }
+  // MARK 2026-12-15: 저장된 주간/월 목표(ERP 일_전일 캡처)엔 위탁·면세·무신사 등 인샵 목표가 없음 → 실적엔 그 매장 매출이
+  // 들어가는데 목표엔 안 들어가서 달성률이 부풀려졌음(12/7~13주: 실적 4.95억 ÷ 목표 5.50억 = 90%, 매출탭 목표 5.98억 기준 83%).
+  // 목표가 비어 있는 매장만 매출탭(매출_일별_스냅샷) 일별 목표 합으로 채움(직영 매장 목표는 둘이 같은 값인 것 확인).
+  const filledTargets: string[] = [];
+  try {
+    if (dailyStoreSummary.current.some((r: any) => !r.weekTarget || !r.monthTarget)) {
+      const { readSalesSummaryRowsForReports } = await import("@/lib/dataBuilder");
+      const srows = await readSalesSummaryRowsForReports();
+      const wk = new Set(dateRangeKeys(selected.analysisStart, selected.analysisEnd));
+      const mStart = `${currentMonthKey}-01`;
+      const mEnd = isoDate(new Date(Number(currentMonthKey.slice(0, 4)), Number(currentMonthKey.slice(5, 7)), 0));
+      const wT = new Map<string, number>(), mT = new Map<string, number>();
+      for (const r of srows) {
+        if (!r.target) continue;
+        const k = normalizeDailyStoreKey(r.storeName);
+        if (wk.has(r.date)) wT.set(k, (wT.get(k) || 0) + r.target);
+        if (currentMonthKey && r.date >= mStart && r.date <= mEnd) mT.set(k, (mT.get(k) || 0) + r.target);
+      }
+      for (const row of dailyStoreSummary.current as any[]) {
+        const k = normalizeDailyStoreKey(row.storeName);
+        if (!row.weekTarget && wT.get(k)) {
+          row.weekTarget = wT.get(k) || 0;
+          row.weekTargetAvailable = true;
+          row.weekRate = (Number(row.weekSales || 0) / row.weekTarget) * 100;
+          filledTargets.push(row.storeName);
+        }
+        if (!row.monthTarget && mT.get(k)) {
+          row.monthTarget = mT.get(k) || 0;
+          row.monthTargetAvailable = true;
+          row.monthRate = (Number(row.monthSales || 0) / row.monthTarget) * 100;
+        }
+      }
+    }
+  } catch (e) {
+    console.error("weekly target fill from 매출탭 failed", e);
+  }
+  const sumWeekTarget = dailyStoreSummary.current.reduce((a: number, r: any) => a + (Number(r.weekTarget) || 0), 0);
+  const sumMonthTarget = dailyStoreSummary.current.reduce((a: number, r: any) => a + (Number(r.monthTarget) || 0), 0);
   const weeklyTargetSummary = {
-    available: !!savedWeeklyTarget,
+    available: !!savedWeeklyTarget || sumWeekTarget > 0,
     weekMonday: selected.week,
-    companyTarget: savedWeeklyTarget?.companyTarget || 0,
+    companyTarget: filledTargets.length ? sumWeekTarget : savedWeeklyTarget?.companyTarget || sumWeekTarget,
+    filledFromSalesTab: filledTargets,
   };
   const monthlyTargetSummary = {
-    available: !!savedMonthlyTarget,
+    available: !!savedMonthlyTarget || sumMonthTarget > 0,
     monthKey: currentMonthKey,
-    companyTarget: savedMonthlyTarget?.companyTarget || 0,
+    companyTarget: filledTargets.length ? sumMonthTarget : savedMonthlyTarget?.companyTarget || sumMonthTarget,
   };
 
   const productSummary = productAgg

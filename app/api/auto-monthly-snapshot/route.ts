@@ -13,7 +13,9 @@ export async function GET(req: Request) {
       }
     }
 
-    const origin = new URL(req.url).origin;
+    // MARK 2026-12-15: 크론은 배포 고유 주소(배포 보호 걸림)로 들어와 내부 fetch가 로그인 화면을 받음 → 운영 주소로 부름(주간 스냅샷과 같은 문제)
+    const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    const origin = prod ? `https://${prod}` : new URL(req.url).origin;
     const res = await fetch(`${origin}/api/snapshots`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

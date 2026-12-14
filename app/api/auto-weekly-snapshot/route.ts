@@ -59,7 +59,11 @@ export async function GET(req: Request) {
       }
     }
 
-    const origin = new URL(req.url).origin;
+    // MARK 2026-12-15: Vercel 크론은 배포 고유 주소(mark-xxxx-jch-s-projects1.vercel.app)로 들어오는데, 그 주소는 배포 보호(로그인)가 걸려 있어
+    // 내부 fetch가 JSON 대신 로그인 화면(HTML, status 200)을 받아 매주 월요일 12:10 실패(11/16부터 계속, PC 6:40 백업만 성공).
+    // → 운영 주소(mark-khaki.vercel.app)로 부름.
+    const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    const origin = prod ? `https://${prod}` : new URL(req.url).origin;
     const detail = await fetchJsonOrThrow(`${origin}/api/weekly-history?type=style&refresh=1`, { cache: "no-store" });
     if (!detail?.ok) throw new Error(detail?.error || "Weekly_history 저장 실패");
 

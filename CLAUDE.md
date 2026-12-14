@@ -242,6 +242,11 @@
 - **주간탭 주차별 스냅샷(2026-11-13)**: Vercel 크론 `/api/auto-weekly-snapshot`(월 12:10 KST)이 9/14 이후 한 번도 안 쌓였음(수동 호출은 정상 —
   11/13 수동 실행으로 11/9 주차 저장됨). 원인 확인용으로 호출마다 MARK_DB `주간스냅샷_자동로그`(시각·호출자 vercel-cron/pc-erp-agent/manual·결과)를
   남기고, PC `schedule-style-channel-upload.js`가 월요일 6:40에 `?caller=pc-erp-agent`로 백업 호출(같은 주차는 덮어씀).
+  **2026-12-15 원인 확인·수정**: 실행 기록(GET `/api/auto-weekly-snapshot?log=1`)상 11/16부터 매주 월 12:10 vercel-cron만 실패 — 크론은 배포 고유 주소(`mark-xxxx-jch-s-projects1.vercel.app`)로 들어오는데
+  그 주소엔 Vercel 배포 보호(로그인)가 걸려 있어 내부 fetch가 로그인 화면 HTML(status 200)을 받음("응답이 JSON이 아님"). PC 6:40 백업은 운영 주소라 성공 → 주간 스냅샷은 매주 6:40(9:20 아침 갱신 전) 값으로만 남아 있었음.
+  → `VERCEL_PROJECT_PRODUCTION_URL`(운영 주소)로 부르게 고침(auto-monthly-snapshot도 같은 방식이라 같이). 카톡 "주간 스냅샷 자동 저장 실패" 알림이 이것.
+  **같은 날 주간 목표**: 저장 목표(ERP 일_전일 캡처)엔 위탁·면세·무신사·포시즌 목표가 없어 실적(인샵 포함) ÷ 목표(인샵 빠짐)로 달성률이 부풀려졌음(12/7~13주 90% → 실제 83%) →
+  `getWeeklyDashboardPayload`가 목표 빈 매장만 매출탭(매출_일별_스냅샷) 일별 목표 합으로 채움(주·월 둘 다, `weeklyTargetSummary.filledFromSalesTab`). 직영 매장 목표·전 매장 실적은 매출탭과 원 단위 일치 확인. 머리글이 "무신사(송도"처럼 괄호가 잘린 매장명도 보정.
 - **ONOFF 재고현황 직접 조회(2026-11-19, `fetch-onoff-stock.js`)**: 메뉴 FSDSSR0140, `/fs/dssr/Dssr0140.do` mainList, inDs(wh_cd 9001·stock_chk Y·fr_dt 오늘) →
   outDs SKU당 1줄(재고 stock_qty·할당 asgn_qty·가용(온) aval_qty·가용(오프) aval_qty_1·가용(합계) aval_qty_t·bar_cd·main_sty_cd·분류). 조회 약 10초, 재고 있는 SKU 약 1.2만.
   매일 7:00·9:40·13:00(→ 2026-12-08부터 7:00 + 9:40~18:10 30분마다, `schedule-style-channel-upload.js` ONOFF_TIMES) → 대시보드 POST `/api/onoff-stock-upload`가 **물류가용재고_스냅샷 + 온라인이관_재고_스냅샷**을 같이 갱신

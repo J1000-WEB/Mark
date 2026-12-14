@@ -1904,7 +1904,9 @@ async function buildWeeklyAiBriefing(params: {
     lines.push(`이번 주(${weekLabel}) 매출은 ${fmtWon(weekSales)}으로, 전주 대비 ${changeRate >= 0 ? "+" : ""}${changeRate.toFixed(1)}%예요.`);
   }
 
-  const withTarget = storeRows.filter((r) => Number(r.weekTarget || 0) > 0);
+  // 2026-12-15: 가장 부진/좋은 매장은 직영 매장끼리만(인샵·면세·무신사는 하루 매출을 몰아 올리거나 금액이 작아 순위가 의미 없음)
+  const isInshopName = (n: string) => /무신사|면세|한컬렉션|위탁|용인/.test(String(n || ""));
+  const withTarget = storeRows.filter((r) => Number(r.weekTarget || 0) > 0 && !isInshopName(r.storeName));
   if (withTarget.length >= 2) {
     const sorted = [...withTarget].sort((a, b) => Number(a.weekRate || 0) - Number(b.weekRate || 0));
     const worst = sorted[0];

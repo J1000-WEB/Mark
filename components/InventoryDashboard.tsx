@@ -10,6 +10,7 @@ import { Card, Empty, Kpi } from "@/components/Shared";
 import { fmtNum, markData, won } from "@/lib/mark";
 import ProductThumb from "@/components/ProductThumb";
 import SowPlanPanel from "@/components/SowPlanPanel";
+import StockCountPanel from "@/components/StockCountPanel";
 import { compactStyleChannelRows } from "@/lib/styleChannelCompact";
 
 
@@ -2964,6 +2965,7 @@ const INV_TABS = [
   // 2026-12-07 소천님: ERP 물류 가용이 온·오프 통합 → 온라인 이관요청 탭 뺌(패널 코드는 남김)
   ["slow", "저소진·프로모션"],
   ["sow", "SOW 계획"],
+  ["count", "재고조사(임시)"],
   ["perf", "성과"],
   ["data", "데이터 관리"],
 ] as const;
@@ -3290,6 +3292,7 @@ export default function InventoryDashboard() {
         )}
 
         {invTab === "sow" && <SowPlanPanel />}
+        {invTab === "count" && <StockCountPanel />}
 
         {invTab === "perf" && (
           <>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readSalesSummaryRowsForReports } from "@/lib/dataBuilder";
 import { SC_STORES, deleteResult, readGifts, readResultDetail, readResults, readSchedule, saveGifts, saveResult, saveSchedule } from "@/lib/stockCountResult";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,20 @@ export async function GET(req: Request) {
     const detail = u.searchParams.get("detail");
     if (detail) return NextResponse.json({ ok: true, lines: await readResultDetail(detail) }, { headers: H });
     const schedule = await readSchedule(); const results = await readResults(); const gifts = await readGifts(); // 차례로(동시에 읽으면 한도에 더 잘 걸림)
-    return NextResponse.json({ ok: true, stores: SC_STORES, schedule, results, gifts }, { headers: H });
+    // 2026-12-15 소천님: 로스율 = 순 로스금액 ÷ 오픈부터 누적 매출 — 매장마다 처음 하는 재고조사라 매출탭(매출_일별_스냅샷) 그 채널코드의 첫 매출일 ~ 조사 전날 합계
+    const sales: Record<string, { amt: number; from: string; to: string; days: number }> = {};
+    try {
+      const want = new Map(results.map((r) => [r.code, r.date]));
+      for (const row of await readSalesSummaryRowsForReports()) {
+        const code = String(row.channelCode || "").trim(), until = want.get(code);
+        if (!until || !row.amount || row.date >= until) continue;
+        const s = (sales[code] ||= { amt: 0, from: row.date, to: row.date, days: 0 });
+        s.amt += row.amount; s.days++;
+        if (row.date < s.from) s.from = row.date;
+        if (row.date > s.to) s.to = row.date;
+      }
+    } catch (e) { console.error("[stock-count] 누적 매출 읽기 실패", e); }
+    return NextResponse.json({ ok: true, stores: SC_STORES, schedule, results, gifts, sales }, { headers: H });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500, headers: H });
   }

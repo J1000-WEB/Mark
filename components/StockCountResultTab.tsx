@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 type Store = { name: string; group: string; code: string };
 type Sched = { date: string; slot: string; store: string; code: string; memo: string };
 type Agg = { book: number; count: number; short: number; over: number; net: number; bookTag: number; shortTag: number; overTag: number; netTag: number; bookCost: number; shortCost: number; overCost: number; netCost: number; skus: number };
+type Sales = Record<string, { amt: number; from: string; to: string; days: number }>;
 type Result = { code: string; store: string; group: string; date: string; savedAt: string; fileName: string; summary: { all: Agg; noGift: Agg; cost: { info: number; file: number; none: number }; lines: number } };
 
 const START = "2026-12-14"; // 월요일
@@ -16,7 +17,7 @@ const todayKst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 
 const shortName = (s: string) => s.replace(/현대커넥트|스타필드 빌리지|플래그십|백화점|아울렛|스타필드|현대|롯데|신세계|타임스퀘어|아이파크몰|LF스퀘어|점$/g, " ").replace(/\s+/g, " ").trim() || s;
 
 export default function StockCountResultTab() {
-  const [data, setData] = useState<{ stores: Store[]; schedule: Sched[]; results: Result[]; gifts: string[] } | null>(null);
+  const [data, setData] = useState<{ stores: Store[]; schedule: Sched[]; results: Result[]; gifts: string[]; sales?: Sales } | null>(null);
   const [err, setErr] = useState("");
   const load = () => fetch("/api/stock-count/result", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (!j.ok) throw new Error(j.error); setData(j); }).catch((e) => setErr(String(e?.message || e)));
   useEffect(() => { load(); }, []);
@@ -113,18 +114,27 @@ function ScheduleEditor({ stores, schedule, onSaved }: { stores: Store[]; schedu
   );
 }
 
-function ResultTable({ data, onChanged }: { data: { stores: Store[]; results: Result[]; gifts: string[] }; onChanged: () => void }) {
+function ResultTable({ data, onChanged }: { data: { stores: Store[]; results: Result[]; gifts: string[]; sales?: Sales }; onChanged: () => void }) {
   const [group, setGroup] = useState("전체");
   const [gift, setGift] = useState<"noGift" | "all">("noGift");
   const [basis, setBasis] = useState<"tag" | "cost">("tag");
   const [open, setOpen] = useState<string>("");
-  const rows = data.results.filter((r) => r.summary && (group === "전체" || r.group === group));
+  // 2026-12-15 소천님: 보고 싶은 점포만 고르기(비우면 전부)
+  const [pick, setPick] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
+  const [xls, setXls] = useState(false);
+  const sales = data.sales || {};
+  const inGroup = data.results.filter((r) => r.summary && (group === "전체" || r.group === group));
+  const rows = inGroup.filter((r) => !pick.length || pick.includes(r.code));
+  const salesOf = (codes: string[]) => codes.reduce((t, c) => t + (sales[c]?.amt || 0), 0);
   const amt = (a: Agg, k: "book" | "short" | "over" | "net") => (basis === "tag" ? (a as any)[k + "Tag"] : (a as any)[k + "Cost"]) as number;
   const tot = rows.reduce((t, r) => { const a = r.summary[gift]; (Object.keys(t) as (keyof Agg)[]).forEach((k) => (t[k] += a[k] || 0)); return t; },
     { book: 0, count: 0, short: 0, over: 0, net: 0, bookTag: 0, shortTag: 0, overTag: 0, netTag: 0, bookCost: 0, shortCost: 0, overCost: 0, netCost: 0, skus: 0 } as Agg);
   const notDone = data.stores.filter((s) => (group === "전체" || s.group === group) && !data.results.some((r) => r.code === s.code));
+  const rateOf = (a: Agg, codes: string[]) => { const sa = salesOf(codes); return sa ? amt(a, "net") / sa : null; };
   const Row = ({ label, a, r }: { label: string; a: Agg; r?: Result }) => {
-    const rate = amt(a, "book") ? amt(a, "net") / amt(a, "book") : 0;
+    const codes = r ? [r.code] : rows.map((x) => x.code);
+    const sa = salesOf(codes), rate = rateOf(a, codes), sp = r ? sales[r.code] : null;
     return (
       <tr className={`border-t border-slate-100 ${r ? "cursor-pointer hover:bg-slate-50" : "bg-slate-50 font-black"}`} onClick={() => r && setOpen(open === r.code ? "" : r.code)}>
         <td className="px-2 py-1.5 font-black">{label}</td>
@@ -138,7 +148,8 @@ function ResultTable({ data, onChanged }: { data: { stores: Store[]; results: Re
         <td className="px-2 py-1.5 text-right text-rose-600">{n0(amt(a, "short"))}</td>
         <td className="px-2 py-1.5 text-right text-indigo-600">{n0(amt(a, "over"))}</td>
         <td className={`px-2 py-1.5 text-right font-black ${amt(a, "net") > 0 ? "text-rose-600" : "text-indigo-600"}`}>{n0(amt(a, "net"))}</td>
-        <td className="px-2 py-1.5 text-right">{(rate * 100).toFixed(1)}%</td>
+        <td className="px-2 py-1.5 text-right text-slate-600" title={sp ? `${sp.from} ~ ${sp.to} (${sp.days}일)` : ""}>{sa ? man(sa) : "—"}{sp ? <span className="block text-[9px] text-slate-400">{sp.from.slice(2).replace(/-/g, ".")}~</span> : null}</td>
+        <td className={`px-2 py-1.5 text-right font-black ${rate != null && rate > 0 ? "text-rose-600" : "text-indigo-600"}`}>{rate == null ? "—" : `${(rate * 100).toFixed(2)}%`}</td>
       </tr>
     );
   };
@@ -150,28 +161,41 @@ function ResultTable({ data, onChanged }: { data: { stores: Store[]; results: Re
           {GROUPS.map((g) => <button key={g} onClick={() => setGroup(g)} className={`rounded-full px-3 py-1 text-xs font-black ${group === g ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>{g}</button>)}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-2 text-xs">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
         <Toggle v={gift} set={setGift} opts={[["noGift", "사은품 제외"], ["all", "전체(사은품 포함)"]]} />
         <Toggle v={basis} set={setBasis} opts={[["tag", "TAG가 기준"], ["cost", "원가 기준"]]} />
+        <button onClick={() => setPicking((v) => !v)} className={`rounded-lg border px-3 py-1 font-black ${pick.length ? "border-indigo-400 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-600"}`}>🏬 점포 선택{pick.length ? ` (${pick.length})` : ""}</button>
+        <button disabled={!rows.length || xls} onClick={async () => { setXls(true); try { await downloadResultExcel({ rows, gift, basis, sales, amt, rateOf }); } catch (e: any) { alert(e?.message || e); } setXls(false); }}
+          className="ml-auto rounded-lg bg-emerald-600 px-3 py-1 font-black text-white disabled:opacity-40">{xls ? "만드는 중..." : "⬇ 결과 엑셀"}</button>
       </div>
+      {picking && (
+        <div className="mt-2 flex flex-wrap gap-1 rounded-2xl bg-slate-50 p-2">
+          {inGroup.map((r) => {
+            const on = pick.includes(r.code);
+            return <button key={r.code} onClick={() => setPick((p) => (on ? p.filter((c) => c !== r.code) : [...p, r.code]))} className={`rounded-full px-3 py-1 text-xs font-black ${on ? "bg-indigo-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>{r.store}</button>;
+          })}
+          {!inGroup.length && <span className="text-xs text-slate-400">결과 올린 점포가 없어요.</span>}
+          <button onClick={() => setPick([])} className="ml-auto text-xs font-bold text-slate-500">전체 보기</button>
+        </div>
+      )}
       {!rows.length ? <p className="mt-4 text-xs font-bold text-slate-400">아직 올린 결과가 없어요. 아래에서 결과 파일을 올려 주세요.</p> : (
         <div className="mt-3 overflow-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-50 text-slate-500">
-              <tr>{["매장", "구분", "조사일", "전산", "실사", "부족", "초과", "순 로스", "부족금액", "초과금액", "순 로스금액", "로스율(금액)"].map((h) => <th key={h} className="px-2 py-2 text-left font-black">{h}</th>)}</tr>
+              <tr>{["매장", "구분", "조사일", "전산", "실사", "부족", "초과", "순 로스", "부족금액", "초과금액", "순 로스금액", "누적 매출", "로스율"].map((h) => <th key={h} className="px-2 py-2 text-left font-black">{h}</th>)}</tr>
             </thead>
             <tbody>
               <Row label={`합계 (${rows.length}개 매장)`} a={tot} />
               {rows.map((r) => (
                 <Fragment key={r.code}>
                   <Row label={r.store} a={r.summary[gift]} r={r} />
-                  {open === r.code && <tr key={r.code + "d"}><td colSpan={12} className="bg-slate-50 p-2"><Detail r={r} gift={gift} basis={basis} onDeleted={onChanged} /></td></tr>}
+                  {open === r.code && <tr key={r.code + "d"}><td colSpan={13} className="bg-slate-50 p-2"><Detail r={r} gift={gift} basis={basis} onDeleted={onChanged} /></td></tr>}
                 </Fragment>
               ))}
             </tbody>
           </table>
           <p className="mt-2 text-[11px] font-semibold text-slate-400">
-            부족 = 전산보다 적게 찍힘(로스), 초과 = 더 찍힘. 로스율 = 순 로스금액 ÷ 전산 금액. 원가 = 상품정보 원가(없으면 결과 파일 원가). 매장 줄을 누르면 상세.
+            부족 = 전산보다 적게 찍힘(로스), 초과 = 더 찍힘. 로스율 = 순 로스금액(전산 − 실사) ÷ 오픈부터 조사 전날까지 누적 매출(매출탭) × 100. 원가 = 상품정보 원가(없으면 결과 파일 원가). 매장 줄을 누르면 상세.
           </p>
         </div>
       )}
@@ -334,4 +358,55 @@ function readResultLines(XLSX: any, wb: any): any[][] {
     }
   }
   return [];
+}
+
+// 2026-12-15 소천님: 결과지 엑셀 — 시트1 결과(지금 화면 기준·고른 점포), 시트2 차이 상세(그 점포들 부족·초과 줄 전부)
+async function downloadResultExcel({ rows, gift, basis, sales, amt, rateOf }: {
+  rows: Result[]; gift: "noGift" | "all"; basis: "tag" | "cost"; sales: Sales;
+  amt: (a: Agg, k: "book" | "short" | "over" | "net") => number; rateOf: (a: Agg, codes: string[]) => number | null;
+}) {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const bl = basis === "tag" ? "TAG가" : "원가", gl = gift === "noGift" ? "사은품 제외" : "전체(사은품 포함)";
+  const ws = wb.addWorksheet("재고조사 결과");
+  ws.addRow([`재고조사 결과 — ${gl} · ${bl} 기준 · 로스율 = 순 로스금액 ÷ 오픈~조사 전날 누적 매출`]).font = { bold: true, size: 12 };
+  ws.addRow([`만든 시각 ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ")}`]).font = { size: 9, color: { argb: "FF64748B" } };
+  ws.addRow([]);
+  const head = ["매장", "채널코드", "구분", "조사일", "전산", "실사", "부족", "초과", "순 로스", `부족금액(${bl})`, `초과금액(${bl})`, `순 로스금액(${bl})`, "누적 매출", "매출 기간", "로스율"];
+  const hr = ws.addRow(head);
+  hr.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } }; c.alignment = { horizontal: "center" }; });
+  const line = (label: string, code: string, group: string, date: string, a: Agg, codes: string[], period: string) => {
+    const r = rateOf(a, codes);
+    return [label, code, group, date, a.book, a.count, a.short, a.over, a.net, amt(a, "short"), amt(a, "over"), amt(a, "net"), codes.reduce((t, c) => t + (sales[c]?.amt || 0), 0) || null, period, r == null ? null : r];
+  };
+  const tot = rows.reduce((t, r) => { const a = r.summary[gift]; (Object.keys(t) as (keyof Agg)[]).forEach((k) => (t[k] += a[k] || 0)); return t; },
+    { book: 0, count: 0, short: 0, over: 0, net: 0, bookTag: 0, shortTag: 0, overTag: 0, netTag: 0, bookCost: 0, shortCost: 0, overCost: 0, netCost: 0, skus: 0 } as Agg);
+  const tr = ws.addRow(line(`합계 (${rows.length}개 매장)`, "", "", "", tot, rows.map((r) => r.code), ""));
+  tr.eachCell((c) => { c.font = { bold: true }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF9C3" } }; });
+  for (const r of rows) { const sp = sales[r.code]; ws.addRow(line(r.store, r.code, r.group, r.date, r.summary[gift], [r.code], sp ? `${sp.from} ~ ${sp.to}` : "매출 없음")); }
+  ws.columns.forEach((c, i) => { c.width = [20, 9, 8, 11, 9, 9, 9, 9, 9, 14, 14, 14, 15, 24, 9][i] || 10; if (i >= 4 && i <= 12) c.numFmt = "#,##0"; if (i === 14) c.numFmt = "0.00%"; });
+  ws.views = [{ state: "frozen", ySplit: 4, xSplit: 1 }];
+  // 시트2: 차이 상세
+  const ds = wb.addWorksheet("차이 상세");
+  const dh = ds.addRow(["매장", "품번", "칼라", "사이즈", "품명", "사은품", "전산", "실사", "차이(전산−실사)", "구분", "TAG가", "원가", `차이금액(${bl})`]);
+  dh.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } }; });
+  for (const r of rows) {
+    const j = await fetch(`/api/stock-count/result?detail=${r.code}`, { cache: "no-store" }).then((x) => x.json());
+    const ls = ((j.lines || []) as any[]).filter((l) => gift === "all" || !l[8]).sort((a, b) => (b[4] - b[5]) * (basis === "tag" ? b[6] : b[7]) - (a[4] - a[5]) * (basis === "tag" ? a[6] : a[7]));
+    for (const l of ls) {
+      const d = l[4] - l[5];
+      const row = ds.addRow([r.store, l[0], l[1], l[2], l[3], l[8] ? "사은품" : "", l[4], l[5], d, d > 0 ? "부족" : "초과", l[6], l[7], d * (basis === "tag" ? l[6] : l[7])]);
+      row.getCell(9).font = { bold: true, color: { argb: d > 0 ? "FFE11D48" : "FF4F46E5" } };
+    }
+  }
+  ds.columns.forEach((c, i) => { c.width = [18, 13, 7, 7, 26, 7, 7, 7, 13, 6, 10, 10, 14][i] || 10; if (i >= 10) c.numFmt = "#,##0"; });
+  ds.views = [{ state: "frozen", ySplit: 1 }];
+  ds.autoFilter = { from: "A1", to: "M1" };
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const names = rows.length === 1 ? rows[0].store : `${rows.length}개매장`;
+  a.download = `재고조사결과_${names}_${todayKst()}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

@@ -11,6 +11,16 @@ export async function GET(req: Request) {
   try {
     const u = new URL(req.url);
     const detail = u.searchParams.get("detail");
+    if (u.searchParams.get("debugSales")) { // 점검: 매출탭 원본 행 범위
+      const { readSalesSummarySnapshot } = await import("@/lib/dataBuilder");
+      const { rows } = await readSalesSummarySnapshot();
+      const code = u.searchParams.get("debugSales")!;
+      const mine = rows.filter((r) => r.channelCode === code);
+      const byYear: Record<string, number> = {};
+      mine.forEach((r) => (byYear[r.date.slice(0, 4)] = (byYear[r.date.slice(0, 4)] || 0) + r.amount));
+      const names = [...new Set(mine.map((r) => r.storeName))];
+      return NextResponse.json({ total: rows.length, minDate: rows.reduce((m, r) => (r.date < m ? r.date : m), "9999"), lastRow: rows[rows.length - 1], byYear, names, first: mine.sort((a, b) => a.date.localeCompare(b.date))[0] }, { headers: H });
+    }
     if (detail) return NextResponse.json({ ok: true, lines: await readResultDetail(detail) }, { headers: H });
     const schedule = await readSchedule(); const results = await readResults(); const gifts = await readGifts(); // 차례로(동시에 읽으면 한도에 더 잘 걸림)
     // 2026-12-15 소천님: 로스율 = 순 로스금액 ÷ 오픈부터 누적 매출 — 매장마다 처음 하는 재고조사라 매출탭(매출_일별_스냅샷) 그 채널코드의 첫 매출일 ~ 조사 전날 합계

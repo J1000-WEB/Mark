@@ -137,9 +137,9 @@ function ResultTable({ data, onChanged }: { data: { stores: Store[]; results: Re
     const sa = salesOf(codes), rate = rateOf(a, codes), sp = r ? sales[r.code] : null;
     return (
       <tr className={`border-t border-slate-100 ${r ? "cursor-pointer hover:bg-slate-50" : "bg-slate-50 font-black"}`} onClick={() => r && setOpen(open === r.code ? "" : r.code)}>
-        <td className="px-2 py-1.5 font-black">{label}</td>
-        <td className="px-2 py-1.5 text-slate-500">{r?.group || ""}</td>
-        <td className="px-2 py-1.5 text-slate-500">{r?.date || ""}</td>
+        <td className="whitespace-nowrap px-2 py-1.5 font-black">{label}</td>
+        <td className="whitespace-nowrap px-2 py-1.5 text-slate-500">{r?.group || ""}</td>
+        <td className="whitespace-nowrap px-2 py-1.5 text-slate-500">{r?.date || ""}</td>
         <td className="px-2 py-1.5 text-right">{n0(a.book)}</td>
         <td className="px-2 py-1.5 text-right">{n0(a.count)}</td>
         <td className="px-2 py-1.5 text-right text-rose-600">{n0(a.short)}</td>
@@ -148,7 +148,7 @@ function ResultTable({ data, onChanged }: { data: { stores: Store[]; results: Re
         <td className="px-2 py-1.5 text-right text-rose-600">{n0(amt(a, "short"))}</td>
         <td className="px-2 py-1.5 text-right text-indigo-600">{n0(amt(a, "over"))}</td>
         <td className={`px-2 py-1.5 text-right font-black ${amt(a, "net") > 0 ? "text-rose-600" : "text-indigo-600"}`}>{n0(amt(a, "net"))}</td>
-        <td className="px-2 py-1.5 text-right text-slate-600" title={sp ? `${sp.from} ~ ${sp.to} (${sp.days}일)` : ""}>{sa ? man(sa) : "—"}{sp ? <span className="block text-[9px] text-slate-400">{sp.from.slice(2).replace(/-/g, ".")}~</span> : null}</td>
+        <td className="px-2 py-1.5 text-right text-slate-600" title={sp ? `${sp.from} ~ ${sp.to} (${sp.days}일)` : ""}>{sa ? <span className="whitespace-nowrap">{man(sa)}</span> : "—"}{sp ? <span className="block text-[9px] text-slate-400">{sp.from.slice(2).replace(/-/g, ".")}~</span> : null}</td>
         <td className={`px-2 py-1.5 text-right font-black ${rate != null && rate > 0 ? "text-rose-600" : "text-indigo-600"}`}>{rate == null ? "—" : `${(rate * 100).toFixed(2)}%`}</td>
       </tr>
     );
@@ -182,7 +182,7 @@ function ResultTable({ data, onChanged }: { data: { stores: Store[]; results: Re
         <div className="mt-3 overflow-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-50 text-slate-500">
-              <tr>{["매장", "구분", "조사일", "전산", "실사", "부족", "초과", "순 로스", "부족금액", "초과금액", "순 로스금액", "누적 매출", "로스율"].map((h) => <th key={h} className="px-2 py-2 text-left font-black">{h}</th>)}</tr>
+              <tr>{["매장", "구분", "조사일", "전산", "실사", "부족", "초과", "순 로스", "부족금액", "초과금액", "순 로스금액", "누적 매출", "로스율"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2 text-left font-black">{h}</th>)}</tr>
             </thead>
             <tbody>
               <Row label={`합계 (${rows.length}개 매장)`} a={tot} />

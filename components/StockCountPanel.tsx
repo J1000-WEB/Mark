@@ -1,6 +1,7 @@
 "use client";
 // 2026-12-15 소천님: 재고CTRL "재고조사(임시)" — 업로드 탭(취합결과 → ERP 재고실사 업로드 양식 엑셀) / 결과 탭(나중에)
 import { useMemo, useState } from "react";
+import StockCountResultTab from "@/components/StockCountResultTab";
 
 type Line = {
   barcode: string; qty: number; style: string; color: string; size: string; name: string; colorName: string;
@@ -14,17 +15,16 @@ const ST: Record<string, [string, string]> = {
 };
 
 export default function StockCountPanel() {
-  const [tab, setTab] = useState<"upload" | "result">("upload");
+  // 2026-12-15 소천님: 결과 → 업로드 순, 기본 결과
+  const [tab, setTab] = useState<"result" | "upload">("result");
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        {([["upload", "업로드"], ["result", "결과"]] as const).map(([k, l]) => (
+        {([["result", "결과"], ["upload", "업로드"]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`rounded-full px-4 py-1.5 text-sm font-black ${tab === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200"}`}>{l}</button>
         ))}
       </div>
-      {tab === "upload" ? <UploadTab /> : (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm font-bold text-slate-400">결과 탭은 준비 중이에요.</div>
-      )}
+      {tab === "upload" ? <UploadTab /> : <StockCountResultTab />}
     </div>
   );
 }

@@ -360,48 +360,60 @@ function readResultLines(XLSX: any, wb: any): any[][] {
   return [];
 }
 
-// 2026-12-15 소천님: 결과지 엑셀 — 시트1 결과(지금 화면 기준·고른 점포), 시트2 차이 상세(그 점포들 부족·초과 줄 전부)
-async function downloadResultExcel({ rows, gift, basis, sales, amt, rateOf }: {
-  rows: Result[]; gift: "noGift" | "all"; basis: "tag" | "cost"; sales: Sales;
+// 2026-12-15 소천님: 결과지 엑셀 — 시트1 요약에 사은품 제외 / 전체(사은품 포함) 두 표를 위아래로(소천님이 보낸 파일 모양),
+// 시트2 "차이 상세(사은품 제외)", 시트3 "차이 상세"(전체) = 고른 점포들 차이 줄 전부, 차이금액 큰 순. 금액 기준(TAG가/원가)은 화면 선택 그대로.
+async function downloadResultExcel({ rows, basis, sales, amt, rateOf }: {
+  rows: Result[]; gift?: "noGift" | "all"; basis: "tag" | "cost"; sales: Sales;
   amt: (a: Agg, k: "book" | "short" | "over" | "net") => number; rateOf: (a: Agg, codes: string[]) => number | null;
 }) {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const bl = basis === "tag" ? "TAG가" : "원가", gl = gift === "noGift" ? "사은품 제외" : "전체(사은품 포함)";
+  const bl = basis === "tag" ? "TAG가" : "원가";
+  const made = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+  const GIFTS: ["noGift" | "all", string][] = [["noGift", "사은품 제외"], ["all", "전체(사은품 포함)"]];
   const ws = wb.addWorksheet("재고조사 결과");
-  ws.addRow([`재고조사 결과 — ${gl} · ${bl} 기준 · 로스율 = 순 로스금액 ÷ 오픈~조사 전날 누적 매출`]).font = { bold: true, size: 12 };
-  ws.addRow([`만든 시각 ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ")}`]).font = { size: 9, color: { argb: "FF64748B" } };
-  ws.addRow([]);
   const head = ["매장", "채널코드", "구분", "조사일", "전산", "실사", "부족", "초과", "순 로스", `부족금액(${bl})`, `초과금액(${bl})`, `순 로스금액(${bl})`, "누적 매출", "매출 기간", "로스율"];
-  const hr = ws.addRow(head);
-  hr.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } }; c.alignment = { horizontal: "center" }; });
   const line = (label: string, code: string, group: string, date: string, a: Agg, codes: string[], period: string) => {
     const r = rateOf(a, codes);
     return [label, code, group, date, a.book, a.count, a.short, a.over, a.net, amt(a, "short"), amt(a, "over"), amt(a, "net"), codes.reduce((t, c) => t + (sales[c]?.amt || 0), 0) || null, period, r == null ? null : r];
   };
-  const tot = rows.reduce((t, r) => { const a = r.summary[gift]; (Object.keys(t) as (keyof Agg)[]).forEach((k) => (t[k] += a[k] || 0)); return t; },
-    { book: 0, count: 0, short: 0, over: 0, net: 0, bookTag: 0, shortTag: 0, overTag: 0, netTag: 0, bookCost: 0, shortCost: 0, overCost: 0, netCost: 0, skus: 0 } as Agg);
-  const tr = ws.addRow(line(`합계 (${rows.length}개 매장)`, "", "", "", tot, rows.map((r) => r.code), ""));
-  tr.eachCell((c) => { c.font = { bold: true }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF9C3" } }; });
-  for (const r of rows) { const sp = sales[r.code]; ws.addRow(line(r.store, r.code, r.group, r.date, r.summary[gift], [r.code], sp ? `${sp.from} ~ ${sp.to}` : "매출 없음")); }
-  ws.columns.forEach((c, i) => { c.width = [20, 9, 8, 11, 9, 9, 9, 9, 9, 14, 14, 14, 15, 24, 9][i] || 10; if (i >= 4 && i <= 12) c.numFmt = "#,##0"; if (i === 14) c.numFmt = "0.00%"; });
-  ws.views = [{ state: "frozen", ySplit: 4, xSplit: 1 }];
-  // 시트2: 차이 상세
-  const ds = wb.addWorksheet("차이 상세");
-  const dh = ds.addRow(["매장", "품번", "칼라", "사이즈", "품명", "사은품", "전산", "실사", "차이(전산−실사)", "구분", "TAG가", "원가", `차이금액(${bl})`]);
-  dh.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } }; });
-  for (const r of rows) {
-    const j = await fetch(`/api/stock-count/result?detail=${r.code}`, { cache: "no-store" }).then((x) => x.json());
-    const ls = ((j.lines || []) as any[]).filter((l) => gift === "all" || !l[8]).sort((a, b) => (b[4] - b[5]) * (basis === "tag" ? b[6] : b[7]) - (a[4] - a[5]) * (basis === "tag" ? a[6] : a[7]));
-    for (const l of ls) {
-      const d = l[4] - l[5];
-      const row = ds.addRow([r.store, l[0], l[1], l[2], l[3], l[8] ? "사은품" : "", l[4], l[5], d, d > 0 ? "부족" : "초과", l[6], l[7], d * (basis === "tag" ? l[6] : l[7])]);
-      row.getCell(9).font = { bold: true, color: { argb: d > 0 ? "FFE11D48" : "FF4F46E5" } };
+  const fmt = (row: any) => row.eachCell({ includeEmpty: true }, (c: any, i: number) => { if (i >= 5 && i <= 13) c.numFmt = "#,##0"; if (i === 15) c.numFmt = "0.00%"; });
+  GIFTS.forEach(([g, gl], bi) => {
+    if (bi) { ws.addRow([]); ws.addRow([]); }
+    ws.addRow([`재고조사 결과 — ${gl} · ${bl} 기준 · 로스율 = 순 로스금액 ÷ 오픈~조사 전날 누적 매출`]).font = { bold: true, size: 12 };
+    ws.addRow([`만든 시각 ${made}`]).font = { size: 9, color: { argb: "FF64748B" } };
+    ws.addRow([]);
+    const hr = ws.addRow(head);
+    hr.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } }; c.alignment = { horizontal: "center" }; });
+    const tot = rows.reduce((t, r) => { const a = r.summary[g]; (Object.keys(t) as (keyof Agg)[]).forEach((k) => (t[k] += a[k] || 0)); return t; },
+      { book: 0, count: 0, short: 0, over: 0, net: 0, bookTag: 0, shortTag: 0, overTag: 0, netTag: 0, bookCost: 0, shortCost: 0, overCost: 0, netCost: 0, skus: 0 } as Agg);
+    const tr = ws.addRow(line(`합계 (${rows.length}개 매장)`, "", "", "", tot, rows.map((r) => r.code), ""));
+    fmt(tr);
+    tr.eachCell((c) => { c.font = { bold: true }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF9C3" } }; });
+    for (const r of rows) { const sp = sales[r.code]; fmt(ws.addRow(line(r.store, r.code, r.group, r.date, r.summary[g], [r.code], sp ? `${sp.from} ~ ${sp.to}` : "매출 없음"))); }
+  });
+  ws.columns.forEach((c, i) => { c.width = [20, 9, 8, 11, 9, 9, 9, 9, 9, 16, 16, 19, 15, 24, 9][i] || 10; });
+  ws.views = [{ state: "frozen", xSplit: 1 }];
+  // 차이 상세 — 사은품 제외 / 전체 두 시트
+  const details: Record<string, any[]> = {};
+  for (const r of rows) details[r.code] = (await fetch(`/api/stock-count/result?detail=${r.code}`, { cache: "no-store" }).then((x) => x.json())).lines || [];
+  const val = (l: any[]) => (l[4] - l[5]) * (basis === "tag" ? l[6] : l[7]);
+  for (const [g, name] of [["noGift", "차이 상세(사은품 제외)"], ["all", "차이 상세"]] as const) {
+    const ds = wb.addWorksheet(name);
+    const dh = ds.addRow(["매장", "품번", "칼라", "사이즈", "품명", "사은품", "전산", "실사", "차이(전산−실사)", "구분", "TAG가", "원가", `차이금액(${bl})`]);
+    dh.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } }; });
+    for (const r of rows) {
+      const ls = details[r.code].filter((l) => g === "all" || !l[8]).sort((a, b) => val(b) - val(a));
+      for (const l of ls) {
+        const d = l[4] - l[5];
+        const row = ds.addRow([r.store, l[0], l[1], l[2], l[3], l[8] ? "사은품" : "", l[4], l[5], d, d > 0 ? "부족" : "초과", l[6], l[7], val(l)]);
+        row.getCell(9).font = { bold: true, color: { argb: d > 0 ? "FFE11D48" : "FF4F46E5" } };
+      }
     }
+    ds.columns.forEach((c, i) => { c.width = [18, 13, 7, 7, 26, 7, 7, 7, 13, 6, 10, 10, 14][i] || 10; if (i >= 10) c.numFmt = "#,##0"; });
+    ds.views = [{ state: "frozen", ySplit: 1 }];
+    ds.autoFilter = { from: "A1", to: "M1" };
   }
-  ds.columns.forEach((c, i) => { c.width = [18, 13, 7, 7, 26, 7, 7, 7, 13, 6, 10, 10, 14][i] || 10; if (i >= 10) c.numFmt = "#,##0"; });
-  ds.views = [{ state: "frozen", ySplit: 1 }];
-  ds.autoFilter = { from: "A1", to: "M1" };
   const buf = await wb.xlsx.writeBuffer();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));

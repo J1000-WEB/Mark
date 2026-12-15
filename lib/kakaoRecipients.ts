@@ -16,10 +16,20 @@ export function recipientLoginUrl(name: string) {
   return `https://kauth.kakao.com/oauth/authorize?${q}`;
 }
 
+// 2026-12-15: 15시 리뷰가 팀장님·한선아님께 안 감 — 이 목록 읽기가 시트 읽기 한도(429)로 실패하면 빈 목록으로 넘어가
+// 아무에게도 안 보내고 기록도 안 남았음. 이제 10·20·30초 뒤 다시 읽고, 그래도 안 되면 오류를 냄(로그에 남음).
 async function readAll() {
   const id = getDbSheetId();
-  await ensureSheetExistsById(id, TAB, HEADER);
-  const v = ((await getSheetValuesById(id, TAB, "A:E").catch(() => [] as any[][])) || []) as any[][];
+  let v: any[][] = [], last: any = null;
+  for (let i = 0; i < 4; i++) {
+    try {
+      await ensureSheetExistsById(id, TAB, HEADER);
+      v = ((await getSheetValuesById(id, TAB, "A:E")) || []) as any[][];
+      last = null;
+      break;
+    } catch (e) { last = e; if (i < 3) await new Promise((res) => setTimeout(res, 10000 * (i + 1))); }
+  }
+  if (last) throw new Error(`받는 사람 목록 못 읽음: ${String(last?.message || last).slice(0, 120)}`);
   return v.map((r, i) => ({ row: i + 1, name: String(r?.[0] || "").trim(), tok: (() => { try { return JSON.parse(String(r?.[1] || "null")) as Tok | null; } catch { return null; } })(), at: String(r?.[2] || ""), kinds: String(r?.[3] || "").trim(), last: String(r?.[4] || "") })).slice(1).filter((x) => x.name);
 }
 async function writeRow(row: number | null, vals: any[]) {
@@ -76,12 +86,15 @@ async function memo(access: string, text: string, link: string, button: string |
 }
 
 /** kind(daily·weekly·midday·digest·test)를 받기로 한 사람들에게 보냄. only = 이름 하나만 */
-export async function sendToRecipients(kind: string, text: string, link = SITE, opts: { button?: string | false; only?: string } = {}) {
+export async function sendToRecipients(kind: string, text: string, link = SITE, opts: { button?: string | false; only?: string; onlyMissing?: boolean } = {}) {
   if (!kakaoKey()) return [];
-  const all = await readAll().catch(() => []);
+  const all = await readAll();
   const out: { name: string; ok: boolean; error?: string }[] = [];
+  const today = stamp().slice(0, 10);
   for (const r of all) {
     if (opts.only && r.name !== opts.only) continue;
+    // 재시도 크론: 오늘 이 종류를 이미 받은 분은 건너뜀(마지막 기록이 "오늘 … 종류 ok")
+    if (opts.onlyMissing && r.last.startsWith(today) && r.last.includes(` ${kind} ok`)) continue;
     const kinds = (r.kinds || DEFAULT_KINDS).split(/[,\s]+/).filter(Boolean);
     if (!opts.only && kind !== "test" && !kinds.includes("all") && !kinds.includes(kind)) continue;
     let err = "";

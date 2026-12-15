@@ -317,6 +317,20 @@ export async function logSent(kind: string, key: string, ok: boolean, note = "")
 }
 
 /** 요약 한 통(200자) + "자세히 보기" → /review 화면 */
+// 받는 분 발송 결과 → 로그 메모용 한 줄
+const othersNote = (o: any) => { const bad = (o || []).filter((x: any) => !x.ok); return bad.length ? ` / 받는분 실패: ${bad.map((x: any) => `${x.name} ${String(x.error || "").slice(0, 60)}`).join(", ")}` : ""; };
+/** 2026-12-15: 재시도 크론(이미 보냄으로 건너뛸 때) — 받는 분 중 오늘 이 리뷰를 못 받은 분에게 저장본 요약을 다시 보냄 */
+async function resendMissingOthers(kind: string, key: string) {
+  const sv = await readSavedReview(kind as any, key).catch(() => null);
+  if (!sv?.summary) return [];
+  let text = sv.summary;
+  if (text.length > 200) text = chunk(sv.summary.split("\n"), 200)[0];
+  const link = `${SITE}/review?kind=${kind}&key=${key}`;
+  const r = await (await import("@/lib/kakaoRecipients")).sendToRecipients(kind, text, link, { onlyMissing: true }).catch((e: any) => [{ name: "?", ok: false, error: String(e?.message || e) }]);
+  if (r.length) await logSent(`${kind}-받는분`, key, r.every((x: any) => x.ok), r.map((x: any) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | "));
+  return r;
+}
+
 async function sendSummary(kind: string, key: string, summary: string[]) {
   const { sendKakaoMemo } = await import("@/lib/kakao");
   const link = `${SITE}/review?kind=${kind}&key=${key}`;
@@ -355,17 +369,17 @@ export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" 
   }
   for (const j of jobs) {
     // 중간 리뷰는 보낸 뒤 다시 만들면(15:25 재시도 크론) 보낸 숫자와 저장본이 달라지므로 이미 보냈으면 아예 안 만듦
-    if (j.k === "midday" && !opts.force && !opts.dryRun && (await alreadySent("midday", opts.day || today))) { out.midday = { skipped: "이미 보냄" }; continue; }
+    if (j.k === "midday" && !opts.force && !opts.dryRun && (await alreadySent("midday", opts.day || today))) { out.midday = { skipped: "이미 보냄", others: await resendMissingOthers("midday", opts.day || today) }; continue; }
     const r = await j.build();
     const o: any = (out[j.k] = { key: r.key, summary: r.summary.join("\n"), text: r.lines.join("\n") });
     if (opts.dryRun) continue;
     await saveReview(j.k, r.key, o.summary, o.text, r.data).catch((e) => (o.saveError = String(e?.message || e)));
     // 리뷰 화면 "읽어주기"가 바로 나오게 소리도 미리 만들어 둠(Google 음성이 꺼져 있으면 그냥 넘어감)
     o.tts = await (await import("@/lib/reviewTts")).synthReview(o.text).then((t) => (t.ok ? (t.cached ? "저장본 있음" : "만듦") : `안 됨: ${String(t.error || "").slice(0, 60)}`)).catch(() => "안 됨");
-    if (!opts.force && (await alreadySent(j.k, r.key))) { o.skipped = "이미 보냄"; continue; }
+    if (!opts.force && (await alreadySent(j.k, r.key))) { o.skipped = "이미 보냄"; o.others = await resendMissingOthers(j.k, r.key); continue; }
     const s = await sendSummary(j.k, r.key, r.summary);
     o.sent = s;
-    await logSent(j.k, r.key, s.ok, s.ok ? (s.retried ? `재시도 후 성공 ${s.retried.join(" | ")}` : "") : `${s.error || ""} ${(s.tries || []).join(" | ")}`);
+    await logSent(j.k, r.key, s.ok, (s.ok ? (s.retried ? `재시도 후 성공 ${s.retried.join(" | ")}` : "") : `${s.error || ""} ${(s.tries || []).join(" | ")}`) + othersNote(s.others));
     out.ok = out.ok && s.ok;
   }
   return out;

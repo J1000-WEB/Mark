@@ -3,7 +3,22 @@
 // 로스 = 전산 − 실사(차이). 금액 = 차이 × TAG가 / × 원가(보관 시트 상품정보 O열 원가 1순위, 없으면 파일 원가).
 // 사은품은 MARK_DB "재고조사_사은품"(스타일)로 빼고 볼 수 있음. 위탁·용인은 재고조사 안 함(목록에서 뺌).
 import { gzipSync, gunzipSync } from "zlib";
-import { ensureSheetExistsById, getDbSheetId, getSheetValuesById, replaceSheetValuesById } from "@/lib/googleSheets";
+import { ensureSheetExistsById as ensureRaw, getDbSheetId, getSheetValuesById as getRaw, replaceSheetValuesById } from "@/lib/googleSheets";
+
+// 구글 시트 1분당 읽기 한도(429·Quota exceeded) — 같은 서비스 계정을 PC 작업과 같이 써서 낮에 자주 걸림 → 15·30·45초 뒤 다시
+const isQuota = (e: any) => /quota|rate limit|429/i.test(String(e?.message || e));
+async function retry<T>(fn: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e) { if (!isQuota(e) || i >= 3) throw e; await new Promise((r) => setTimeout(r, 15000 * (i + 1))); }
+  }
+}
+const getSheetValuesById = (id: string, tab: string, range: string) => retry(() => getRaw(id, tab, range));
+const ensured = new Set<string>(); // 탭 확인은 서버당 한 번만(확인도 읽기 한도를 씀)
+async function ensureSheetExistsById(id: string, tab: string, head: string[]) {
+  if (ensured.has(id + tab)) return;
+  await retry(() => ensureRaw(id, tab, head));
+  ensured.add(id + tab);
+}
 import { PIP_ARCHIVE_SHEET_ID } from "@/lib/pipArchive";
 
 export const SC_STORES: { name: string; group: string; code: string }[] = [

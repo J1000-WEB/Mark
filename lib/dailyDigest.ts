@@ -140,7 +140,13 @@ export async function sendDailyDigest(check?: any, opts: { dryRun?: boolean } = 
     for (const s of others.slice(0, 8)) lines.push(`· ${s.replace(/^\[MARK\]\s*/, "")}`);
   } else lines.push("⑥ 그 외 알림 없음");
 
-  const msgs = chunk(lines);
+  // 2026-12-16 소천님: 카톡은 글자색이 안 돼서 문제 줄이 안 보였음(12/15 무신사 누락) → 문제 줄은 🔴로 시작·⚠는 🚨로,
+  // 제목 바로 밑에 "🚨 확인필요 N건" 요약을 올림. 다 정상이면 "✅ 전부 정상".
+  const isBad = (l: string) => /⚠|못 읽음|못 읽었/.test(l);
+  const marked = lines.map((l, i) => (i > 0 && isBad(l) ? `🔴 ${l.replace(/⚠\s?/g, "🚨 ")}` : l));
+  const badItems = lines.slice(1).filter(isBad).map((l) => l.replace(/^[①-⑩]\s*/, "").replace(/⚠\s?/g, "").split(" — ")[0].trim());
+  marked.splice(1, 0, badItems.length ? `🚨🚨 확인필요 ${badItems.length}건 🚨🚨\n${badItems.map((b) => `👉 ${b}`).join("\n")}\n──────` : "✅ 전부 정상");
+  const msgs = chunk(marked.join("\n").split("\n"));
   if (opts.dryRun) return { ok: true, dryRun: true, messages: msgs, results: [] as any[] };
   const results = [];
   for (const m of msgs) results.push(await sendKakaoMemo(m, undefined, { button: false })); // 점검은 눌러서 할 게 없어 버튼 없음

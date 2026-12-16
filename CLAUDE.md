@@ -73,6 +73,8 @@
   → `fetchLotte`가 첫 화면 3분·아이디 칸 3분·조회 결과 3분까지 기다리고, 실패하면 브라우저 닫고 30초 뒤 처음부터 최대 3번 재시도.
   실패 시 `logs/lotte-fail-*.png/.txt`(화면 캡처), 채널 스케줄러 로그는 `logs/channel-scheduler.log`. 수동 1회 조회: `node test-lotte.js YYYYMMDD ...`(cache에 저장, run-now 허용).
   면세 비번 바꾸면 `.env`의 `LOTTE_DFS_PASSWORD` 수정 후 run-all 재시작(.env는 시작할 때만 읽음).
+  **2026-12-16 소천님**: 가끔 실패하는 건(12/15·11/11 "Runtime.callFunctionOn timed out") **본인인증 화면이 가끔 떠서** — 자동 재시도 추가 안 함, **알림만**(아침 카톡 점검 ③ 롯데면세 매출 없음/② 검증 기록 없음 🚨).
+  빠진 날은 소천님이 ERP에 올린 뒤 PC `sync-personal-sales-sheet.js --inshop-only YYYYMMDD`(run-now) → 매출탭 가져오기로 채움.
 - **신라면세(위탁, 채널 91003, 2026-11-20 입점)**: 신라 SRM(www.shillasrm.com) 직접 조회 `erp-agent/fetch-shilla.js`(Fiddler 캡처로 확인, 브라우저 없음).
   로그인 = GET /login.do(_csrf·_passwordSalt) → POST /loginProcess.do(pro_cls=2·company=Y1D0·type=2, 비번 = base64(SHA512(salt + base64(SHA512(pw)))))
   → /afterLoginOK.do(새 _csrf) → /mbpf.do(x-mbpf-token). 판매 = POST /ui/sp/external/sales/findListSaleResultDate.do(menucode SDEK00010, i_kukla 01 서울점, 일자별).

@@ -81,8 +81,10 @@ export async function sendDailyDigest(check?: any, opts: { dryRun?: boolean } = 
 
   // ③ 용인·무신사 매출 반영(새벽 4:00 매출탭 갱신 결과 — 무신사는 전날 밤에 올림)
   if (check) {
-    const miss = [!check.yonginOk ? "용인" : "", !check.musinsaOk && !check.musinsaSkipped ? "무신사" : ""].filter(Boolean);
-    lines.push(miss.length ? `③ 매출탭 ⚠ ${miss.join("·")} ${check.checkDate || ""} 매출 없음 — ERP 확인` : "③ 매출탭 ✅ 용인·무신사 반영됨");
+    // 2026-12-16 소천님: 롯데면세·신라면세도 같이 확인
+    const c: any = check;
+    const miss = [!check.yonginOk ? "용인" : "", !check.musinsaOk && !check.musinsaSkipped ? "무신사" : "", c.lotteOk === false ? "롯데면세" : "", c.shillaOk === false ? "신라면세" : ""].filter(Boolean);
+    lines.push(miss.length ? `③ 매출탭 ⚠ ${miss.join("·")} ${check.checkDate || ""} 매출 없음 — ERP 확인` : "③ 매출탭 ✅ 용인·무신사·롯데면세·신라면세 반영됨");
   }
 
   // ④ PIP(스타일별 채널별) 새벽 업로드 — 시트 기준일자·줄 수 + 보관 시트에 어제가 저장됐는지 (2026-11-28 소천님)

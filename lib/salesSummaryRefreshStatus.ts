@@ -39,6 +39,8 @@ export async function checkLateStores(date?: string) {
   const musinsaSkipped = false;
   const musinsaDates: string[] = [checkDate];
   let yongin = 0, musinsa = 0, yonginRow = false;
+  // 2026-12-16 소천님: 면세(롯데·신라)도 어제 매출이 들어왔는지 확인(새벽 자동 조회·ERP 업로드가 빠진 날 알림)
+  let lotte = 0, shilla = 0, lotteHit = false, shillaHit = false;
   const musinsaUpdated = new Set<string>(); // 매출(수량 또는 금액)이 들어온 무신사 매장(어제)
   const musinsaByDate = new Map<string, number>(); // 날짜별 매출 들어온 무신사 매장 수
   for (const r of rows) {
@@ -48,6 +50,8 @@ export async function checkLateStores(date?: string) {
       yongin += n(r.amount);
       yonginRow = true;
     }
+    if (/롯데.*면세|81028/.test(r.storeName) || r.channelCode === "81028") { lotte += n(r.amount); if (n(r.amount) || n(r.qty)) lotteHit = true; }
+    if (/신라.*면세/.test(r.storeName) || r.channelCode === "91003") { shilla += n(r.amount); if (n(r.amount) || n(r.qty)) shillaHit = true; }
     if (r.storeName.includes("무신사")) {
       musinsa += n(r.amount);
       if (n(r.amount) || n(r.qty)) musinsaUpdated.add(r.storeName);
@@ -59,6 +63,7 @@ export async function checkLateStores(date?: string) {
     checkDate, yongin, musinsa, yonginRow, yonginOk: yongin !== 0,
     musinsaOk: musinsaSkipped || musinsaMissingDates.length === 0,
     musinsaUpdatedStores: musinsaUpdated.size, musinsaSkipped, musinsaDates, musinsaMissingDates,
+    lotte, shilla, lotteOk: lotteHit, shillaOk: shillaHit,
   };
 }
 

@@ -316,6 +316,27 @@ export async function logSent(kind: string, key: string, ok: boolean, note = "")
   await appendValuesById(getDbSheetId(), `'${LOG_TAB}'!A:E`, [[kstStamp(), kind, key, ok ? "ok" : "fail", note.slice(0, 300)]]).catch(() => {});
 }
 
+/** 2026-12-16 소천님: 한선아님 결혼(12/19 토 12:00)까지 8시·15시 카톡 요약 밑에 남은 시간, 12/19 아침엔 축하 한 줄. 결혼 시각 지나면 자동으로 안 붙음. */
+const SUNA_WEDDING = Date.parse("2026-12-19T12:00:00+09:00");
+function weddingFooter(kind: string): string[] {
+  if (kind !== "daily" && kind !== "midday") return [];
+  const left = SUNA_WEDDING - Date.now();
+  if (left <= 0) return [];
+  const s = Math.floor(left / 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const out = [`선아 결혼 - ${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)} 🎆`];
+  if (kstToday() === "2026-12-19") out.push("💍 선아님 결혼 진심으로 축하해요! 오래오래 행복하세요 🎉");
+  return out;
+}
+/** 요약(200자 안) + 결혼 카운트다운 줄 */
+function withFooter(kind: string, summary: string[]): string {
+  const foot = weddingFooter(kind);
+  const room = 200 - (foot.length ? foot.join("\n").length + 1 : 0);
+  let text = summary.join("\n");
+  if (text.length > room) text = chunk(summary, room)[0];
+  return foot.length ? `${text}\n${foot.join("\n")}` : text;
+}
+
 /** 요약 한 통(200자) + "자세히 보기" → /review 화면 */
 // 받는 분 발송 결과 → 로그 메모용 한 줄
 const othersNote = (o: any) => { const bad = (o || []).filter((x: any) => !x.ok); return bad.length ? ` / 받는분 실패: ${bad.map((x: any) => `${x.name} ${String(x.error || "").slice(0, 60)}`).join(", ")}` : ""; };
@@ -323,8 +344,7 @@ const othersNote = (o: any) => { const bad = (o || []).filter((x: any) => !x.ok)
 async function resendMissingOthers(kind: string, key: string) {
   const sv = await readSavedReview(kind as any, key).catch(() => null);
   if (!sv?.summary) return [];
-  let text = sv.summary;
-  if (text.length > 200) text = chunk(sv.summary.split("\n"), 200)[0];
+  const text = withFooter(kind, sv.summary.split("\n"));
   const link = `${SITE}/review?kind=${kind}&key=${key}`;
   const r = await (await import("@/lib/kakaoRecipients")).sendToRecipients(kind, text, link, { onlyMissing: true }).catch((e: any) => [{ name: "?", ok: false, error: String(e?.message || e) }]);
   if (r.length) await logSent(`${kind}-받는분`, key, r.every((x: any) => x.ok), r.map((x: any) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | "));
@@ -334,8 +354,7 @@ async function resendMissingOthers(kind: string, key: string) {
 async function sendSummary(kind: string, key: string, summary: string[]) {
   const { sendKakaoMemo } = await import("@/lib/kakao");
   const link = `${SITE}/review?kind=${kind}&key=${key}`;
-  let text = summary.join("\n");
-  if (text.length > 200) text = chunk(summary, 200)[0];
+  const text = withFooter(kind, summary);
   const r = await sendKakaoMemo(text, link, { button: "자세히 보기" });
   // 2026-12-07: 연결한 다른 사람(팀장님 등)에게도 — 각자 받을 알림 종류(카카오_수신자 D열)에 이 종류가 있으면
   const others = await (await import("@/lib/kakaoRecipients")).sendToRecipients(kind, text, link).catch((e: any) => [{ name: "?", ok: false, error: String(e?.message || e) }]);

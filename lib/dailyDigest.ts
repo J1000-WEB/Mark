@@ -69,9 +69,12 @@ export async function sendDailyDigest(check?: any, opts: { dryRun?: boolean } = 
       const bad = items.filter((x: any) => x.status !== "일치");
       const d = String(items[0].date).replace(/\D/g, "");
       const md = `${Number(d.slice(4, 6))}/${Number(d.slice(6, 8))}`;
-      if (!bad.length) lines.push(`② 인샵 업로드(${md}) ✅ ${items.length}건 모두 일치`);
+      // 2026-12-16: 새벽 조회가 아예 실패하면 그 채널은 검증 목록에서 빠져 "모두 일치"로 보였음(12/15 롯데면세) → 매일 있어야 할 채널이 없으면 문제로
+      const EXPECTED: [string, string][] = [["42005", "용인"], ["81026", "한컬렉션"], ["81028", "롯데면세"], ["91003", "신라면세"]];
+      const absent = EXPECTED.filter(([code]) => !items.some((x: any) => String(x.channel) === code)).map(([, nm]) => nm);
+      if (!bad.length && !absent.length) lines.push(`② 인샵 업로드(${md}) ✅ ${items.length}건 모두 일치`);
       else {
-        lines.push(`② 인샵 업로드(${md}) ⚠ 확인필요 ${bad.length}건`);
+        lines.push(`② 인샵 업로드(${md}) ⚠ 확인필요 ${bad.length + absent.length}건${absent.length ? ` — ${absent.join("·")} 검증 기록 없음(새벽 조회 실패?)` : ""}`);
         for (const b of bad.slice(0, 6)) lines.push(`· ${b.name}(${b.channel}) ${b.status}`);
       }
     }

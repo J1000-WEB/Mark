@@ -723,6 +723,8 @@ export default function ScheduleDashboard() {
 
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
+            {/* 2026-12-17: 옆으로 넘길 때 왼쪽 구분 칸이 같이 사라지던 것 — 안쪽 폭을 타임라인 전체로(sticky가 붙어 있게) */}
+            <div className="w-max min-w-full">
             <div className="flex border-b border-slate-200 bg-slate-50">
               <div className="sticky left-0 z-30 w-36 shrink-0 border-r border-slate-200 bg-slate-50 p-3 text-xs font-black text-slate-500">
                 구분
@@ -863,6 +865,7 @@ export default function ScheduleDashboard() {
                   })}
                 </div>
               </div>
+            </div>
             </div>
           </div>
         </section>

@@ -766,6 +766,8 @@
 - 입고 원본 = 기획생산팀 production-hub(PIP TEAM): **26FW** 구글시트 `1Ju2e1Kih…`(메인 gid 969977087·리오더 717752562) CSV(구글 export → 안 되면 hub `/api/sheet-csv` 중계), 열 위치는 hub fw-intake `BRANDS.gi.im` 그대로. **27SS** = hub `/ss27/intake/intake-data.js`(엑셀에서 만든 파일, node vm으로 읽음, 리오더 아직 없음 — `SS27_REORDER` 생기면 같이).
   날짜 규칙 = hub 입고 캘린더 `calEvents()` 그대로(파샬입고계획 1~5차: 오늘 이후 예정·지난 날 완료, 남은 수량은 상태 메모 "12/23" 날짜에 잔량 예정) + 소천님 요청으로 **메모 날짜 없는 남은 수량은 예정일(납기) 칸**(지났으면 "납기 지남", 종결 줄 제외). 12/17 대조: 26FW 11월 메인 완료 21,748·리오더 26,940, 12월 리오더 완료 3,190·예정 2,975 = hub 캘린더와 같음, 줄 수 633/118.
   27SS 예정일이 2026-01~06으로 적힌 줄(GG1UJP010 등 10줄)은 2027 오타로 보고 고침(응답 ss27FixedDates). 10분 서버 캐시, 새로고침 버튼 = fresh.
+- 같은 날 2차(소천님): 오늘 날짜 머리 칸이 흰 글씨+흰 바탕으로 안 보이던 것(bg 클래스 충돌) 수정, 매출 줄은 어제까지만(오늘 집계 중 "3만 −100%" 숨김), VMD 줄 → **IMC**(분류에 imc 글자도 포함),
+  팀원 = 지승현·최다은·손민지·한선아·소재천·**이주은**(이용훈·조지현 뺌 — 그 이름 일정은 "기타 일정" 줄로), **팀원 일정은 기본 접힘**("팀원 일정 N명·N건 ▼" 한 줄, 누르면 펼침).
 - 구글캘린더 = 서비스 계정(`general-so@mark-dash-board.iam.gserviceaccount.com`)에 캘린더 공유(일정 세부정보 보기) → 화면 아래 "🗓 구글캘린더 연결"에 캘린더 ID 추가 → MARK_DB `캘린더_설정`(ID·이름·저장시각). Calendar API(calendar.readonly) — GCP 프로젝트에 **Google Calendar API 사용 설정** 필요(안 돼 있으면 카드에 오류 그대로).
 
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)

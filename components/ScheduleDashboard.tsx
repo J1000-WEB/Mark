@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import NavTabs from "@/components/NavTabs";
+import { IntakeRow, IntakeDetail, CalendarSettings, type IntakeEvent } from "@/components/ScheduleExtras";
 
 function text(v: any) {
   return String(v ?? "").trim();
@@ -92,6 +93,7 @@ function categoryClass(category: string) {
   if (category === "product") return "bg-cyan-500 text-white";
   if (category === "schedule") return "bg-blue-600 text-white";
   if (category === "performance") return "bg-amber-300 text-slate-900";
+  if (category === "gcal") return "bg-indigo-500 text-white";
   return "bg-slate-300 text-slate-800";
 }
 
@@ -109,6 +111,7 @@ function categorySoftClass(category: string) {
     return "border-blue-100 bg-blue-50 text-blue-700";
   if (category === "performance")
     return "border-amber-100 bg-amber-50 text-amber-700";
+  if (category === "gcal") return "border-indigo-100 bg-indigo-50 text-indigo-700";
   return "border-slate-100 bg-slate-50 text-slate-600";
 }
 
@@ -180,11 +183,11 @@ function EventBar({
         left: `${left + 4}px`,
         width: `${Math.max(compact ? 76 : 90, width)}px`,
       }}
-      title={`${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${event.category === "special_offer_week" ? ` / 기간 매출: ${Math.round(Number(event.salesAmount || 0)).toLocaleString("ko-KR")}원` : ""}`}
+      title={event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${event.category === "special_offer_week" ? ` / 기간 매출: ${Math.round(Number(event.salesAmount || 0)).toLocaleString("ko-KR")}원` : ""}`}
     >
       <div className="truncate leading-4">
         {isLong ? (compact ? "━ " : "━━ ") : "● "}{" "}
-        {event.displayTitle || event.title}
+        {event.time ? `${event.time.slice(0, 5)} ` : ""}{event.displayTitle || event.title}
       </div>
     </div>
   );
@@ -226,6 +229,20 @@ export default function ScheduleDashboard() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [hiddenSchedule, setHiddenSchedule] = useState(true);
   const [weatherData, setWeatherData] = useState<any[]>([]);
+  // 2026-12-17: 입고 스케줄 + 구글캘린더
+  const [extra, setExtra] = useState<any>(null);
+  const [intakeSel, setIntakeSel] = useState("");
+  const [seasons, setSeasons] = useState<string[]>(["26FW", "27SS"]);
+  async function loadExtra(fresh = false) {
+    const s = ymd(monthStart(currentMonth));
+    const e = ymd(monthEnd(currentMonth));
+    const r = await fetch(`/api/schedule-extra?from=${s}&to=${e}${fresh ? "&fresh=1" : ""}`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+    setExtra(r);
+  }
+  useEffect(() => {
+    loadExtra().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentMonth]);
 
   function weatherApiUrl() {
     // 판매전체상 날씨는 브라우저 기준 하루 1회만 OpenWeather를 갱신합니다.
@@ -289,7 +306,27 @@ export default function ScheduleDashboard() {
     );
   }, []);
 
-  const events = data?.events || [];
+  const gcalEvents = useMemo(
+    () => (extra?.gcal?.events || []).map((e: any) => ({ ...e, category: "gcal", rowKey: `gcal:${e.calendarId}`, displayTitle: e.title, raw: { calendar: e.calendarName, location: e.location } })),
+    [extra],
+  );
+  const gcalRows = useMemo(() => {
+    const st = extra?.gcal?.calendars || [];
+    return st.map((c: any) => ({ key: `gcal:${c.id}`, label: c.name || c.id, category: "gcal" }));
+  }, [extra]);
+  const intakeMaps = useMemo(() => {
+    const main = new Map<string, IntakeEvent[]>();
+    const re = new Map<string, IntakeEvent[]>();
+    for (const e of (extra?.intake?.events || []) as IntakeEvent[]) {
+      if (!seasons.includes(e.season)) continue;
+      const q = query.trim().toLowerCase();
+      if (q && !`${e.style} ${e.prod} ${e.vendor}`.toLowerCase().includes(q)) continue;
+      const m = e.grp === "main" ? main : re;
+      (m.get(e.date) || m.set(e.date, []).get(e.date)!).push(e);
+    }
+    return { main, re };
+  }, [extra, seasons, query]);
+  const events = [...(data?.events || []), ...gcalEvents];
   const dailyRevenue = data?.dailyRevenue || [];
   const monthStartDate = monthStart(currentMonth);
   const monthEndDate = monthEnd(currentMonth);
@@ -323,6 +360,7 @@ export default function ScheduleDashboard() {
   const eventsByCategory = useMemo(() => {
     const map = new Map<string, any[]>();
     for (const row of CATEGORY_ROWS) map.set(row.key, []);
+    for (const row of gcalRows) map.set(row.key, []);
     for (const event of filteredEvents) {
       const key = event.rowKey || event.category || "general";
       if (!map.has(key)) {
@@ -334,7 +372,7 @@ export default function ScheduleDashboard() {
       }
     }
     return map;
-  }, [filteredEvents]);
+  }, [filteredEvents, gcalRows]);
 
   const counts = useMemo(() => {
     const base: Record<string, number> = {};
@@ -380,7 +418,7 @@ export default function ScheduleDashboard() {
       <div className="mx-auto max-w-[1800px] space-y-6">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">판매전체상</h1>
+            <h1 className="text-3xl font-bold tracking-tight">판매전체상 · 캘린더</h1>
             <p className="mt-1 text-sm text-slate-500">
               Schedule_Simple 기준 전체 판매 운영 로드맵입니다.
             </p>
@@ -475,7 +513,7 @@ export default function ScheduleDashboard() {
               </button>
               <button
                 type="button"
-                onClick={load}
+                onClick={() => { load(); loadExtra(true); }}
                 className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white"
               >
                 새로고침
@@ -487,6 +525,17 @@ export default function ScheduleDashboard() {
               >
                 {hiddenSchedule ? "휴무 숨김" : "휴무 표시"}
               </button>
+              <span className="ml-1 text-xs font-black text-slate-400">입고</span>
+              {["26FW", "27SS"].map((ss) => (
+                <button
+                  key={ss}
+                  type="button"
+                  onClick={() => setSeasons((v) => (v.includes(ss) ? v.filter((x) => x !== ss) : [...v, ss]))}
+                  className={`rounded-xl px-3 py-2 text-xs font-black ${seasons.includes(ss) ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-400"}`}
+                >
+                  {ss}
+                </button>
+              ))}
             </div>
 
             <input
@@ -530,7 +579,7 @@ export default function ScheduleDashboard() {
             </div>
 
             <div>
-              {CATEGORY_ROWS_TOP.map((row) => {
+              {[...gcalRows, ...CATEGORY_ROWS_TOP].map((row: any) => {
                 const categoryEvents = eventsByCategory.get(row.key) || [];
                 const lanes = stackEvents(categoryEvents);
                 const isCompactRow =
@@ -651,6 +700,10 @@ export default function ScheduleDashboard() {
                   })}
                 </div>
               </div>
+
+              {/* 2026-12-17: 기획생산팀 입고 스케줄 */}
+              <IntakeRow label="입고 · 메인" sub={extra?.intake ? `기획생산팀` : "불러오는 중"} tone="main" days={days} dayWidth={dayWidth} timelineWidth={timelineWidth} byDate={intakeMaps.main} selected={intakeSel} onSelect={setIntakeSel} />
+              <IntakeRow label="입고 · 리오더" sub="기획생산팀" tone="re" days={days} dayWidth={dayWidth} timelineWidth={timelineWidth} byDate={intakeMaps.re} selected={intakeSel} onSelect={setIntakeSel} />
 
               {CATEGORY_ROWS_BOTTOM.map((row) => {
                 const categoryEvents = eventsByCategory.get(row.key) || [];
@@ -782,6 +835,16 @@ export default function ScheduleDashboard() {
             </div>
           </div>
         </section>
+
+        <IntakeDetail selKey={intakeSel} byDateMain={intakeMaps.main} byDateRe={intakeMaps.re} onClose={() => setIntakeSel("")} />
+
+        {extra?.intake?.errors?.length ? (
+          <section className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-800">
+            입고 스케줄 일부를 못 읽었어요: {extra.intake.errors.join(" / ")}
+          </section>
+        ) : null}
+
+        <CalendarSettings serviceEmail={extra?.serviceEmail || ""} calendars={extra?.gcal?.calendars || []} onSaved={() => loadExtra()} />
 
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-xl font-black">4.80 운영 메모</h2>

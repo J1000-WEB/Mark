@@ -20,6 +20,8 @@ const tabs = [
   { key: "weekly", label: "주간", href: "/weekly", icon: "🗓" },
   { key: "store", label: "매장", href: "/store", icon: "🏬" },
   { key: "rounding", label: "라운딩", href: "/rounding", icon: "🧭" },
+  // 2026-12-17 소천님: 판매전체상(캘린더 — 구글캘린더·입고 스케줄 포함)을 메뉴로
+  { key: "schedule", label: "캘린더", href: "/schedule", icon: "📅" },
   { key: "vmd", label: "VMD", href: "/vmd", icon: "👗" },
   { key: "meeting", label: "회의", href: "/meeting", icon: "📝" },
   { key: "review", label: "리뷰", href: "/review", icon: "📰" },

@@ -33,7 +33,13 @@ export async function GET(req: Request) {
       const JSZip = (await import("jszip")).default;
       const zip = await JSZip.loadAsync(buf);
       xlsx = { status: r.status, bytes: buf.length, files: Object.keys(zip.files).filter((f) => !/sheet\d+\.xml$|styles|theme/.test(f)).slice(0, 80) };
-      for (const f of Object.keys(zip.files)) if (/drawing\d*\.xml$|cellimages|richData|metadata/.test(f)) xlsx[f] = (await zip.file(f)!.async("string")).slice(0, 1500);
+      const d = await zip.file("xl/drawings/drawing1.xml")!.async("string");
+      const rels = await zip.file("xl/drawings/_rels/drawing1.xml.rels")!.async("string");
+      const relMap: Record<string, string> = {};
+      for (const m of rels.matchAll(/Id="([^"]+)"[^>]*Target="([^"]+)"/g)) relMap[m[1]] = m[2];
+      xlsx.anchors = [...d.matchAll(/<xdr:from><xdr:col>(\d+)<\/xdr:col><xdr:colOff>(-?\d+)<\/xdr:colOff><xdr:row>(\d+)<\/xdr:row><xdr:rowOff>(-?\d+)<\/xdr:rowOff><\/xdr:from><xdr:ext cx="(\d+)" cy="(\d+)"[\s\S]*?r:embed="([^"]+)"/g)].map((m) => [+m[1], Math.round(+m[2] / 9525), +m[3] + 1, Math.round(+m[5] / 9525), Math.round(+m[6] / 9525), relMap[m[7]]]);
+      const sh = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+      xlsx.cols = (sh.match(/<cols>[\s\S]*?<\/cols>/) || [""])[0].slice(0, 1500);
     }
     return NextResponse.json({ ok: true, raw: raw.data.values, grid, xlsx, title: meta.data.properties?.title, tabs, tab, values: vals.data.values, mFormula: forms.data.values });
   } catch (e: any) {

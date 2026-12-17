@@ -156,12 +156,14 @@ function EventBar({
   monthEndDate,
   dayWidth,
   compact = false,
+  onHover,
 }: {
   event: any;
   monthStartDate: Date;
   monthEndDate: Date;
   dayWidth: number;
   compact?: boolean;
+  onHover?: (e: any, ev: React.MouseEvent | null) => void;
 }) {
   const start = toDate(event.startDate) || monthStartDate;
   const end = toDate(event.endDate || event.startDate) || start;
@@ -182,7 +184,10 @@ function EventBar({
         left: `${left + 4}px`,
         width: `${Math.max(compact ? 76 : 90, width)}px`,
       }}
-      title={event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${event.category === "special_offer_week" ? ` / 기간 매출: ${Math.round(Number(event.salesAmount || 0)).toLocaleString("ko-KR")}원` : ""}`}
+      onMouseEnter={event.imc && onHover ? (m) => onHover(event, m) : undefined}
+      onMouseMove={event.imc && onHover ? (m) => onHover(event, m) : undefined}
+      onMouseLeave={event.imc && onHover ? () => onHover(null, null) : undefined}
+      title={event.imc ? undefined : event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${event.category === "special_offer_week" ? ` / 기간 매출: ${Math.round(Number(event.salesAmount || 0)).toLocaleString("ko-KR")}원` : ""}`}
     >
       <div className="truncate leading-4">
         {isLong ? (compact ? "━ " : "━━ ") : "● "}{" "}
@@ -231,7 +236,18 @@ export default function ScheduleDashboard() {
   // 2026-12-17: 입고 스케줄 + 구글캘린더
   const [extra, setExtra] = useState<any>(null);
   const [intakeSel, setIntakeSel] = useState("");
-  const [staffOpen, setStaffOpen] = useState(false); // 2026-12-17 소천님: 팀원 일정은 기본 접힘
+  const [staffOpen, setStaffOpen] = useState(false);
+  // 2026-12-17 소천님: IMC 줄 = 팀 IMC_OBT 시트, 커서 올리면 M열 그림
+  const [imc, setImc] = useState<any>(null);
+  const [imcTip, setImcTip] = useState<{ ev: any; x: number; y: number } | null>(null);
+  async function loadImc(fresh = false) {
+    const r = await fetch(`/api/imc-schedule${fresh ? "?fresh=1" : ""}`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+    setImc(r);
+  }
+  useEffect(() => {
+    loadImc().catch(() => {});
+  }, []);
+  const onImcHover = (ev: any, m: React.MouseEvent | null) => setImcTip(ev && m ? { ev, x: m.clientX, y: m.clientY } : null); // 2026-12-17 소천님: 팀원 일정은 기본 접힘
   const [seasons, setSeasons] = useState<string[]>(["26FW", "27SS"]);
   async function loadExtra(fresh = false) {
     const s = ymd(monthStart(currentMonth));
@@ -326,7 +342,11 @@ export default function ScheduleDashboard() {
     }
     return { main, re };
   }, [extra, seasons, query]);
-  const events = [...(data?.events || []), ...gcalEvents];
+  const imcEvents = useMemo(
+    () => (imc?.events || []).map((e: any) => ({ ...e, imc: true, category: "vmd", rowKey: "vmd", displayTitle: e.title, raw: { desc: e.desc } })),
+    [imc],
+  );
+  const events = [...(data?.events || []), ...gcalEvents, ...imcEvents];
   const dailyRevenue = data?.dailyRevenue || [];
   const monthStartDate = monthStart(currentMonth);
   const monthEndDate = monthEnd(currentMonth);
@@ -474,6 +494,7 @@ export default function ScheduleDashboard() {
                               monthEndDate={monthEndDate}
                               dayWidth={dayWidth}
                               compact={isCompactRow}
+                              onHover={onImcHover}
                             />
                           ))}
                         </div>
@@ -589,7 +610,7 @@ export default function ScheduleDashboard() {
               </button>
               <button
                 type="button"
-                onClick={() => { load(); loadExtra(true); }}
+                onClick={() => { load(); loadExtra(true); loadImc(true); }}
                 className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white"
               >
                 새로고침
@@ -721,6 +742,7 @@ export default function ScheduleDashboard() {
                               monthEndDate={monthEndDate}
                               dayWidth={dayWidth}
                               compact={isCompactRow}
+                              onHover={onImcHover}
                             />
                           ))}
                         </div>
@@ -890,6 +912,27 @@ export default function ScheduleDashboard() {
           </div>
         </section>
       </div>
+      {imcTip ? (
+        <div
+          className="pointer-events-none fixed z-[100] w-[300px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl"
+          style={{
+            left: Math.min(imcTip.x + 16, (typeof window !== "undefined" ? window.innerWidth : 1600) - 316),
+            top: Math.max(8, Math.min(imcTip.y + 16, (typeof window !== "undefined" ? window.innerHeight : 900) - (imcTip.ev.image ? 470 : 180))),
+          }}
+        >
+          <p className="text-sm font-black text-emerald-800">{imcTip.ev.title}</p>
+          <p className="mt-0.5 text-[11px] font-bold text-slate-500">
+            {imcTip.ev.startDate} ~ {imcTip.ev.endDate}
+          </p>
+          {imcTip.ev.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={imcTip.ev.image} alt="" className="mt-2 max-h-[300px] w-full rounded-lg bg-slate-50 object-contain" />
+          ) : (
+            <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[11px] font-bold text-slate-400">M열(POP) 그림 없음</p>
+          )}
+          {imcTip.ev.desc ? <p className="mt-2 line-clamp-6 whitespace-pre-line text-[11px] leading-4 text-slate-600">{imcTip.ev.desc}</p> : null}
+        </div>
+      ) : null}
     </main>
   );
 }

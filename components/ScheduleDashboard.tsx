@@ -196,11 +196,18 @@ function EventBar({
       onMouseLeave={event.imc && onHover ? () => onHover(null, null) : undefined}
       title={event.imc ? undefined : event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${event.category === "special_offer_week" ? ` / 기간 매출: ${Math.round(Number(event.salesAmount || 0)).toLocaleString("ko-KR")}원` : ""}`}
     >
-      <div className="truncate leading-4">
-        {isLong ? (compact ? "━ " : "━━ ") : "● "}{" "}
-        {event.category === "gcal" ? <span className="mr-1 rounded bg-white/25 px-1">{event.calendarName}</span> : null}
-        {event.displayTitle || event.title}
-      </div>
+      {event.category === "gcal" ? (
+        // 구글캘린더: 윗줄 작은 이름표(세일즈 등), 아랫줄 제목
+        <div className="-mt-1 leading-[13px]">
+          <div className="truncate text-[9px] font-bold opacity-80">{event.calendarName}</div>
+          <div className="truncate text-[11px]">{event.displayTitle || event.title}</div>
+        </div>
+      ) : (
+        <div className="truncate leading-4">
+          {isLong ? (compact ? "━ " : "━━ ") : "● "}{" "}
+          {event.displayTitle || event.title}
+        </div>
+      )}
     </div>
   );
 }

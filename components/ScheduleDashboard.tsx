@@ -302,7 +302,7 @@ export default function ScheduleDashboard() {
   const [data, setData] = useState<any>(null);
   const [query, setQuery] = useState("");
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [hiddenSchedule, setHiddenSchedule] = useState(true);
+  const hiddenSchedule = true; // 2026-12-17: 휴무 버튼 뺌(팀원 일정 줄이 없어져 의미 없음), 휴무는 계속 숨김
   const [weatherData, setWeatherData] = useState<any[]>([]);
   // 2026-12-17: 입고 스케줄 + 구글캘린더
   const [extra, setExtra] = useState<any>(null);
@@ -692,13 +692,6 @@ export default function ScheduleDashboard() {
               >
                 새로고침
               </button>
-              <button
-                type="button"
-                onClick={() => setHiddenSchedule((v) => !v)}
-                className={`rounded-xl px-4 py-2 text-sm font-black ${hiddenSchedule ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-700"}`}
-              >
-                {hiddenSchedule ? "휴무 숨김" : "휴무 표시"}
-              </button>
               <span className="ml-1 text-xs font-black text-slate-400">입고</span>
               {["26FW", "27SS"].map((ss) => (
                 <button
@@ -722,10 +715,11 @@ export default function ScheduleDashboard() {
         </section>
 
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
+          {/* 2026-12-17: 날짜 머리 고정 — 표 영역 안에서 세로로도 스크롤(창 높이에 맞춤) */}
+          <div className="overflow-auto" style={{ maxHeight: "calc(100vh - 96px)" }}>
             {/* 2026-12-17: 옆으로 넘길 때 왼쪽 구분 칸이 같이 사라지던 것 — 안쪽 폭을 타임라인 전체로(sticky가 붙어 있게) */}
             <div className="w-max min-w-full">
-            <div className="flex border-b border-slate-200 bg-slate-50">
+            <div className="sticky top-0 z-40 flex border-b border-slate-200 bg-slate-50 shadow-sm">
               <div className="sticky left-0 z-30 w-36 shrink-0 border-r border-slate-200 bg-slate-50 p-3 text-xs font-black text-slate-500">
                 구분
               </div>
@@ -777,8 +771,11 @@ export default function ScheduleDashboard() {
                     const revenue = key < ymd(new Date()) ? revenueByDate.get(key) : undefined;
                     const amount = Number(revenue?.amount || 0);
                     const growthRate = revenue ? Number(revenue.growthRate || 0) : null;
+                    const lyRate = revenue && Number(revenue.lyAmount) > 0 ? Number(revenue.lyGrowthRate || 0) : null;
+                    const won = (v: any) => `${Math.round(Number(v || 0)).toLocaleString("ko-KR")}원`;
                     const tooltip = revenue
-                      ? `일자: ${key}\n매출: ${Math.round(amount).toLocaleString("ko-KR")}원\n전주 동요일(${revenue.prevDate}) 대비: ${growthRate! >= 0 ? "+" : ""}${growthRate!.toFixed(1)}%`
+                      ? `일자: ${key}\n매출: ${won(amount)}\n전주 동요일(${revenue.prevDate}) ${won(revenue.prevAmount)} 대비: ${growthRate! >= 0 ? "+" : ""}${growthRate!.toFixed(1)}%` +
+                        (lyRate != null ? `\n전년 동요일(${revenue.lyDate}) ${won(revenue.lyAmount)} 대비: ${lyRate >= 0 ? "+" : ""}${lyRate.toFixed(1)}%` : "\n전년 동요일: 매출 없음")
                       : "매출 데이터 없음";
 
                     return (
@@ -792,8 +789,11 @@ export default function ScheduleDashboard() {
                             <p className="truncate text-[11px] font-black text-emerald-900">
                               {amount >= 10000 ? `${Math.round(amount / 10000).toLocaleString("ko-KR")}만` : Math.round(amount).toLocaleString("ko-KR")}
                             </p>
-                            <p className={`mt-1 truncate text-[11px] font-bold ${growthRate! >= 0 ? "text-blue-600" : "text-rose-600"}`}>
-                              {growthRate! >= 0 ? "+" : ""}{growthRate!.toFixed(0)}%
+                            <p className={`mt-0.5 truncate text-[10px] font-bold ${growthRate! >= 0 ? "text-blue-600" : "text-rose-600"}`}>
+                              <span className="font-semibold text-slate-400">주 </span>{growthRate! >= 0 ? "+" : ""}{growthRate!.toFixed(0)}%
+                            </p>
+                            <p className={`truncate text-[10px] font-bold ${lyRate == null ? "text-slate-300" : lyRate >= 0 ? "text-blue-600" : "text-rose-600"}`}>
+                              <span className="font-semibold text-slate-400">년 </span>{lyRate == null ? "-" : `${lyRate >= 0 ? "+" : ""}${lyRate.toFixed(0)}%`}
                             </p>
                           </>
                         ) : (

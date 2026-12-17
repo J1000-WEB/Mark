@@ -79,7 +79,11 @@ function buildDailyRevenueSeries(dailyFlatRows: { date: string; storeName: strin
     const prevDate = shiftDate(date, -7);
     const prevAmount = byDate.get(prevDate) || 0;
     const growthRate = prevAmount ? ((amount - prevAmount) / prevAmount) * 100 : amount ? 100 : 0;
-    return { date, amount, prevDate, prevAmount, growthRate };
+    // 2026-12-17 소천님: 전년(−364일, 같은 요일)도 같이
+    const lyDate = shiftDate(date, -364);
+    const lyAmount = byDate.get(lyDate) || 0;
+    const lyGrowthRate = lyAmount ? ((amount - lyAmount) / lyAmount) * 100 : 0;
+    return { date, amount, prevDate, prevAmount, growthRate, lyDate, lyAmount, lyGrowthRate };
   });
 }
 
@@ -124,7 +128,7 @@ export async function GET() {
     let dailyFlatRows: { date: string; storeName: string; amount: number }[] = [];
     try {
       const today = todayKstKey();
-      const sinceDate = addDaysKey(today, -400);
+      const sinceDate = addDaysKey(today, -760); // 2026-12-17: 전년 동요일(−364일)도 보려고 2년치
       const primaryRows = await readActualStoreAmountRows(sinceDate, today); // MARK 2026-11-21: 매출탭(ERP 실제 금액) 1순위
       const fallbackRows = await loadStoreAmountRows().catch(() => []);
       const merged = mergeStoreDailyAmounts(primaryRows, fallbackRows);

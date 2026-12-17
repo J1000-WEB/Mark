@@ -93,9 +93,13 @@ export function computeStoreSalesForPeriod(dailyFlatRows: DailyFlatRow[], storeN
 
 // 판매전체상 화면용: 이벤트 목록 + 매칭된 매출.
 export async function buildSpecialOfferEvents(dailyFlatRows: DailyFlatRow[]) {
-  const { rows, headerRowIdx, storeCol, startCol, endCol, completedCol, debug } = await readSpecialOfferSheet();
+  const { rows, headerRowIdx, storeCol, startCol, endCol, completedCol, resultCol, debug } = await readSpecialOfferSheet();
   const events: any[] = [];
   if (headerRowIdx < 0) return { events, debug };
+  // 2026-12-17 소천님: 캘린더 막대에 목표·달성률 — 목표 = "목표" 열(R), 실적 = 매출 기록(없으면 시트 "실적" 열)
+  const hdr = (rows[headerRowIdx] || []).map((v: any) => text(v).replace(/\s/g, ""));
+  const targetCol = (() => { const i = hdr.findIndex((h: string) => h === "목표" || h.includes("목표")); return i >= 0 ? i : 17; })();
+  const amt = (v: any) => { const n = Number(String(v ?? "").replace(/[^0-9.\-]/g, "")); return Number.isFinite(n) ? n : 0; };
 
   let skippedNoStoreOrDate = 0;
 
@@ -112,7 +116,10 @@ export async function buildSpecialOfferEvents(dailyFlatRows: DailyFlatRow[]) {
       continue;
     }
 
-    const salesAmount = computeStoreSalesForPeriod(dailyFlatRows, storeName, startDate, endDate);
+    const computed = computeStoreSalesForPeriod(dailyFlatRows, storeName, startDate, endDate);
+    const sheetResult = resultCol >= 0 && resultCol !== targetCol ? amt(row[resultCol]) : 0;
+    const salesAmount = computed > 0 ? computed : sheetResult;
+    const targetAmount = amt(row[targetCol]);
 
     events.push({
       id: `sow-${i}`,
@@ -129,6 +136,8 @@ export async function buildSpecialOfferEvents(dailyFlatRows: DailyFlatRow[]) {
       displayTitle: storeName,
       storeName,
       salesAmount,
+      targetAmount,
+      status: completed,
       raw: { startDate: row[startCol], endDate: row[endCol], storeName: row[storeCol], completed: row[completedCol] },
     });
   }

@@ -13,6 +13,8 @@ export type NavKey = "schedule" | "sales-data" | "daily" | "weekly" | "monthly" 
 
 // 2026-11-19 소천님 요청 순서: 매출 상품 실시간 재고CTRL 주간 매장 라운딩
 const tabs = [
+  // 2026-12-17 소천님: 캘린더(판매전체상 — 구글캘린더·입고 스케줄·IMC)를 맨 위(매출 위)로
+  { key: "schedule", label: "캘린더", href: "/schedule", icon: "📅" },
   { key: "store-sales", label: "매출", href: "/store-sales", icon: "📊" },
   { key: "product", label: "상품", href: "/product", icon: "👕" },
   { key: "realtime", label: "실시간", href: "/realtime", icon: "⏱" },
@@ -20,8 +22,6 @@ const tabs = [
   { key: "weekly", label: "주간", href: "/weekly", icon: "🗓" },
   { key: "store", label: "매장", href: "/store", icon: "🏬" },
   { key: "rounding", label: "라운딩", href: "/rounding", icon: "🧭" },
-  // 2026-12-17 소천님: 판매전체상(캘린더 — 구글캘린더·입고 스케줄 포함)을 메뉴로
-  { key: "schedule", label: "캘린더", href: "/schedule", icon: "📅" },
   { key: "vmd", label: "VMD", href: "/vmd", icon: "👗" },
   { key: "meeting", label: "회의", href: "/meeting", icon: "📝" },
   { key: "review", label: "리뷰", href: "/review", icon: "📰" },

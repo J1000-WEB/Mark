@@ -108,6 +108,27 @@ function gcalClass(name: string) {
   return GCAL_EXTRA[h % GCAL_EXTRA.length];
 }
 
+// 스페셜오퍼위크: 상태 = 세부일정 G열(준비·진행·완료), 비었으면 날짜로
+function sowInfo(event: any) {
+  const today = ymd(new Date());
+  let status = String(event.status || event.group || "").trim();
+  if (!/^(준비|진행|완료)$/.test(status)) status = today < event.startDate ? "준비" : today > (event.endDate || event.startDate) ? "완료" : "진행";
+  const sales = Number(event.salesAmount || 0);
+  const target = Number(event.targetAmount || 0);
+  const rate = target > 0 ? (sales / target) * 100 : 0;
+  return { status, sales, target, rate };
+}
+function sowClass(status: string) {
+  if (status === "완료") return "bg-orange-200 text-orange-950";
+  if (status === "진행") return "bg-orange-100 text-orange-950 ring-2 ring-inset ring-orange-600";
+  return "bg-orange-50 text-orange-700 border border-dashed border-orange-300";
+}
+function manwon(v: number) {
+  if (!v) return "0";
+  if (Math.abs(v) >= 1e8) return `${(v / 1e8).toFixed(2).replace(/\.?0+$/, "")}억`;
+  return `${Math.round(v / 1e4).toLocaleString("ko-KR")}만`;
+}
+
 function categorySoftClass(category: string) {
   if (category === "promotion")
     return "border-rose-100 bg-rose-50 text-rose-700";
@@ -183,10 +204,12 @@ function EventBar({
   const left = diffDays(monthStartDate, visibleStart) * dayWidth;
   const width = (diffDays(visibleStart, visibleEnd) + 1) * dayWidth - 8;
   const isLong = eventDurationDays(event) > 1;
+  const isSow = event.category === "special_offer_week";
+  const sow = isSow ? sowInfo(event) : null as any;
 
   return (
     <div
-      className={`absolute rounded-xl font-black shadow-sm ${event.category === "gcal" ? gcalClass(event.calendarName) : categoryClass(event.category)} ${compact ? "top-1 h-6 px-2 py-1 text-[10px]" : `top-1 px-3 py-2 text-xs ${isLong ? "h-9" : "h-8"}`}`}
+      className={`absolute overflow-hidden rounded-xl font-black shadow-sm ${isSow ? sowClass(sow.status) : event.category === "gcal" ? gcalClass(event.calendarName) : categoryClass(event.category)} ${isSow ? "top-0.5 h-[38px] px-2.5 py-1 text-xs" : event.category === "gcal" ? "top-0.5 h-[48px] px-2 py-1" : compact ? "top-1 h-6 px-2 py-1 text-[10px]" : `top-1 px-3 py-2 text-xs ${isLong ? "h-9" : "h-8"}`}`}
       style={{
         left: `${left + 4}px`,
         width: `${Math.max(compact ? 76 : 90, width)}px`,
@@ -194,13 +217,30 @@ function EventBar({
       onMouseEnter={event.imc && onHover ? (m) => onHover(event, m) : undefined}
       onMouseMove={event.imc && onHover ? (m) => onHover(event, m) : undefined}
       onMouseLeave={event.imc && onHover ? () => onHover(null, null) : undefined}
-      title={event.imc ? undefined : event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${event.category === "special_offer_week" ? ` / 기간 매출: ${Math.round(Number(event.salesAmount || 0)).toLocaleString("ko-KR")}원` : ""}`}
+      title={event.imc ? undefined : event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${isSow ? `\n상태: ${sow.status}\n실적: ${Math.round(sow.sales).toLocaleString("ko-KR")}원${sow.target ? `\n목표: ${Math.round(sow.target).toLocaleString("ko-KR")}원 (달성 ${sow.rate.toFixed(1)}%)` : ""}` : ""}`}
     >
-      {event.category === "gcal" ? (
+      {isSow ? (
+        // 2026-12-17 소천님: 스페셜오퍼위크 — 상태별 색(완료·진행·준비) + 실적/목표·달성률, 달성률만큼 막대를 칠함
+        <>
+          {sow.rate > 0 && (
+            <div className={`absolute inset-y-0 left-0 ${sow.status === "완료" ? "bg-orange-500" : "bg-orange-400"}`} style={{ width: `${Math.min(100, sow.rate)}%` }} />
+          )}
+          <div className="relative flex h-full flex-col justify-center leading-[14px]">
+            <div className="flex items-center gap-1 truncate">
+              <span className={`shrink-0 rounded px-1 text-[9px] ${sow.status === "완료" ? "bg-orange-900 text-white" : sow.status === "진행" ? "bg-white text-orange-700" : "bg-orange-200 text-orange-800"}`}>{sow.status}</span>
+              <span className="truncate">{event.displayTitle || event.title}</span>
+            </div>
+            <div className="truncate text-[10px] font-bold">
+              {sow.status === "준비" && !sow.sales ? `목표 ${manwon(sow.target)}` : `${manwon(sow.sales)}${sow.target ? ` / ${manwon(sow.target)}` : ""}`}
+              {sow.target ? <span className="ml-1 font-black">{sow.rate.toFixed(0)}%</span> : null}
+            </div>
+          </div>
+        </>
+      ) : event.category === "gcal" ? (
         // 구글캘린더: 윗줄 작은 이름표(세일즈 등), 아랫줄 제목
-        <div className="-mt-1 leading-[13px]">
-          <div className="truncate text-[9px] font-bold opacity-80">{event.calendarName}</div>
-          <div className="truncate text-[11px]">{event.displayTitle || event.title}</div>
+        <div className="flex h-full flex-col justify-center leading-tight">
+          <div className="truncate text-[10px] font-bold opacity-85">{event.calendarName}</div>
+          <div className="line-clamp-2 whitespace-normal break-all text-[11px] leading-[13px]">{event.displayTitle || event.title}</div>
         </div>
       ) : (
         <div className="truncate leading-4">
@@ -210,6 +250,22 @@ function EventBar({
       )}
     </div>
   );
+}
+
+const GCAL_ORDER = ["팀공통", "전사", "세일즈", "VMD"];
+function gcalRank(name: string) {
+  const k = String(name || "").replace(/\s+/g, "").toUpperCase();
+  const i = GCAL_ORDER.findIndex((x) => k.includes(x.toUpperCase()));
+  return i < 0 ? GCAL_ORDER.length : i;
+}
+// 캘린더별로 따로 쌓아서 순서대로 이어 붙임(팀공통 줄이 항상 세일즈보다 위)
+function stackByCalendar(events: any[]) {
+  const groups = new Map<number, any[]>();
+  for (const e of events) {
+    const r = gcalRank(e.calendarName);
+    (groups.get(r) || groups.set(r, []).get(r)!).push(e);
+  }
+  return Array.from(groups.keys()).sort((a, b) => a - b).flatMap((r) => stackEvents(groups.get(r)!));
 }
 
 function stackEvents(events: any[]) {
@@ -449,10 +505,12 @@ export default function ScheduleDashboard() {
   // 아래쪽 일정 줄 하나(IMC·회의·팀원·기타)
   const renderRow = (row: any) => {
                 const categoryEvents = eventsByCategory.get(row.key) || [];
-                const lanes = stackEvents(categoryEvents);
+                // 2026-12-17 소천님: 일정 줄은 캘린더 순서(팀공통 → 전사 → 세일즈 → VMD → 그 밖)대로 위에서부터 쌓음
+                const lanes = row.key === "gcal" ? stackByCalendar(categoryEvents) : stackEvents(categoryEvents);
                 const isCompactRow =
                   row.key.startsWith("staff:") || row.key === "schedule";
-                const laneHeight = isCompactRow ? 32 : 44;
+                const isGcal = row.key === "gcal";
+                const laneHeight = isCompactRow ? 32 : isGcal ? 54 : 44;
                 const rowHeight = Math.max(
                   isCompactRow ? 42 : 58,
                   lanes.length * laneHeight + 10,
@@ -502,7 +560,7 @@ export default function ScheduleDashboard() {
                           className="absolute left-0 right-0"
                           style={{
                             top: `${laneIndex * laneHeight + 6}px`,
-                            height: `${isCompactRow ? 28 : 40}px`,
+                            height: `${isCompactRow ? 28 : isGcal ? 50 : 40}px`,
                           }}
                         >
                           {lane.map((event: any) => (
@@ -695,81 +753,7 @@ export default function ScheduleDashboard() {
             </div>
 
             <div>
-              {[...gcalRows, ...CATEGORY_ROWS_TOP].map((row: any) => {
-                const categoryEvents = eventsByCategory.get(row.key) || [];
-                const lanes = stackEvents(categoryEvents);
-                const isCompactRow =
-                  row.key.startsWith("staff:") || row.key === "schedule";
-                const laneHeight = isCompactRow ? 32 : 44;
-                const rowHeight = Math.max(
-                  isCompactRow ? 42 : 58,
-                  lanes.length * laneHeight + 10,
-                );
-
-                return (
-                  <div key={row.key} className="flex border-b border-slate-100">
-                    <div
-                      className={`sticky left-0 z-20 flex w-36 shrink-0 items-center justify-between border-r border-slate-200 bg-white ${isCompactRow ? "p-2" : "p-3"} ${categorySoftClass((row as any).category || row.key)}`}
-                    >
-                      <div>
-                        <p
-                          className={`${isCompactRow ? "text-xs" : "text-sm"} font-black`}
-                        >
-                          {row.label}
-                        </p>
-                        <p className="mt-0.5 text-[10px] font-bold opacity-70">
-                          {categoryEvents.length}건
-                        </p>
-                      </div>
-                    </div>
-
-                    <div
-                      className="relative"
-                      style={{
-                        width: `${timelineWidth}px`,
-                        height: `${rowHeight}px`,
-                      }}
-                    >
-                      <div
-                        className="absolute inset-0 grid"
-                        style={{
-                          gridTemplateColumns: `repeat(${days.length}, ${dayWidth}px)`,
-                        }}
-                      >
-                        {days.map((day) => (
-                          <div
-                            key={ymd(day)}
-                            className={`border-r border-slate-100 ${day.getDay() === 0 || day.getDay() === 6 ? "bg-slate-50" : ""}`}
-                          />
-                        ))}
-                      </div>
-
-                      {lanes.map((lane, laneIndex) => (
-                        <div
-                          key={`${row.key}-lane-${laneIndex}`}
-                          className="absolute left-0 right-0"
-                          style={{
-                            top: `${laneIndex * laneHeight + 6}px`,
-                            height: `${isCompactRow ? 28 : 40}px`,
-                          }}
-                        >
-                          {lane.map((event: any) => (
-                            <EventBar
-                              key={event.id}
-                              event={event}
-                              monthStartDate={monthStartDate}
-                              monthEndDate={monthEndDate}
-                              dayWidth={dayWidth}
-                              compact={isCompactRow}
-                              onHover={onImcHover}
-                            />
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
+              {CATEGORY_ROWS_TOP.map((row: any) => renderRow(row))}
 
               <div className="flex border-b border-slate-100 bg-emerald-50/60">
                 <div className="sticky left-0 z-20 flex w-36 shrink-0 items-center border-r border-slate-200 bg-emerald-50 p-3">

@@ -20,7 +20,22 @@ export async function GET(req: Request) {
       sheets.spreadsheets.values.get({ spreadsheetId: SHEET, range: `'${tab}'!A1:Z${n}`, valueRenderOption: "FORMATTED_VALUE" }),
       sheets.spreadsheets.values.get({ spreadsheetId: SHEET, range: `'${tab}'!M1:M${n}`, valueRenderOption: "FORMULA" }),
     ]);
-    return NextResponse.json({ ok: true, title: meta.data.properties?.title, tabs, tab, values: vals.data.values, mFormula: forms.data.values });
+    const raw = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET, range: `'${tab}'!A1:C${n}`, valueRenderOption: "UNFORMATTED_VALUE" });
+    const grid = await sheets.spreadsheets.get({ spreadsheetId: SHEET, ranges: [`'${tab}'!M5:N8`], includeGridData: true }).then((r) => JSON.stringify(r.data.sheets?.[0]?.data?.[0]?.rowData || []).slice(0, 3000)).catch((e) => String(e));
+    let xlsx: any = null;
+    if (u.searchParams.get("xlsx")) {
+      const { google } = await import("googleapis");
+      const { getPrivateKey } = await import("@/lib/googleSheets");
+      const auth = new google.auth.JWT({ email: process.env.GOOGLE_CLIENT_EMAIL, key: getPrivateKey(), scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
+      const t = await auth.authorize();
+      const r = await fetch(`https://docs.google.com/spreadsheets/d/${SHEET}/export?format=xlsx&gid=${GID}`, { headers: { Authorization: `Bearer ${t.access_token}` } });
+      const buf = Buffer.from(await r.arrayBuffer());
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(buf);
+      xlsx = { status: r.status, bytes: buf.length, files: Object.keys(zip.files).filter((f) => !/sheet\d+\.xml$|styles|theme/.test(f)).slice(0, 80) };
+      for (const f of Object.keys(zip.files)) if (/drawing\d*\.xml$|cellimages|richData|metadata/.test(f)) xlsx[f] = (await zip.file(f)!.async("string")).slice(0, 1500);
+    }
+    return NextResponse.json({ ok: true, raw: raw.data.values, grid, xlsx, title: meta.data.properties?.title, tabs, tab, values: vals.data.values, mFormula: forms.data.values });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: String(e?.message || e) });
   }

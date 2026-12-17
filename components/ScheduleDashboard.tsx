@@ -97,6 +97,17 @@ function categoryClass(category: string) {
   return "bg-slate-300 text-slate-800";
 }
 
+// 구글캘린더 이름표별 색(세일즈·VMD·팀공통·전사, 그 밖은 차례로)
+const GCAL_COLORS: Record<string, string> = { 세일즈: "bg-indigo-500 text-white", VMD: "bg-emerald-500 text-white", 팀공통: "bg-amber-400 text-slate-900", 전사: "bg-rose-500 text-white" };
+const GCAL_EXTRA = ["bg-sky-500 text-white", "bg-violet-500 text-white", "bg-teal-500 text-white", "bg-orange-500 text-white"];
+function gcalClass(name: string) {
+  const k = String(name || "").replace(/\s+/g, "");
+  const hit = Object.keys(GCAL_COLORS).find((x) => k.toUpperCase().includes(x.toUpperCase()));
+  if (hit) return GCAL_COLORS[hit];
+  let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return GCAL_EXTRA[h % GCAL_EXTRA.length];
+}
+
 function categorySoftClass(category: string) {
   if (category === "promotion")
     return "border-rose-100 bg-rose-50 text-rose-700";
@@ -130,14 +141,10 @@ const CATEGORY_ROWS_TOP = [
   { key: "special_offer_week", label: "스페셜오퍼위크" },
 ];
 
+// 2026-12-17 소천님: 팀원 일정·기타 일정 줄은 빼고, 그 자리에 구글캘린더 "일정" 한 줄(세일즈·VMD·팀공통·전사 캘린더를 이름표로 구분)
 const CATEGORY_ROWS_BOTTOM = [
   { key: "meeting", label: "회의" },
-  ...TEAM_MEMBERS.map((name) => ({
-    key: `staff:${name}`,
-    label: name,
-    category: "schedule",
-  })),
-  { key: "schedule", label: "기타 일정" },
+  { key: "gcal", label: "일정", category: "gcal" },
   { key: "general", label: "기타" },
 ];
 
@@ -179,7 +186,7 @@ function EventBar({
 
   return (
     <div
-      className={`absolute rounded-xl font-black shadow-sm ${categoryClass(event.category)} ${compact ? "top-1 h-6 px-2 py-1 text-[10px]" : `top-1 px-3 py-2 text-xs ${isLong ? "h-9" : "h-8"}`}`}
+      className={`absolute rounded-xl font-black shadow-sm ${event.category === "gcal" ? gcalClass(event.calendarName) : categoryClass(event.category)} ${compact ? "top-1 h-6 px-2 py-1 text-[10px]" : `top-1 px-3 py-2 text-xs ${isLong ? "h-9" : "h-8"}`}`}
       style={{
         left: `${left + 4}px`,
         width: `${Math.max(compact ? 76 : 90, width)}px`,
@@ -191,7 +198,8 @@ function EventBar({
     >
       <div className="truncate leading-4">
         {isLong ? (compact ? "━ " : "━━ ") : "● "}{" "}
-        {event.time ? `${event.time.slice(0, 5)} ` : ""}{event.displayTitle || event.title}
+        {event.category === "gcal" ? <span className="mr-1 rounded bg-white/25 px-1">{event.calendarName}</span> : null}
+        {event.displayTitle || event.title}
       </div>
     </div>
   );
@@ -236,7 +244,6 @@ export default function ScheduleDashboard() {
   // 2026-12-17: 입고 스케줄 + 구글캘린더
   const [extra, setExtra] = useState<any>(null);
   const [intakeSel, setIntakeSel] = useState("");
-  const [staffOpen, setStaffOpen] = useState(false);
   // 2026-12-17 소천님: IMC 줄 = 팀 IMC_OBT 시트, 커서 올리면 M열 그림
   const [imc, setImc] = useState<any>(null);
   const [imcTip, setImcTip] = useState<{ ev: any; x: number; y: number } | null>(null);
@@ -322,14 +329,19 @@ export default function ScheduleDashboard() {
     );
   }, []);
 
-  const gcalEvents = useMemo(
-    () => (extra?.gcal?.events || []).map((e: any) => ({ ...e, category: "gcal", rowKey: `gcal:${e.calendarId}`, displayTitle: e.title, raw: { calendar: e.calendarName, location: e.location } })),
-    [extra],
-  );
-  const gcalRows = useMemo(() => {
-    const st = extra?.gcal?.calendars || [];
-    return st.map((c: any) => ({ key: `gcal:${c.id}`, label: c.name || c.id, category: "gcal" }));
+  // 2026-12-17: 구글캘린더는 "일정" 한 줄 — 여러 캘린더에 같은 일정(같은 날·시간·제목)이 있으면 한 번만
+  const gcalEvents = useMemo(() => {
+    const seen = new Set<string>();
+    const out: any[] = [];
+    for (const e of extra?.gcal?.events || []) {
+      const k = `${e.startDate}|${e.endDate}|${e.time || ""}|${String(e.title || "").trim()}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ ...e, category: "gcal", rowKey: "gcal", displayTitle: e.title, raw: { calendar: e.calendarName, location: e.location } });
+    }
+    return out;
   }, [extra]);
+  const gcalRows: any[] = [];
   const intakeMaps = useMemo(() => {
     const main = new Map<string, IntakeEvent[]>();
     const re = new Map<string, IntakeEvent[]>();
@@ -805,28 +817,6 @@ export default function ScheduleDashboard() {
               <IntakeRow label="입고 · 리오더" sub="기획생산팀" tone="re" days={days} dayWidth={dayWidth} timelineWidth={timelineWidth} byDate={intakeMaps.re} selected={intakeSel} onSelect={setIntakeSel} />
 
               {CATEGORY_ROWS_BOTTOM.flatMap((row: any) => {
-                if (row.key === `staff:${TEAM_MEMBERS[0]}`) {
-                  const staffCount = TEAM_MEMBERS.reduce((n, nm) => n + (eventsByCategory.get(`staff:${nm}`) || []).length, 0);
-                  const toggleRow = (
-                    <div key="staff-toggle" className="flex border-b border-slate-100 bg-blue-50/40">
-                      <button
-                        type="button"
-                        onClick={() => setStaffOpen((v) => !v)}
-                        className="sticky left-0 z-20 flex w-36 shrink-0 items-center justify-between border-r border-slate-200 bg-blue-50 p-2 text-left text-blue-700"
-                      >
-                        <span>
-                          <span className="block text-xs font-black">팀원 일정</span>
-                          <span className="text-[10px] font-bold opacity-70">{TEAM_MEMBERS.length}명 · {staffCount}건</span>
-                        </span>
-                        <span className="text-xs font-black">{staffOpen ? "▲" : "▼"}</span>
-                      </button>
-                      <div style={{ width: `${timelineWidth}px` }} />
-                    </div>
-                  );
-                  if (!staffOpen) return [toggleRow];
-                  return [toggleRow, renderRow(row)];
-                }
-                if (row.key.startsWith("staff:") && !staffOpen) return [];
                 return [renderRow(row)];
               })}
 

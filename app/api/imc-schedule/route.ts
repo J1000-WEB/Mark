@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { readImcSchedule } from "@/lib/imcSchedule";
-import { downloadDriveFileWritable } from "@/lib/googleSheets";
+import { readImcSchedule, readImcImage } from "@/lib/imcSchedule";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -10,10 +9,11 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   const img = u.searchParams.get("img");
   if (img) {
-    if (!/^[\w-]{10,}$/.test(img)) return new NextResponse("bad id", { status: 400 });
+    if (!/^[0-9a-f]{16}$/.test(img)) return new NextResponse("bad id", { status: 400 });
     try {
-      const f = await downloadDriveFileWritable(img);
-      return new NextResponse(new Uint8Array(f.buffer), { headers: { "Content-Type": f.mimeType, "Cache-Control": "public, max-age=604800, immutable" } });
+      const f = await readImcImage(img);
+      if (!f) return new NextResponse("not found", { status: 404 });
+      return new NextResponse(new Uint8Array(f.buf), { headers: { "Content-Type": f.type, "Cache-Control": "public, max-age=604800, immutable" } });
     } catch {
       return new NextResponse("not found", { status: 404 });
     }

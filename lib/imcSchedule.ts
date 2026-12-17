@@ -2,19 +2,20 @@
  * 2026-12-17 소천님: 캘린더 IMC 줄 = 팀 "IMC_OBT" 시트 IMC 탭(1Z6Oo4G1u9…, gid 625465896)에 입력하는 프로모션.
  * 시트 모양: 프로모션 하나 = 10줄 묶음. 머리 줄(D열 "스타일") C열 = 메인 타이틀, 다음 줄 B = 시작일·C = 설명(○ 타이틀/일자/아이템…), 그다음+2 줄 B = 종료일.
  * 이미지 = M열(VM · POP A3 ①순위)에 붙인 그림 — 그림은 셀 값이 아니라 시트 위에 떠 있는 개체라 API로 못 읽음 →
- *   xlsx로 내보내 그림 위치(drawing1.xml)에서 M열·그 묶음 10줄 안의 그림을 골라 드라이브에 올리고(같은 그림은 한 번만), MARK_DB `IMC_이미지`에 묶음 머리 줄 → 파일ID 저장.
+ *   xlsx로 내보내 그림 위치(drawing1.xml)에서 M열·그 묶음 10줄 안의 그림을 골라 MARK_DB `IMC_이미지`에 base64 조각으로 저장
+ *   (서비스 계정은 드라이브 저장 용량이 없어 파일 업로드가 안 됨 — "Service Accounts do not have storage quota").
  *   내보내기는 약 57MB라 12시간에 한 번(또는 새로고침)만.
  */
 import { createHash } from "node:crypto";
 import { google } from "googleapis";
 import {
-  getSheetsClient, getPrivateKey, getDbSheetId, getSheetValuesById, ensureSheetExistsById, replaceSheetValuesById, uploadBinaryFileToDrive,
+  getSheetsClient, getPrivateKey, getDbSheetId, getSheetValuesById, ensureSheetExistsById, replaceSheetValuesById,
 } from "@/lib/googleSheets";
 
 export const IMC_SHEET = "1Z6Oo4G1u9new27PaByw6270BzIAYS5vM_7KlCurhOP4";
 const IMC_GID = 625465896;
 const IMG_TAB = "IMC_이미지";
-const IMG_HEADER = ["머리줄", "타이틀", "해시", "파일ID", "저장시각"];
+const IMG_HEADER = ["머리줄", "타이틀", "해시", "형식", "저장시각", "조각수", "조각…"];
 const M_COL = 12; // 0부터: M
 // 시트 열 너비(px, 엑셀 너비×7+5) A~K, L부터는 146 — 그림 오프셋이 그 열 너비보다 크면 다음 열에 놓인 것(예: L+160px = M)
 const COL_W_PX = [43, 78, 209, 73, 144, 61, 61, 61, 283, 60, 31];
@@ -55,24 +56,42 @@ async function readBlocks(): Promise<ImcEvent[]> {
   return out;
 }
 
-/** 저장된 그림 표: 머리줄 → 파일ID, 그리고 마지막 갱신 시각 */
+/** 저장된 그림 표: 머리줄 → 해시, 마지막 갱신 시각 (조각은 안 읽음) */
 async function readImageMap() {
   await ensureSheetExistsById(getDbSheetId(), IMG_TAB, IMG_HEADER);
-  const rows = await getSheetValuesById(getDbSheetId(), IMG_TAB, "A:E");
+  const rows = await getSheetValuesById(getDbSheetId(), IMG_TAB, "A:F");
   const map = new Map<number, string>();
   let last = "";
   for (const r of rows.slice(1)) {
     const row = Number(r[0]);
-    if (row && r[3]) map.set(row, String(r[3]));
+    if (row && r[2]) map.set(row, String(r[2]));
     if (String(r[4] || "") > last) last = String(r[4] || "");
   }
-  const hashes = new Map<string, string>();
-  for (const r of rows.slice(1)) if (r[2] && r[3]) hashes.set(String(r[2]), String(r[3]));
-  return { map, last, hashes };
+  return { map, last };
+}
+
+/** 그림 한 장(해시로) */
+const imgCache = new Map<string, { buf: Buffer; type: string }>();
+export async function readImcImage(hash: string): Promise<{ buf: Buffer; type: string } | null> {
+  const hit = imgCache.get(hash);
+  if (hit) return hit;
+  const col = await getSheetValuesById(getDbSheetId(), IMG_TAB, "C:C");
+  const idx = col.findIndex((x) => String(x[0] || "") === hash);
+  if (idx < 0) return null;
+  const r = (await getSheetValuesById(getDbSheetId(), IMG_TAB, `A${idx + 1}:AZ${idx + 1}`))[0] || [];
+  const n = Number(r[5]) || 0;
+  const b64 = r.slice(6, 6 + n).join("");
+  if (!b64) return null;
+  const out = { buf: Buffer.from(b64, "base64"), type: String(r[3] || "image/png") };
+  if (imgCache.size > 60) imgCache.clear();
+  imgCache.set(hash, out);
+  return out;
 }
 
 /** xlsx 내보내기 → M열 그림을 묶음별로 골라 드라이브에 저장 */
-async function refreshImages(blocks: ImcEvent[], known: Map<string, string>) {
+async function refreshImages(blocks: ImcEvent[]) {
+  const skipped: string[] = [];
+  const sizes: number[] = [];
   const auth = new google.auth.JWT({ email: process.env.GOOGLE_CLIENT_EMAIL, key: getPrivateKey(), scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
   const t = await auth.authorize();
   const r = await fetch(`https://docs.google.com/spreadsheets/d/${IMC_SHEET}/export?format=xlsx&gid=${IMC_GID}`, { headers: { Authorization: `Bearer ${t.access_token}` } });
@@ -103,20 +122,19 @@ async function refreshImages(blocks: ImcEvent[], known: Map<string, string>) {
     const buf = await zip.file(a.file)?.async("nodebuffer");
     if (!buf) continue;
     const hash = createHash("sha1").update(buf).digest("hex").slice(0, 16);
-    let id = known.get(hash);
-    if (!id) {
-      const ext = a.file.split(".").pop() || "png";
-      const up = await uploadBinaryFileToDrive(`IMC_${b.row}_${hash}.${ext}`, buf, ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png");
-      id = String(up.id || "");
-      if (id) known.set(hash, id);
-    }
-    if (id) rows.push([b.row, b.title, hash, id, now]);
+    const ext = (a.file.split(".").pop() || "png").toLowerCase();
+    if (buf.length > 1_500_000) { skipped.push(`${b.row} ${Math.round(buf.length / 1024)}KB`); continue; }
+    const b64 = buf.toString("base64");
+    const parts: string[] = [];
+    for (let k = 0; k < b64.length; k += 45000) parts.push(b64.slice(k, k + 45000));
+    rows.push([b.row, b.title, hash, ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png", now, parts.length, ...parts]);
+    sizes.push(Math.round(buf.length / 1024));
   }
   await ensureSheetExistsById(getDbSheetId(), IMG_TAB, IMG_HEADER);
   // 이번에 그림이 없던 묶음도 갱신 시각은 남게 첫 줄 메모
-  if (!rows.length) rows.push([0, "(그림 없음)", "", "", now]);
-  await replaceSheetValuesById(getDbSheetId(), IMG_TAB, [IMG_HEADER, ...rows], "A:E");
-  return { count: rows.length, anchors: anchors.length };
+  if (!rows.length) rows.push([0, "(그림 없음)", "", "", now, 0]);
+  await replaceSheetValuesById(getDbSheetId(), IMG_TAB, [IMG_HEADER, ...rows], "A:AZ");
+  return { count: rows.length, anchors: anchors.length, sizesKB: sizes, skipped };
 }
 
 let cache: { at: number; data: any } | null = null;
@@ -128,7 +146,7 @@ export async function readImcSchedule(opts: { fresh?: boolean } = {}) {
   const stale = !img.last || Date.parse(img.last.replace(" ", "T") + ":00+09:00") < Date.now() - 12 * 3600e3;
   if (opts.fresh || stale) {
     try {
-      imageRefresh = await refreshImages(blocks, img.hashes);
+      imageRefresh = await refreshImages(blocks);
       img = await readImageMap();
     } catch (e: any) {
       imageRefresh = { error: String(e?.message || e).slice(0, 200) };

@@ -760,6 +760,14 @@
   → **기본 사진 = 제품컷 1번**(소천님): `ProductThumb`(대시보드 전체 상품 사진)이 `shot=cut`으로 받아 color 있으면 그 컬러 제품컷 첫 장 → 공통(컬러 null) 제품컷 → 그 컬러 착장컷, color 없으면 대표 누끼.
   누끼는 object-contain·흰 바탕. `.thumb.jpg`는 `?v=` 앞에 끼움(예전엔 안 먹었음). VMD PPT도 같은 순서(직접 고른 pic 1순위). 사진 고르기 = 이 컬러/공통/다른 컬러 제품컷 + 그 컬러 모델컷.
 
+## 캘린더 = 판매전체상 + 입고 스케줄 + 구글캘린더 (2026-12-17 소천님, `/schedule`, 메뉴 "📅 캘린더" 라운딩 밑)
+
+- 예전 판매전체상(가로 = 날짜, 세로 = 구분) 레이아웃 그대로 + 줄 추가: 맨 위 구글캘린더(캘린더마다 한 줄, 남색 막대), 매출 줄 밑 **입고 · 메인 / 입고 · 리오더**(날짜 칸에 ✓완료·◷예정·!납기 지남 수량, 누르면 아래 상세 — 사진·차수·생산처·컬러별 수량), 26FW/27SS 칩. 데이터 = GET `/api/schedule-extra?from&to[&fresh=1]`(`lib/intakeSchedule.ts`, `lib/googleCalendar.ts`, `components/ScheduleExtras.tsx`).
+- 입고 원본 = 기획생산팀 production-hub(PIP TEAM): **26FW** 구글시트 `1Ju2e1Kih…`(메인 gid 969977087·리오더 717752562) CSV(구글 export → 안 되면 hub `/api/sheet-csv` 중계), 열 위치는 hub fw-intake `BRANDS.gi.im` 그대로. **27SS** = hub `/ss27/intake/intake-data.js`(엑셀에서 만든 파일, node vm으로 읽음, 리오더 아직 없음 — `SS27_REORDER` 생기면 같이).
+  날짜 규칙 = hub 입고 캘린더 `calEvents()` 그대로(파샬입고계획 1~5차: 오늘 이후 예정·지난 날 완료, 남은 수량은 상태 메모 "12/23" 날짜에 잔량 예정) + 소천님 요청으로 **메모 날짜 없는 남은 수량은 예정일(납기) 칸**(지났으면 "납기 지남", 종결 줄 제외). 12/17 대조: 26FW 11월 메인 완료 21,748·리오더 26,940, 12월 리오더 완료 3,190·예정 2,975 = hub 캘린더와 같음, 줄 수 633/118.
+  27SS 예정일이 2026-01~06으로 적힌 줄(GG1UJP010 등 10줄)은 2027 오타로 보고 고침(응답 ss27FixedDates). 10분 서버 캐시, 새로고침 버튼 = fresh.
+- 구글캘린더 = 서비스 계정(`general-so@mark-dash-board.iam.gserviceaccount.com`)에 캘린더 공유(일정 세부정보 보기) → 화면 아래 "🗓 구글캘린더 연결"에 캘린더 ID 추가 → MARK_DB `캘린더_설정`(ID·이름·저장시각). Calendar API(calendar.readonly) — GCP 프로젝트에 **Google Calendar API 사용 설정** 필요(안 돼 있으면 카드에 오류 그대로).
+
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)
 
 - 팀 "주간 리더 회의" PPT(O.B 오프라인 브랜딩팀, 지난주/이번주/이번달 3칸, 16:9 한 장) 양식을 그대로 화면에. 메뉴 라운딩 밑.

@@ -126,11 +126,11 @@ const TEAM_MEMBERS = [
 
 const CATEGORY_ROWS_TOP = [
   { key: "promotion", label: "프로모션" },
+  { key: "vmd", label: "IMC" }, // 2026-12-17 소천님: VMD 칸 → IMC, 스페셜오퍼위크 위로
   { key: "special_offer_week", label: "스페셜오퍼위크" },
 ];
 
 const CATEGORY_ROWS_BOTTOM = [
-  { key: "vmd", label: "IMC" }, // 2026-12-17 소천님: VMD 칸 → IMC
   { key: "meeting", label: "회의" },
   ...TEAM_MEMBERS.map((name) => ({
     key: `staff:${name}`,

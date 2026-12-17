@@ -7,6 +7,8 @@
  *   내보내기는 약 57MB라 12시간에 한 번(또는 새로고침)만.
  */
 import { createHash } from "node:crypto";
+import { PNG } from "pngjs";
+import jpeg from "jpeg-js";
 import { google } from "googleapis";
 import {
   getSheetsClient, getPrivateKey, getDbSheetId, getSheetValuesById, ensureSheetExistsById, replaceSheetValuesById,
@@ -123,18 +125,50 @@ async function refreshImages(blocks: ImcEvent[]) {
     if (!buf) continue;
     const hash = createHash("sha1").update(buf).digest("hex").slice(0, 16);
     const ext = (a.file.split(".").pop() || "png").toLowerCase();
-    if (buf.length > 1_500_000) { skipped.push(`${b.row} ${Math.round(buf.length / 1024)}KB`); continue; }
-    const b64 = buf.toString("base64");
+    const sm = shrink(buf, ext);
+    if (sm.buf.length > 1_500_000) { skipped.push(`${b.row} ${Math.round(sm.buf.length / 1024)}KB`); continue; }
+    const b64 = sm.buf.toString("base64");
     const parts: string[] = [];
     for (let k = 0; k < b64.length; k += 45000) parts.push(b64.slice(k, k + 45000));
-    rows.push([b.row, b.title, hash, ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png", now, parts.length, ...parts]);
-    sizes.push(Math.round(buf.length / 1024));
+    rows.push([b.row, b.title, hash, sm.type, now, parts.length, ...parts]);
+    sizes.push(Math.round(sm.buf.length / 1024));
   }
   await ensureSheetExistsById(getDbSheetId(), IMG_TAB, IMG_HEADER);
   // 이번에 그림이 없던 묶음도 갱신 시각은 남게 첫 줄 메모
   if (!rows.length) rows.push([0, "(그림 없음)", "", "", now, 0]);
   await replaceSheetValuesById(getDbSheetId(), IMG_TAB, [IMG_HEADER, ...rows], "A:AZ");
   return { count: rows.length, anchors: anchors.length, sizesKB: sizes, skipped };
+}
+
+
+/** 큰 그림은 긴 변 700px JPEG로 줄임(툴팁용 — 시트 칸에 넣을 수 있게). 실패하면 원본 */
+function shrink(buf: Buffer, ext: string): { buf: Buffer; type: string } {
+  const type = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png";
+  if (buf.length < 250_000) return { buf, type };
+  try {
+    let w = 0, h = 0, data: Uint8Array;
+    if (type === "image/png") { const p = PNG.sync.read(buf); w = p.width; h = p.height; data = p.data; }
+    else { const j = jpeg.decode(buf, { useTArray: true, maxMemoryUsageInMB: 1024 }); w = j.width; h = j.height; data = j.data; }
+    const k = Math.min(1, 700 / Math.max(w, h));
+    const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+    const out = Buffer.alloc(W * H * 4);
+    const step = 1 / k;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        // 작은 박스 평균(계단 줄이기)
+        let r = 0, g = 0, b = 0, n = 0;
+        const sx0 = Math.floor(x * step), sy0 = Math.floor(y * step), sx1 = Math.min(w, Math.floor((x + 1) * step)), sy1 = Math.min(h, Math.floor((y + 1) * step));
+        for (let sy = sy0; sy < Math.max(sy0 + 1, sy1); sy += 2) for (let sx = sx0; sx < Math.max(sx0 + 1, sx1); sx += 2) {
+          const i = (sy * w + sx) * 4; const a = data[i + 3] / 255;
+          r += data[i] * a + 255 * (1 - a); g += data[i + 1] * a + 255 * (1 - a); b += data[i + 2] * a + 255 * (1 - a); n++;
+        }
+        const o = (y * W + x) * 4; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = 255;
+      }
+    }
+    return { buf: Buffer.from(jpeg.encode({ data: out, width: W, height: H }, 82).data), type: "image/jpeg" };
+  } catch {
+    return { buf, type };
+  }
 }
 
 let cache: { at: number; data: any } | null = null;

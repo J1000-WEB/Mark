@@ -121,9 +121,8 @@ const TEAM_MEMBERS = [
   "손민지",
   "한선아",
   "소재천",
-  "이용훈",
-  "조지현",
-];
+  "이주은",
+]; // 2026-12-17 소천님: 이용훈·조지현 빼고 이주은
 
 const CATEGORY_ROWS_TOP = [
   { key: "promotion", label: "프로모션" },
@@ -131,7 +130,7 @@ const CATEGORY_ROWS_TOP = [
 ];
 
 const CATEGORY_ROWS_BOTTOM = [
-  { key: "vmd", label: "VMD" },
+  { key: "vmd", label: "IMC" }, // 2026-12-17 소천님: VMD 칸 → IMC
   { key: "meeting", label: "회의" },
   ...TEAM_MEMBERS.map((name) => ({
     key: `staff:${name}`,
@@ -232,6 +231,7 @@ export default function ScheduleDashboard() {
   // 2026-12-17: 입고 스케줄 + 구글캘린더
   const [extra, setExtra] = useState<any>(null);
   const [intakeSel, setIntakeSel] = useState("");
+  const [staffOpen, setStaffOpen] = useState(false); // 2026-12-17 소천님: 팀원 일정은 기본 접힘
   const [seasons, setSeasons] = useState<string[]>(["26FW", "27SS"]);
   async function loadExtra(fresh = false) {
     const s = ymd(monthStart(currentMonth));
@@ -407,6 +407,82 @@ export default function ScheduleDashboard() {
     return map;
   }, [dailyRevenue]);
 
+  // 아래쪽 일정 줄 하나(IMC·회의·팀원·기타)
+  const renderRow = (row: any) => {
+                const categoryEvents = eventsByCategory.get(row.key) || [];
+                const lanes = stackEvents(categoryEvents);
+                const isCompactRow =
+                  row.key.startsWith("staff:") || row.key === "schedule";
+                const laneHeight = isCompactRow ? 32 : 44;
+                const rowHeight = Math.max(
+                  isCompactRow ? 42 : 58,
+                  lanes.length * laneHeight + 10,
+                );
+
+                return (
+                  <div key={row.key} className="flex border-b border-slate-100">
+                    <div
+                      className={`sticky left-0 z-20 flex w-36 shrink-0 items-center justify-between border-r border-slate-200 bg-white ${isCompactRow ? "p-2" : "p-3"} ${categorySoftClass((row as any).category || row.key)}`}
+                    >
+                      <div>
+                        <p
+                          className={`${isCompactRow ? "text-xs" : "text-sm"} font-black`}
+                        >
+                          {row.label}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-bold opacity-70">
+                          {categoryEvents.length}건
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      className="relative"
+                      style={{
+                        width: `${timelineWidth}px`,
+                        height: `${rowHeight}px`,
+                      }}
+                    >
+                      <div
+                        className="absolute inset-0 grid"
+                        style={{
+                          gridTemplateColumns: `repeat(${days.length}, ${dayWidth}px)`,
+                        }}
+                      >
+                        {days.map((day) => (
+                          <div
+                            key={ymd(day)}
+                            className={`border-r border-slate-100 ${day.getDay() === 0 || day.getDay() === 6 ? "bg-slate-50" : ""}`}
+                          />
+                        ))}
+                      </div>
+
+                      {lanes.map((lane, laneIndex) => (
+                        <div
+                          key={`${row.key}-lane-${laneIndex}`}
+                          className="absolute left-0 right-0"
+                          style={{
+                            top: `${laneIndex * laneHeight + 6}px`,
+                            height: `${isCompactRow ? 28 : 40}px`,
+                          }}
+                        >
+                          {lane.map((event: any) => (
+                            <EventBar
+                              key={event.id}
+                              event={event}
+                              monthStartDate={monthStartDate}
+                              monthEndDate={monthEndDate}
+                              dayWidth={dayWidth}
+                              compact={isCompactRow}
+                            />
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+  };
+
   function moveMonth(delta: number) {
     setCurrentMonth(
       (prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1),
@@ -463,7 +539,7 @@ export default function ScheduleDashboard() {
               </div>
               <div className="rounded-2xl bg-emerald-500/20 px-4 py-3">
                 <p className="text-2xl font-black">{counts.vmd || 0}</p>
-                <p className="text-[11px] font-bold text-emerald-200">VMD</p>
+                <p className="text-[11px] font-bold text-emerald-200">IMC</p>
               </div>
               <div className="rounded-2xl bg-violet-500/20 px-4 py-3">
                 <p className="text-2xl font-black">{counts.marketing || 0}</p>
@@ -566,7 +642,7 @@ export default function ScheduleDashboard() {
                   return (
                     <div
                       key={ymd(day)}
-                      className={`border-r border-slate-200 p-2 text-center ${isWeekend ? "bg-slate-100" : "bg-white"} ${isToday ? "bg-slate-900 text-white" : ""}`}
+                      className={`border-r border-slate-200 p-2 text-center ${isToday ? "bg-slate-900 text-white" : isWeekend ? "bg-slate-100" : "bg-white"}`}
                     >
                       <p className="text-xs font-black">{displayDay(day)}</p>
                       <p className="mt-1 text-[11px] font-bold opacity-70">
@@ -670,7 +746,8 @@ export default function ScheduleDashboard() {
                 >
                   {days.map((day) => {
                     const key = ymd(day);
-                    const revenue = revenueByDate.get(key);
+                    // 2026-12-17: 오늘(집계 중)·미래 날짜는 숫자를 안 보여줌(오늘 3만 −100%처럼 깨져 보였음)
+                    const revenue = key < ymd(new Date()) ? revenueByDate.get(key) : undefined;
                     const amount = Number(revenue?.amount || 0);
                     const growthRate = revenue ? Number(revenue.growthRate || 0) : null;
                     const tooltip = revenue
@@ -705,79 +782,30 @@ export default function ScheduleDashboard() {
               <IntakeRow label="입고 · 메인" sub={extra?.intake ? `기획생산팀` : "불러오는 중"} tone="main" days={days} dayWidth={dayWidth} timelineWidth={timelineWidth} byDate={intakeMaps.main} selected={intakeSel} onSelect={setIntakeSel} />
               <IntakeRow label="입고 · 리오더" sub="기획생산팀" tone="re" days={days} dayWidth={dayWidth} timelineWidth={timelineWidth} byDate={intakeMaps.re} selected={intakeSel} onSelect={setIntakeSel} />
 
-              {CATEGORY_ROWS_BOTTOM.map((row) => {
-                const categoryEvents = eventsByCategory.get(row.key) || [];
-                const lanes = stackEvents(categoryEvents);
-                const isCompactRow =
-                  row.key.startsWith("staff:") || row.key === "schedule";
-                const laneHeight = isCompactRow ? 32 : 44;
-                const rowHeight = Math.max(
-                  isCompactRow ? 42 : 58,
-                  lanes.length * laneHeight + 10,
-                );
-
-                return (
-                  <div key={row.key} className="flex border-b border-slate-100">
-                    <div
-                      className={`sticky left-0 z-20 flex w-36 shrink-0 items-center justify-between border-r border-slate-200 bg-white ${isCompactRow ? "p-2" : "p-3"} ${categorySoftClass((row as any).category || row.key)}`}
-                    >
-                      <div>
-                        <p
-                          className={`${isCompactRow ? "text-xs" : "text-sm"} font-black`}
-                        >
-                          {row.label}
-                        </p>
-                        <p className="mt-0.5 text-[10px] font-bold opacity-70">
-                          {categoryEvents.length}건
-                        </p>
-                      </div>
-                    </div>
-
-                    <div
-                      className="relative"
-                      style={{
-                        width: `${timelineWidth}px`,
-                        height: `${rowHeight}px`,
-                      }}
-                    >
-                      <div
-                        className="absolute inset-0 grid"
-                        style={{
-                          gridTemplateColumns: `repeat(${days.length}, ${dayWidth}px)`,
-                        }}
+              {CATEGORY_ROWS_BOTTOM.flatMap((row: any) => {
+                if (row.key === `staff:${TEAM_MEMBERS[0]}`) {
+                  const staffCount = TEAM_MEMBERS.reduce((n, nm) => n + (eventsByCategory.get(`staff:${nm}`) || []).length, 0);
+                  const toggleRow = (
+                    <div key="staff-toggle" className="flex border-b border-slate-100 bg-blue-50/40">
+                      <button
+                        type="button"
+                        onClick={() => setStaffOpen((v) => !v)}
+                        className="sticky left-0 z-20 flex w-36 shrink-0 items-center justify-between border-r border-slate-200 bg-blue-50 p-2 text-left text-blue-700"
                       >
-                        {days.map((day) => (
-                          <div
-                            key={ymd(day)}
-                            className={`border-r border-slate-100 ${day.getDay() === 0 || day.getDay() === 6 ? "bg-slate-50" : ""}`}
-                          />
-                        ))}
-                      </div>
-
-                      {lanes.map((lane, laneIndex) => (
-                        <div
-                          key={`${row.key}-lane-${laneIndex}`}
-                          className="absolute left-0 right-0"
-                          style={{
-                            top: `${laneIndex * laneHeight + 6}px`,
-                            height: `${isCompactRow ? 28 : 40}px`,
-                          }}
-                        >
-                          {lane.map((event: any) => (
-                            <EventBar
-                              key={event.id}
-                              event={event}
-                              monthStartDate={monthStartDate}
-                              monthEndDate={monthEndDate}
-                              dayWidth={dayWidth}
-                              compact={isCompactRow}
-                            />
-                          ))}
-                        </div>
-                      ))}
+                        <span>
+                          <span className="block text-xs font-black">팀원 일정</span>
+                          <span className="text-[10px] font-bold opacity-70">{TEAM_MEMBERS.length}명 · {staffCount}건</span>
+                        </span>
+                        <span className="text-xs font-black">{staffOpen ? "▲" : "▼"}</span>
+                      </button>
+                      <div style={{ width: `${timelineWidth}px` }} />
                     </div>
-                  </div>
-                );
+                  );
+                  if (!staffOpen) return [toggleRow];
+                  return [toggleRow, renderRow(row)];
+                }
+                if (row.key.startsWith("staff:") && !staffOpen) return [];
+                return [renderRow(row)];
               })}
 
               <div className="flex border-b border-slate-100 bg-sky-50/60">

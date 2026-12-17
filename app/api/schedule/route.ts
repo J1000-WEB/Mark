@@ -46,13 +46,13 @@ function parseDate(v: any) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-const TEAM_MEMBERS = ["지승현", "최다은", "손민지", "한선아", "소재천", "이용훈", "조지현"];
+const TEAM_MEMBERS = ["지승현", "최다은", "손민지", "한선아", "소재천", "이주은"]; // 2026-12-17 소천님: 이용훈·조지현 빼고 이주은
 
 function categoryOf(largeCategory: string, group: string, content: string) {
   const s = `${largeCategory} ${group} ${content}`.toLowerCase();
   if (/스페셜\s*오퍼\s*위크|special\s*offer\s*week/.test(s)) return "special_offer_week";
   if (/프로모션|행사|promotion|sale/.test(s)) return "promotion";
-  if (/vmd|비주얼|집기|연출/.test(s)) return "vmd";
+  if (/vmd|imc|비주얼|집기|연출/.test(s)) return "vmd"; // 화면 이름은 IMC
   if (/회의|미팅|meeting/.test(s)) return "meeting";
   if (/상품|입고|출시|product/.test(s)) return "product";
   if (/실적|성과|performance/.test(s)) return "performance";

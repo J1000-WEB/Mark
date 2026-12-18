@@ -220,6 +220,14 @@
     {
       "path": "/api/kakao/review?kind=midday",
       "schedule": "20 6 * * *"
+    },
+    {
+      "path": "/api/kakao/review?kind=wedding",
+      "schedule": "1 23 18 12 *"
+    },
+    {
+      "path": "/api/kakao/review?kind=wedding",
+      "schedule": "11 23 18 12 *"
     }
   ]
 }

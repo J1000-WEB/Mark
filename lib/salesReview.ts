@@ -306,7 +306,7 @@ async function buildMidday(day?: string) {
   return buildMiddayReview(d, { prevMidday: prev?.data || null });
 }
 
-async function alreadySent(kind: string, key: string) {
+export async function alreadySent(kind: string, key: string) {
   const id = getDbSheetId();
   await ensureSheetExistsById(id, LOG_TAB, ["보낸시각", "종류", "기준", "결과"]);
   const v = await getSheetValuesById(id, LOG_TAB, "A:D").catch(() => [] as any[][]);
@@ -328,6 +328,26 @@ function weddingFooter(kind: string): string[] {
   if (kstToday() === "2026-12-19") out.push("💍 선아님 결혼 진심으로 축하해요! 오래오래 행복하세요 🎉");
   return out;
 }
+/** 2026-12-18 소천님: 결혼 당일(12/19) 8:01에 한선아님께만 덕담 한 통(크론 UTC 23:01, 8:11 재시도 — 한 번만). */
+export const WEDDING_MSG = [
+  "선아님, 결혼을 진심으로 축하드립니다 💐",
+  "늘 밝은 모습으로 팀에 큰 힘이 되어 주셔서 감사했습니다.",
+  "오늘 세상에서 가장 아름다운 신부로 행복한 하루 보내시고,",
+  "두 분이 서로를 아끼며 웃음 가득한 가정 이루시길 바랍니다.",
+  "다시 한번 결혼 축하드립니다! 🎉",
+  "— 소장군 드림",
+].join("\n");
+export async function sendWeddingWish(opts: { dryRun?: boolean; force?: boolean } = {}) {
+  const day = "2026-12-19";
+  if (opts.dryRun) return { ok: true, dryRun: true, length: WEDDING_MSG.length, text: WEDDING_MSG };
+  if (!opts.force && kstToday() !== day) return { ok: true, skipped: `보내는 날 아님(${day})` };
+  if (!opts.force && (await alreadySent("wedding", day))) return { ok: true, skipped: "이미 보냄" };
+  const r = await (await import("@/lib/kakaoRecipients")).sendToRecipients("wedding", WEDDING_MSG, SITE, { only: "한선아", button: false });
+  const ok = r.length > 0 && r.every((x) => x.ok);
+  await logSent("wedding", day, ok, r.map((x) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | ") || "받는 분(한선아) 없음");
+  return { ok, sent: r };
+}
+
 /** 요약(200자 안) + 결혼 카운트다운 줄 */
 function withFooter(kind: string, summary: string[]): string {
   const foot = weddingFooter(kind);

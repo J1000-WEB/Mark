@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { runSalesReview } from "@/lib/salesReview";
+import { runSalesReview, sendWeddingWish } from "@/lib/salesReview";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -18,6 +18,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ reviewLog: (a || []).slice(-12), digestQueue: (b || []).slice(-8).map((r: any[]) => [r[0], r[1], r[3]]) }, { headers: { "Cache-Control": "no-store" } });
   }
   const k = u.searchParams.get("kind");
+  if (k === "wedding") {
+    // 2026-12-19 8:01 한선아님께만 결혼 덕담(크론), ?dryRun=1 글만 보기
+    const r = await sendWeddingWish({ dryRun: u.searchParams.get("dryRun") === "1", force: u.searchParams.get("force") === "1" }).catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
+    return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
+  }
   try {
     const r = await runSalesReview({
       kind: k === "daily" || k === "weekly" || k === "midday" ? k : "auto",

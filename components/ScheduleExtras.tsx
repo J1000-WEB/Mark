@@ -134,7 +134,10 @@ export function IntakeDetail({ selKey, byDateMain, byDateRe, onClose }: { selKey
 }
 
 /** 구글캘린더 연결 카드 — 서비스 계정 메일 안내 + 캘린더 ID 추가/삭제 */
-export function CalendarSettings({ serviceEmail, calendars, onSaved }: { serviceEmail: string; calendars: { id: string; name: string; ok: boolean; count: number; error?: string }[]; onSaved: () => void }) {
+export function CalendarSettings({ serviceEmail, calendars: all, onSaved }: { serviceEmail: string; calendars: { id: string; name: string; ok: boolean; count: number; error?: string; readonly?: boolean }[]; onSaved: () => void }) {
+  // readonly = 구글캘린더가 아니라 다른 곳에서 읽어 오는 일정(VMD 대시보드 라운딩) — 목록에만 보이고 저장엔 안 들어감
+  const calendars = all.filter((c) => !c.readonly);
+  const extras = all.filter((c) => c.readonly);
   const [open, setOpen] = useState(false);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
@@ -173,6 +176,14 @@ export function CalendarSettings({ serviceEmail, calendars, onSaved }: { service
                 <span className="text-slate-400">{c.id}</span>
                 <span className="text-slate-500">{c.ok ? `이번 달 ${c.count}건` : c.error}</span>
                 <button type="button" disabled={busy} onClick={() => save(calendars.filter((x) => x.id !== c.id).map((x) => ({ id: x.id, name: x.name })))} className="ml-auto rounded-lg border border-slate-200 px-2 py-0.5 font-black text-slate-500 hover:bg-rose-50">빼기</button>
+              </div>
+            ))}
+            {extras.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-pink-200 bg-pink-50/40 px-3 py-2 text-xs">
+                <span className={`font-black ${c.ok ? "text-emerald-700" : "text-rose-600"}`}>{c.ok ? "●" : "✕"}</span>
+                <span className="font-black">{c.name}</span>
+                <span className="text-slate-400">VMD 대시보드에서 자동으로 읽음</span>
+                <span className="text-slate-500">{c.ok ? `이번 달 ${c.count}건` : c.error}</span>
               </div>
             ))}
           </div>

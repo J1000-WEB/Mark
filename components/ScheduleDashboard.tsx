@@ -98,7 +98,7 @@ function categoryClass(category: string) {
 }
 
 // 구글캘린더 이름표별 색(세일즈·VMD·팀공통·전사, 그 밖은 차례로)
-const GCAL_COLORS: Record<string, string> = { 세일즈: "bg-indigo-500 text-white", VMD: "bg-emerald-500 text-white", 팀공통: "bg-amber-400 text-slate-900", 전사: "bg-rose-500 text-white" };
+const GCAL_COLORS: Record<string, string> = { 세일즈: "bg-indigo-500 text-white", VMD: "bg-pink-500 text-white", 팀공통: "bg-amber-400 text-slate-900", 전사: "bg-rose-500 text-white" };
 const GCAL_EXTRA = ["bg-sky-500 text-white", "bg-violet-500 text-white", "bg-teal-500 text-white", "bg-orange-500 text-white"];
 function gcalClass(name: string) {
   const k = String(name || "").replace(/\s+/g, "");

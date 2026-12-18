@@ -780,6 +780,8 @@
 - **같은 날 4차(소천님)**: 메뉴 맨 위(매출 위)로. 일정 줄 막대 높이 키우고 제목 2줄까지(잘림 줄임), 캘린더별로 따로 쌓아 **팀공통 → 전사 → 세일즈 → VMD** 순서로 위에서부터(`stackByCalendar`).
   스페셜오퍼위크 막대 = 상태별 오렌지 차등(완료 진한 바탕·진행 테두리·준비 점선, 상태 = 세부일정 G열, 비면 날짜) + 점포명 밑 "실적 / 목표 달성%", 달성률만큼 막대를 칠함. 목표 = 세부일정 "목표" 열, 실적 = 매출 기록(점포명 매칭 안 되면 시트 실적 열) — `buildSpecialOfferEvents` targetAmount·status.
 - **같은 날 5차(소천님)**: 날짜 머리 줄 틀고정(표 영역이 창 높이만큼 세로 스크롤, 머리 sticky top), 매출 칸 = 금액 + 주(전주 동요일)·년(전년 −364일 동요일) 신장률(API dailyRevenue lyDate·lyAmount·lyGrowthRate, 읽는 범위 760일), "휴무 숨김" 버튼 뺌(휴무는 계속 숨김).
+- **2026-12-18 소천님: VMD**: 이름표 VMD 색 = **분홍**(세일즈 밑 순서 그대로). VMD팀 대시보드(daeun31.github.io/vmd-dashboard) **라운딩 일정**을 "일정" 줄에 이름표 "VMD 라운딩"으로(`lib/vmdRounding.ts`, schedule-extra가 합침, 읽기만, 10분 캐시) —
+  그 대시보드와 같이 ① 일정 시트(웹 게시 CSV gid 2038188993: 날짜·구분(민지/다은/전체/기타)·내용) ② 업무일지 Apps Script `?action=list`의 kind "라운딩"(date·who·text) 합침, 휴가·반차·기타 제외, 같은 날·매장 한 번. 제목 "라운딩 · 매장 (담당)", 공동/전체는 담당 생략. 연결 카드엔 "VMD 대시보드에서 자동"으로 표시(저장 목록엔 안 들어감).
 - 구글캘린더 = 서비스 계정(`general-so@mark-dash-board.iam.gserviceaccount.com`)에 캘린더 공유(일정 세부정보 보기) → 화면 아래 "🗓 구글캘린더 연결"에 캘린더 ID 추가 → MARK_DB `캘린더_설정`(ID·이름·저장시각). Calendar API(calendar.readonly) — GCP 프로젝트에 **Google Calendar API 사용 설정** 필요(안 돼 있으면 카드에 오류 그대로).
 
 ## 회의 탭 (2026-11-20, `/meeting`, `lib/meetingReport.ts`, `/api/meeting`, `components/MeetingBoard.tsx`)

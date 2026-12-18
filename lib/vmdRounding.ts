@@ -62,7 +62,7 @@ export async function readVmdRounding({ fresh = false } = {}): Promise<{ events:
       id: `vmdr-${key}`,
       calendarId: "vmd-dashboard",
       calendarName: VMD_ROUNDING_NAME,
-      title: `라운딩 · ${store}${w ? ` (${w})` : ""}`,
+      title: `${store}${w ? ` (${w})` : ""}`, // 이름표가 이미 "VMD 라운딩"이라 제목엔 매장명만
       startDate: date,
       endDate: date,
       allDay: true,

@@ -75,6 +75,8 @@
   면세 비번 바꾸면 `.env`의 `LOTTE_DFS_PASSWORD` 수정 후 run-all 재시작(.env는 시작할 때만 읽음).
   **2026-12-16 소천님**: 가끔 실패하는 건(12/15·11/11 "Runtime.callFunctionOn timed out") **본인인증 화면이 가끔 떠서** — 자동 재시도 추가 안 함, **알림만**(아침 카톡 점검 ③ 롯데면세 매출 없음/② 검증 기록 없음 🚨).
   빠진 날은 소천님이 ERP에 올린 뒤 PC `sync-personal-sales-sheet.js --inshop-only YYYYMMDD`(run-now) → 매출탭 가져오기로 채움.
+- **2026-12-18 소천님: 롯데면세 자동 조회 끔** — 로그인에 메일 인증이 생겼는데 그 메일이 소천님 메일이 아님 → 당분간 소천님이 ERP에 직접 업로드. PC `schedule-lotte.js`는 원래 코드를 주석으로 남기고 떠 있기만 함(다시 켜려면 주석 풀기). 아침 카톡 점검에 "롯데면세 매출 없음 🚨"은 업로드 전이면 계속 뜸.
+  9:17 개인시트 동기화 뒤에 올렸으면 PC run-now `sync-personal-sales-sheet.js --inshop-only YYYYMMDD` → POST `/api/sales-summary-drive-import`로 매출탭에 넣음(12/18 이렇게 12/17 3,688,818원 반영).
 - **신라면세(위탁, 채널 91003, 2026-11-20 입점)**: 신라 SRM(www.shillasrm.com) 직접 조회 `erp-agent/fetch-shilla.js`(Fiddler 캡처로 확인, 브라우저 없음).
   로그인 = GET /login.do(_csrf·_passwordSalt) → POST /loginProcess.do(pro_cls=2·company=Y1D0·type=2, 비번 = base64(SHA512(salt + base64(SHA512(pw)))))
   → /afterLoginOK.do(새 _csrf) → /mbpf.do(x-mbpf-token). 판매 = POST /ui/sp/external/sales/findListSaleResultDate.do(menucode SDEK00010, i_kukla 01 서울점, 일자별).

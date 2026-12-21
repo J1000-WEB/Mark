@@ -5,7 +5,7 @@
 // 맨 위 "23개 점포 합"과 각 점포를 같은 색으로 나란히 → 어느 점포가 어떤 품목·성별 비중이 높은지 한눈에.
 import { useMemo, useState } from "react";
 
-const PALETTE = ["#2563eb", "#f97316", "#10b981", "#a855f7", "#ef4444", "#0ea5e9", "#eab308", "#ec4899", "#14b8a6", "#64748b", "#84cc16"];
+const PALETTE = ["#4a6ebc", "#c37741", "#338c6e", "#a272d0", "#c66363", "#3d8cb0", "#af9238", "#c46694", "#368c82", "#64748b", "#769c3c"];
 type Metric = "amt" | "qty" | "stock";
 const fmtVal = (m: Metric, v: number) => (m === "amt" ? `${Math.round(v / 10000).toLocaleString("ko-KR")}만` : `${Math.round(v).toLocaleString("ko-KR")}장`);
 

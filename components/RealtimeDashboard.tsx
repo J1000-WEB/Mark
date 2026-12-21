@@ -89,10 +89,10 @@ function HourlyTrendChart({ trend }: { trend: any }) {
       ) : (
         <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ height: 220 }}>
           {lastWeekLine && <polyline points={lastWeekLine} fill="none" stroke="#cbd5e1" strokeWidth="2.5" />}
-          {todayLine && <polyline points={todayLine} fill="none" stroke="#2563eb" strokeWidth="3" />}
+          {todayLine && <polyline points={todayLine} fill="none" stroke="#4a6ebc" strokeWidth="3" />}
           {todayPoints.map((p) => (
             <g key={`today-${p.i}`}>
-              <circle cx={p.x} cy={p.y} r="3.5" fill="#2563eb" />
+              <circle cx={p.x} cy={p.y} r="3.5" fill="#4a6ebc" />
               <title>{`${hours[p.i].hour} 오늘 누적: ${won(p.v || 0)}`}</title>
             </g>
           ))}

@@ -47,10 +47,10 @@ function TrendChart({ data }: { data: { date: string; amount: number; companyAmo
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ height: 220 }}>
         <polyline points={companyLine} fill="none" stroke="#cbd5e1" strokeWidth="2.5" />
-        <polyline points={storeLine} fill="none" stroke="#2563eb" strokeWidth="3" />
+        <polyline points={storeLine} fill="none" stroke="#4a6ebc" strokeWidth="3" />
         {storePoints.map((p, i) => (
           <g key={p.d.date}>
-            <circle cx={p.x} cy={p.y} r="3.5" fill="#2563eb" />
+            <circle cx={p.x} cy={p.y} r="3.5" fill="#4a6ebc" />
             <title>{`${p.d.date}: ${won(p.d.amount)} (전사 ${won(p.d.companyAmount)})`}</title>
             {labelIdx.includes(i) && (
               <text x={p.x} y={h - 6} fontSize="11" fill="#64748b" textAnchor={i === 0 ? "start" : i === data.length - 1 ? "end" : "middle"}>

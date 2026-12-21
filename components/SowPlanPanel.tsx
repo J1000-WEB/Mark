@@ -403,7 +403,7 @@ function SowLayout({ data, loading, onMode }: { data: any; loading?: boolean; on
       h1{font-size:18px;margin:0 0 4px} .meta{color:#64748b;margin-bottom:8px} .tiers span{display:inline-block;border:1px solid #cbd5e1;border-radius:6px;padding:2px 6px;margin:0 4px 4px 0}
       .fx{break-inside:avoid;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin:8px 0} h3{margin:0 0 6px;font-size:13px} small{color:#94a3b8;font-weight:400}
       table{width:100%;border-collapse:collapse} th,td{border-bottom:1px solid #e2e8f0;padding:3px 4px;text-align:left} th{color:#64748b;font-weight:700}
-      .r{text-align:right}.s{color:#94a3b8;text-decoration:line-through}.b{font-weight:800;color:#e11d48}
+      .r{text-align:right}.s{color:#94a3b8;text-decoration:line-through}.b{font-weight:800;color:#ae465d}
       @media print{body{margin:8mm}}</style></head><body>
       <h1>${esc(title)} 매대·행사 상품 레이아웃</h1>
       <div class="meta">${esc(ev.location || "")} · 매대 ${data.capacity.desks} · 행거 ${data.capacity.hangers} · 투입 ${data.plan.qty.toLocaleString("ko-KR")}장</div>

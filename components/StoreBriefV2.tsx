@@ -4,7 +4,7 @@ import { Component, useEffect, useRef, useState } from "react";
 import ProductThumb from "@/components/ProductThumb";
 import NavTabs from "@/components/NavTabs";
 
-const ACCENT = "#4F46E5";
+const ACCENT = "#6863be";
 
 // MARK 6.68: 바코드 스캔 중 예상 못한 오류가 나도, 화면 전체가 죽지 않고 이 섹션만
 // 에러 메시지로 대체되도록 하는 안전장치. (예전엔 크래시 나면 뒤로가기도 안 먹혀서
@@ -20,12 +20,12 @@ class ScanErrorBoundary extends Component<{ children: any }, { error: string | n
   render() {
     if (this.state.error) {
       return (
-        <div style={{ padding: 16, borderRadius: 14, background: "#FEF2F2", border: "1px solid #FCA5A5", fontSize: 13, color: "#991B1B" }}>
+        <div style={{ padding: 16, borderRadius: 14, background: "#fdf3f3", border: "1px solid #edb4b4", fontSize: 13, color: "#763434" }}>
           ⚠ 바코드 스캔 화면에서 오류가 났어요: {this.state.error}
           <br />
           <button
             onClick={() => this.setState({ error: null })}
-            style={{ marginTop: 8, padding: "6px 14px", borderRadius: 10, border: "1px solid #FCA5A5", background: "#fff", color: "#991B1B", fontWeight: 700 }}
+            style={{ marginTop: 8, padding: "6px 14px", borderRadius: 10, border: "1px solid #edb4b4", background: "#fff", color: "#763434", fontWeight: 700 }}
           >
             다시 시도
           </button>
@@ -133,17 +133,17 @@ function SellingGuideInline({ styleCode }: { styleCode: string }) {
   }, [styleCode]);
 
   return (
-    <div style={{ marginTop: 10, background: "#FFFBEB", border: "1.5px dashed #F59E0B55", borderRadius: 14, padding: 14 }}>
+    <div style={{ marginTop: 10, background: "#fdfaed", border: "1.5px dashed #F59E0B55", borderRadius: 14, padding: 14 }}>
       {status && <p style={{ fontSize: 13, color: "#64748B", margin: 0 }}>{status}</p>}
       {data && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {data.selling?.headline && <p style={{ fontSize: 14, fontWeight: 800, margin: 0, color: "#92400E" }}>{data.selling.headline}</p>}
+          {data.selling?.headline && <p style={{ fontSize: 14, fontWeight: 800, margin: 0, color: "#6d4329" }}>{data.selling.headline}</p>}
           {data.selling?.fabric && <p style={{ fontSize: 12, margin: 0, color: "#78716C" }}>소재: {data.selling.fabric}</p>}
           {data.selling?.fit && <p style={{ fontSize: 12, margin: 0, color: "#78716C" }}>핏: {data.selling.fit}</p>}
           {Array.isArray(data.selling?.chips) && data.selling.chips.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {data.selling.chips.map((c: any, i: number) => (
-                <span key={i} style={{ fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: "#FEF3C7", color: "#92400E" }}>
+                <span key={i} style={{ fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: "#f7efce", color: "#6d4329" }}>
                   {c.label} {c.value}
                 </span>
               ))}
@@ -233,7 +233,7 @@ function AlternativeProductsInline({ styleCode, storeName }: { styleCode: string
             <strong>{c.style}</strong>{c.color ? ` (${c.color})` : ""}
             <span style={{ color: "#94A3B8" }}> · 유사도 {Math.round((c.toneSim || 0) * 100)}%</span>
           </div>
-          <div style={{ fontSize: 13, fontWeight: 800, color: "#059669", flexShrink: 0 }}>재고 {c.storeStock}개</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: "#236e57", flexShrink: 0 }}>재고 {c.storeStock}개</div>
         </div>
       ))}
     </div>
@@ -631,7 +631,7 @@ function StockLookupSection({ storeName }: { storeName: string }) {
           ) : (
             <button
               onClick={stopScan}
-              style={{ flex: 1, padding: "13px 0", borderRadius: 14, border: "1.5px solid #EF4444", background: "#fff", color: "#EF4444", fontSize: 14, fontWeight: 800 }}
+              style={{ flex: 1, padding: "13px 0", borderRadius: 14, border: "1.5px solid #c66363", background: "#fff", color: "#c66363", fontSize: 14, fontWeight: 800 }}
             >
               취소
             </button>
@@ -690,7 +690,7 @@ function StockLookupSection({ storeName }: { storeName: string }) {
               top: "50%",
               height: 2,
               transform: "translateY(-50%)",
-              background: "#EF4444",
+              background: "#c66363",
               boxShadow: "0 0 8px 2px rgba(239,68,68,0.7)",
               opacity: 0.9,
               animation: "mark-scanline-pulse 1.4s ease-in-out infinite",
@@ -745,7 +745,7 @@ function StockLookupSection({ storeName }: { storeName: string }) {
                 {c.stock === -1 ? (
                   <div style={{ fontSize: 13, fontWeight: 700, color: "#94A3B8" }}>이 매장 정보 없음</div>
                 ) : (
-                  <div style={{ fontSize: 22, fontWeight: 800, color: c.stock > 0 ? "#059669" : "#DC2626" }}>{c.stock}개</div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: c.stock > 0 ? "#236e57" : "#ad4b4b" }}>{c.stock}개</div>
                 )}
                 {c.sizes && c.sizes.length > 0 && (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 4, flex: 1, justifyContent: "flex-end" }}>
@@ -760,8 +760,8 @@ function StockLookupSection({ storeName }: { storeName: string }) {
                             fontWeight: 700,
                             padding: "3px 8px",
                             borderRadius: 999,
-                            background: s.stock > 0 ? "#DCFCE7" : "#FEE2E2",
-                            color: s.stock > 0 ? "#166534" : "#991B1B",
+                            background: s.stock > 0 ? "#e0f8e8" : "#fbe5e5",
+                            color: s.stock > 0 ? "#244c34" : "#763434",
                           }}
                         >
                           {s.size} {s.stock}
@@ -812,7 +812,7 @@ function StockLookupSection({ storeName }: { storeName: string }) {
                       <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
                         <ProductThumb styleCode={result.styleCode} size={40} />
                         <div style={{ fontSize: 13 }}>
-                          <strong>{c.colorName || c.colorCode}</strong> <span style={{ color: "#059669", fontWeight: 700 }}>{c.stock}개</span>
+                          <strong>{c.colorName || c.colorCode}</strong> <span style={{ color: "#236e57", fontWeight: 700 }}>{c.stock}개</span>
                         </div>
                       </div>
                     ))}
@@ -974,15 +974,15 @@ export default function StoreBriefV2({
               {/* MARK 6.81: "맨 위에 오늘 날씨예보 + AI분석(날씨요소/금일매출예측/판매촉진상품)" 요청 —
                   예전엔 화면 중간에 날씨 카드가 따로 있었는데, 여기 맨 위로 올렸습니다. */}
               {(cards.todayWeatherTip || (cards.todayAiBriefing || []).length > 0) && (
-                <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 18, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ background: "#fdfaed", border: "1px solid #ecdc9b", borderRadius: 18, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 8 }}>
                   {cards.todayWeatherTip && (
                     <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
                       <div style={{ fontSize: 20 }}>{cards.todayWeatherTip.icon}</div>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: "#92400E" }}>오늘 날씨 예보</div>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: "#6d4329" }}>오늘 날씨 예보</div>
                     </div>
                   )}
                   {(cards.todayAiBriefing || []).map((line: string, i: number) => (
-                    <div key={i} style={{ fontSize: 13, color: "#78350F", lineHeight: 1.55 }}>💡 {line}</div>
+                    <div key={i} style={{ fontSize: 13, color: "#593724", lineHeight: 1.55 }}>💡 {line}</div>
                   ))}
                   {(cards.todayAiBriefing || []).length > 0 && (
                     <button
@@ -997,9 +997,9 @@ export default function StoreBriefV2({
                         marginTop: 2,
                         padding: "7px 14px",
                         borderRadius: 999,
-                        border: "1px solid #FDE68A",
-                        background: speakingKey === "daily" ? "#92400E" : "#fff",
-                        color: speakingKey === "daily" ? "#fff" : "#92400E",
+                        border: "1px solid #ecdc9b",
+                        background: speakingKey === "daily" ? "#6d4329" : "#fff",
+                        color: speakingKey === "daily" ? "#fff" : "#6d4329",
                         fontSize: 12,
                         fontWeight: 800,
                         cursor: "pointer",
@@ -1052,7 +1052,7 @@ export default function StoreBriefV2({
                   style={{
                     height: "100%",
                     width: `${cards.month?.targetEstimate ? Math.min(100, (cards.month.cumulative / cards.month.targetEstimate) * 100) : 0}%`,
-                    background: `linear-gradient(90deg,#6366F1,${ACCENT})`,
+                    background: `linear-gradient(90deg,#7c7dce,${ACCENT})`,
                     borderRadius: 999,
                   }}
                 />
@@ -1062,7 +1062,7 @@ export default function StoreBriefV2({
                   <div style={{ flex: "1 1 140px", background: "#F8FAFC", borderRadius: 14, padding: "10px 12px" }}>
                     <div style={{ fontSize: 11, color: "#64748B", fontWeight: 600 }}>이 페이스면 월말 착지예측</div>
                     <div style={{ fontSize: 16, fontWeight: 800 }}>
-                      {man(cards.month.projected || 0)} <span style={{ fontSize: 12, fontWeight: 700, color: cards.month.projectedRate >= 100 ? "#059669" : "#DC2626" }}>({Math.round(cards.month.projectedRate || 0)}%)</span>
+                      {man(cards.month.projected || 0)} <span style={{ fontSize: 12, fontWeight: 700, color: cards.month.projectedRate >= 100 ? "#236e57" : "#ad4b4b" }}>({Math.round(cards.month.projectedRate || 0)}%)</span>
                     </div>
                   </div>
                   {cards.month.requiredDailyAvg > 0 && (
@@ -1096,15 +1096,15 @@ export default function StoreBriefV2({
                 return (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
                     {weekdayCount > 0 && (
-                      <div style={{ flex: "1 1 140px", background: "#EEF2FF", borderRadius: 14, padding: "10px 12px" }}>
-                        <div style={{ fontSize: 11, color: "#4338CA", fontWeight: 600 }}>남은 평일 {weekdayCount}일, 하루 필요 매출</div>
-                        <div style={{ fontSize: 16, fontWeight: 800, color: "#3730A3" }}>{man(weekdayDailyNeed)}</div>
+                      <div style={{ flex: "1 1 140px", background: "#f0f3fd", borderRadius: 14, padding: "10px 12px" }}>
+                        <div style={{ fontSize: 11, color: "#5a54a3", fontWeight: 600 }}>남은 평일 {weekdayCount}일, 하루 필요 매출</div>
+                        <div style={{ fontSize: 16, fontWeight: 800, color: "#4a4682" }}>{man(weekdayDailyNeed)}</div>
                       </div>
                     )}
                     {weekendCount > 0 && (
-                      <div style={{ flex: "1 1 140px", background: "#FDF2F8", borderRadius: 14, padding: "10px 12px" }}>
-                        <div style={{ fontSize: 11, color: "#BE185D", fontWeight: 600 }}>남은 주말 {weekendCount}일, 하루 필요 매출</div>
-                        <div style={{ fontSize: 16, fontWeight: 800, color: "#9D174D" }}>{man(weekendDailyNeed)}</div>
+                      <div style={{ flex: "1 1 140px", background: "#fcf3f8", borderRadius: 14, padding: "10px 12px" }}>
+                        <div style={{ fontSize: 11, color: "#913a5f", fontWeight: 600 }}>남은 주말 {weekendCount}일, 하루 필요 매출</div>
+                        <div style={{ fontSize: 16, fontWeight: 800, color: "#78324e" }}>{man(weekendDailyNeed)}</div>
                       </div>
                     )}
                   </div>
@@ -1120,9 +1120,9 @@ export default function StoreBriefV2({
                   <h2 style={h2Style}>지난주 잘 팔린 상품</h2>
                 </div>
                 {(cards.weeklyAiBriefing || []).length > 0 && (
-                  <div style={{ background: "#EEF2FF", borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ background: "#f0f3fd", borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
                     {cards.weeklyAiBriefing.map((line: string, i: number) => (
-                      <div key={i} style={{ fontSize: 13, color: "#3730A3", lineHeight: 1.5 }}>💡 {line}</div>
+                      <div key={i} style={{ fontSize: 13, color: "#4a4682", lineHeight: 1.5 }}>💡 {line}</div>
                     ))}
                     <button
                       type="button"
@@ -1135,9 +1135,9 @@ export default function StoreBriefV2({
                         marginTop: 2,
                         padding: "7px 14px",
                         borderRadius: 999,
-                        border: "1px solid #C7D2FE",
-                        background: speakingKey === "weekly" ? "#3730A3" : "#fff",
-                        color: speakingKey === "weekly" ? "#fff" : "#3730A3",
+                        border: "1px solid #cfd7f6",
+                        background: speakingKey === "weekly" ? "#4a4682" : "#fff",
+                        color: speakingKey === "weekly" ? "#fff" : "#4a4682",
                         fontSize: 12,
                         fontWeight: 800,
                         cursor: "pointer",
@@ -1158,7 +1158,7 @@ export default function StoreBriefV2({
                         <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 2 }}>
                           판매량 {it.qty}개
                           {it.prevWeekQty > 0 && (
-                            <span style={{ color: it.changeRate >= 0 ? "#059669" : "#DC2626", fontWeight: 700, marginLeft: 6 }}>
+                            <span style={{ color: it.changeRate >= 0 ? "#236e57" : "#ad4b4b", fontWeight: 700, marginLeft: 6 }}>
                               (전전주비 {it.changeRate >= 0 ? "+" : ""}{it.changeRate}%)
                             </span>
                           )}
@@ -1195,18 +1195,18 @@ export default function StoreBriefV2({
                       <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 1 }}>
                         이번 주 {it.thisWeekQty ?? 0}개 · 전주 {it.prevWeekQty ?? 0}개
                         {it.prevWeekQty > 0 && (
-                          <span style={{ color: it.thisWeekQty >= it.prevWeekQty ? "#059669" : "#DC2626", fontWeight: 700, marginLeft: 4 }}>
+                          <span style={{ color: it.thisWeekQty >= it.prevWeekQty ? "#236e57" : "#ad4b4b", fontWeight: 700, marginLeft: 4 }}>
                             ({it.thisWeekQty >= it.prevWeekQty ? "+" : ""}{Math.round(((it.thisWeekQty - it.prevWeekQty) / it.prevWeekQty) * 100)}%)
                           </span>
                         )}
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: "#059669" }}>이 매장 {it.storeRank}위</div>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: "#236e57" }}>이 매장 {it.storeRank}위</div>
                       <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>
                         {it.companyRank ? `전사 ${it.companyRank}위` : "전사 순위밖"}
                         {it.diff !== null && it.diff !== 0 && (
-                          <span style={{ color: it.diff > 0 ? "#059669" : "#DC2626", fontWeight: 700, marginLeft: 4 }}>
+                          <span style={{ color: it.diff > 0 ? "#236e57" : "#ad4b4b", fontWeight: 700, marginLeft: 4 }}>
                             ({it.diff > 0 ? "+" : ""}{it.diff})
                           </span>
                         )}
@@ -1228,16 +1228,16 @@ export default function StoreBriefV2({
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {cards.storeOutperformers.map((it: any, i: number) => (
-                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", background: "#ECFDF5", borderRadius: 14 }}>
+                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", background: "#eefbf5", borderRadius: 14 }}>
                       <ProductThumb styleCode={it.styleCode} size={48} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 700 }}>{it.productName}</div>
-                        <div style={{ fontSize: 11, color: "#6EE7B7" }}>{it.styleCode}</div>
+                        <div style={{ fontSize: 11, color: "#83d2b3" }}>{it.styleCode}</div>
                         <div style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>
                           최근 14일 이 매장 {it.storeQty}개 판매 (전사 {it.companyQty}개)
                         </div>
                       </div>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: "#059669" }}>전사 평균 {it.ratio.toFixed(1)}배</div>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: "#236e57" }}>전사 평균 {it.ratio.toFixed(1)}배</div>
                     </div>
                   ))}
                 </div>
@@ -1276,7 +1276,7 @@ export default function StoreBriefV2({
                         <div style={{ fontSize: 10, color: "#94A3B8" }}>{it.styleCode}</div>
                         <div style={{ fontSize: 11, color: "#64748B" }}>입고 {it.launchDate} · 재고 {it.storeStock}개</div>
                         {it.reaction && (
-                          <div style={{ fontSize: 11, fontWeight: 800, marginTop: 4, color: it.reaction === "좋음" ? "#059669" : it.reaction === "저조" ? "#DC2626" : "#64748B" }}>
+                          <div style={{ fontSize: 11, fontWeight: 800, marginTop: 4, color: it.reaction === "좋음" ? "#236e57" : it.reaction === "저조" ? "#ad4b4b" : "#64748B" }}>
                             초기 반응 {it.reaction} (일평균 {it.dailyPace}개, 평균 {it.paceRatio}배)
                           </div>
                         )}
@@ -1298,8 +1298,8 @@ export default function StoreBriefV2({
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {cards.sizeStockoutPatterns.map((it: any, i: number) => (
-                    <div key={i} style={{ display: "flex", gap: 10, background: "#FEF2F2", borderRadius: 14, padding: "12px 14px" }}>
-                      <div style={{ fontSize: 13, color: "#991B1B", lineHeight: 1.55 }}>
+                    <div key={i} style={{ display: "flex", gap: 10, background: "#fdf3f3", borderRadius: 14, padding: "12px 14px" }}>
+                      <div style={{ fontSize: 13, color: "#763434", lineHeight: 1.55 }}>
                         <strong>{it.productName}</strong> — {it.outSizes.join("/")} 사이즈만 품절 (재고: {it.remainingSizes.join("/")}만 남음). 재발주 검토해보세요.
                       </div>
                     </div>

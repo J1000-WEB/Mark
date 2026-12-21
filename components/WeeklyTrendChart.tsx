@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ProductThumb from "@/components/ProductThumb";
 
-const PALETTE = ["#2563eb", "#f97316", "#10b981", "#a855f7", "#ef4444"];
+const PALETTE = ["#4a6ebc", "#c37741", "#338c6e", "#a272d0", "#c66363"];
 type Dim = 0 | 1 | 2; // info 인덱스: 품목, 복종, 아이템
 const DIMS: [Dim, string][] = [[0, "품목"], [1, "복종"], [2, "아이템"]];
 const ALL = "__ALL__";
@@ -275,7 +275,7 @@ export default function WeeklyTrendChart({ endWeek }: { endWeek?: string }) {
               </g>
             ))}
             {tAll.length > 0 && [tMin, (tMin + tMax) / 2, tMax].map((t) => (
-              <text key={t} x={W - R + 6} y={yt(t) + 3} fontSize={10} fill="#f59e0b">{Math.round(t)}°</text>
+              <text key={t} x={W - R + 6} y={yt(t) + 3} fontSize={10} fill="#b98b3d">{Math.round(t)}°</text>
             ))}
             {weeks.map((ws, i) =>
               mode === "ly" || i % 4 === 0 || i === weeks.length - 1 ? (
@@ -283,8 +283,8 @@ export default function WeeklyTrendChart({ endWeek }: { endWeek?: string }) {
               ) : null
             )}
             {/* 기온 */}
-            <path d={path(temps, yt)} fill="none" stroke="#f59e0b" strokeWidth={1.5} strokeOpacity={0.7} />
-            {mode === "ly" && <path d={path(lyTemps, yt)} fill="none" stroke="#f59e0b" strokeWidth={1.2} strokeOpacity={0.5} strokeDasharray="4 3" />}
+            <path d={path(temps, yt)} fill="none" stroke="#b98b3d" strokeWidth={1.5} strokeOpacity={0.7} />
+            {mode === "ly" && <path d={path(lyTemps, yt)} fill="none" stroke="#b98b3d" strokeWidth={1.2} strokeOpacity={0.5} strokeDasharray="4 3" />}
             {/* 전년 */}
             {lySeries.map((s, li) => <path key={`ly${li}`} d={path(s, y)} fill="none" stroke={PALETTE[li]} strokeWidth={1.8} strokeDasharray="5 4" strokeOpacity={0.6} />)}
             {series.map((s, li) => (
@@ -394,13 +394,13 @@ export default function WeeklyTrendChart({ endWeek }: { endWeek?: string }) {
                     <div className="mb-0.5 text-[10px] font-black text-slate-400">품목 구성비({metric === "amt" ? "금액" : "수량"})</div>
                     <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                       {t.mix.map(([k, v], n) => (
-                        <div key={k} title={`${k} ${(v * 100).toFixed(1)}%`} style={{ width: `${v * 100}%`, background: ["#2563eb", "#f97316", "#10b981", "#a855f7", "#ef4444", "#0ea5e9", "#eab308", "#64748b"][n % 8] }} />
+                        <div key={k} title={`${k} ${(v * 100).toFixed(1)}%`} style={{ width: `${v * 100}%`, background: ["#4a6ebc", "#c37741", "#338c6e", "#a272d0", "#c66363", "#3d8cb0", "#af9238", "#64748b"][n % 8] }} />
                       ))}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-slate-600">
                       {t.mix.map(([k, v], n) => (
                         <span key={k} className="flex items-center gap-0.5">
-                          <i className="inline-block h-2 w-2 rounded-sm" style={{ background: ["#2563eb", "#f97316", "#10b981", "#a855f7", "#ef4444", "#0ea5e9", "#eab308", "#64748b"][n % 8] }} />
+                          <i className="inline-block h-2 w-2 rounded-sm" style={{ background: ["#4a6ebc", "#c37741", "#338c6e", "#a272d0", "#c66363", "#3d8cb0", "#af9238", "#64748b"][n % 8] }} />
                           {k} <b>{(v * 100).toFixed(1)}%</b>
                         </span>
                       ))}

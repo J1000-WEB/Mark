@@ -417,7 +417,7 @@ html, body { margin: 0; background: #6b7280; }
           {doc && (
             <div
               id="meeting-slide"
-              style={{ width: 1280, height: 720, transform: `scale(${scale})`, transformOrigin: "top left", background: "#f2f1ec", fontFamily: "'Pretendard', 'Noto Sans KR', sans-serif" }}
+              style={{ width: 1280, height: 720, transform: `scale(${scale})`, transformOrigin: "top left", background: "#f2f1ec", fontFamily: "'Pretendard Variable', 'Pretendard', 'Noto Emoji', 'Noto Sans KR', sans-serif" }}
               className="relative flex flex-col overflow-hidden px-12 pb-6 pt-8 shadow-sm"
             >
               <div className="flex items-start justify-between">

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDbSheetId, updateValuesById } from "@/lib/googleSheets";
-import { discoverTgChats, readTgChats, sendTgText, telegramReady } from "@/lib/telegram";
+import { discoverTgChats, readTgChats, sendTgPhoto, sendTgText, telegramReady } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -33,11 +33,14 @@ export async function POST(req: Request) {
       await updateValuesById(getDbSheetId(), `'텔레그램_수신'!D${c.row}`, [[body.kinds]]);
       return NextResponse.json({ ok: true, name: c.name, kinds: body.kinds });
     }
+    // 리뷰 이미지 시험 {id, review:{kind,key}}
+    const png = body.review ? await (await import("@/lib/reviewPngFetch")).fetchReviewPng(body.review.kind, body.review.key) : null;
     const out: any[] = [];
     for (const c of chats) {
       if (body.id && String(body.id) !== c.id) continue;
       try {
-        await sendTgText(c.id, String(body.test || "MARK 텔레그램 연결 시험이에요 ✅"), body.link);
+        if (png) await sendTgPhoto(c.id, png, String(body.test || "리뷰 이미지 시험"), body.link);
+        else await sendTgText(c.id, String(body.test || "MARK 텔레그램 연결 시험이에요 ✅"), body.link);
         out.push({ name: c.name, ok: true });
       } catch (e: any) {
         out.push({ name: c.name, ok: false, error: e?.message || String(e) });

@@ -47,7 +47,7 @@ export async function proposeMarkdowns(input: {
   const r = input.rules;
   const now = new Date(Date.now() + 9 * 3600 * 1000);
   const cur = getCurrentSeason(now);
-  const [pip, info] = await Promise.all([readPipInfo(), readStyleInfo().catch(() => ({} as Record<string, string[]>))]);
+  const [pip, info] = await Promise.all([readPipInfo().catch(() => new Map<string, any>()), readStyleInfo().catch(() => ({} as Record<string, string[]>))]);
   const running = new Set<string>(buildRefMaps(input.refs as any).relaunch);
   for (const [st, v] of Object.entries(info)) {
     const main = up((v as any)[7]);

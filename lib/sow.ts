@@ -143,26 +143,36 @@ type PipInfo = { name: string; colorName: string; consumer: number; price: numbe
 let pipCache: { at: number; map: Map<string, PipInfo> } | null = null;
 export async function readPipInfo() {
   if (pipCache && Date.now() - pipCache.at < 30 * 60 * 1000) return pipCache.map;
-  const map = new Map<string, PipInfo>();
-  try {
-    const id = getDailySourceSheetId();
-    const title = pickDailySheetTitle(await getSpreadsheetTitlesById(id));
-    if (title) {
-      const raw = await getSheetValuesById(id, title, "N4:U");
-      for (const r of raw) {
-        const st = up(r?.[0]);
-        if (!st) continue;
-        const v = { name: t(r?.[1]), colorName: t(r?.[3]), consumer: n(r?.[6]), price: n(r?.[7]) };
-        map.set(`${st}|${up(r?.[2])}|${normSize(r?.[4])}`, v);
-        if (!map.has(`${st}||`)) map.set(`${st}||`, v);
-        if (!map.has(`${st}|${up(r?.[2])}|`)) map.set(`${st}|${up(r?.[2])}|`, v);
+  // 2026-12-21 소천님(용산 행사 물량 가격이 전부 0원): PIP 시트 읽기가 한도(429)에 걸리거나 새벽·아침 PIP를 다시 만드는 중이면
+  // 빈 목록이 30분 캐시돼 행사가·금액이 0이 됐음 → 3번 다시 읽고, 그래도 비면 캐시하지 않고 오류로 알림.
+  let lastErr: any = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 8000 * attempt));
+    const map = new Map<string, PipInfo>();
+    try {
+      const id = getDailySourceSheetId();
+      const title = pickDailySheetTitle(await getSpreadsheetTitlesById(id));
+      if (title) {
+        const raw = await getSheetValuesById(id, title, "N4:U");
+        for (const r of raw) {
+          const st = up(r?.[0]);
+          if (!st) continue;
+          const v = { name: t(r?.[1]), colorName: t(r?.[3]), consumer: n(r?.[6]), price: n(r?.[7]) };
+          map.set(`${st}|${up(r?.[2])}|${normSize(r?.[4])}`, v);
+          if (!map.has(`${st}||`)) map.set(`${st}||`, v);
+          if (!map.has(`${st}|${up(r?.[2])}|`)) map.set(`${st}|${up(r?.[2])}|`, v);
+        }
       }
+    } catch (e) {
+      lastErr = e;
+      console.error("SOW PIP 정보 읽기 실패", e);
     }
-  } catch (e) {
-    console.error("SOW PIP 정보 읽기 실패", e);
+    if (map.size > 1000) {
+      pipCache = { at: Date.now(), map };
+      return map;
+    }
   }
-  pipCache = { at: Date.now(), map };
-  return map;
+  throw new Error(`PIP 상품 정보(가격)를 읽지 못했어요${lastErr ? `(${lastErr?.message || lastErr})` : " — PIP 시트를 다시 만드는 중일 수 있어요"}. 1~2분 뒤 다시 계산해 주세요.`);
 }
 
 const seasonLabelOf = (style: string, ref: Date) => {
@@ -194,7 +204,7 @@ export async function buildSowReview(opts: { ids?: string[] | null } = {}) {
     cached("salesRows", 10 * 60 * 1000, readSalesSummaryRowsForReports),
     readStyleInfo().catch(() => ({} as Record<string, string[]>)),
     cached("refs", 30 * 60 * 1000, readProductRefs).catch(() => [] as any[]),
-    readPipInfo(),
+    readPipInfo().catch(() => new Map<string, PipInfo>()),
   ]);
   const { mainOf } = buildRefMaps(refs as any);
   const match = buildStoreMatcher(salesRows as any);

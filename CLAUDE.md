@@ -871,6 +871,13 @@
 - 페이지 안 하위 탭은 `SideSubTabs`가 메뉴바(#sidenav-sub-desktop / #sidenav-sub-mobile)로 포털 — 지금 상품(IMC/주간데이터/구성비)·매출(점포별/일별/연간/연간(점포)).
 - 매장 탭(StoreBriefV2): 휴대폰은 그대로 440px 한 줄, PC는 `.store-brief-wide`로 카드 2열(1600px↑ 3열, CSS columns). 라운딩 등에 끼워 쓸 땐(hideNavTabs) 안 바뀜.
 
+## 디자인 톤다운 (2026-12-21 소천님·팀장님)
+
+- 팀장님 보드(전체판매상 보드) 느낌으로 전체 한 번에: **구버전 = git 브랜치 `ui-v1-before-redesign`**(a3b3936, 되돌릴 땐 이 브랜치 기준). 태그 push는 프록시가 막아 브랜치로 저장.
+- `tailwind.config.ts`: 색 17종(blue·rose·emerald·amber …) 채도를 낮춘 값으로 덮어씀(진한 칸 ×0.55·연한 칸 ×0.8, 회색 계열 그대로), 모서리 lg 4·xl 5·2xl 6·3xl 8px, 그림자 거의 없이, font-sans = Pretendard.
+- `app/layout.tsx`: Pretendard Variable(jsdelivr) + **Noto Emoji**(구글 폰트, 흑백 선 이모티콘) — 글꼴 목록에서 Pretendard 다음에 Noto Emoji라 컬러 이모티콘 대신 흑백으로 나옴, `font-variant-emoji: text`, 숫자 폭 일정(tnum).
+- 컴포넌트 안 하드코딩 색(#2563eb 등 93곳)도 같은 톤다운 값으로 바꿈. 새 화면 만들 때 원색 hex 직접 쓰지 말고 Tailwind 색 이름을 쓸 것(자동으로 톤다운됨).
+
 ## 일반 원칙
 
 - **"이사님이라도 못 믿는다"**: gi-board VMD 데이터도 MARK에서 교차검증

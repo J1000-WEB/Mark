@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { discoverTgChats, readTgChats, sendTgText, telegramReady } from "@/lib/telegram";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+// MARK 2026-12-21: 텔레그램 연결 — GET ?setup=1(봇에게 온 메시지로 대화방 찾아 저장) / GET(목록) / POST {test:"글"}(모든 대화방에 시험 발송)
+export async function GET(req: Request) {
+  try {
+    const sp = new URL(req.url).searchParams;
+    if (!telegramReady()) return NextResponse.json({ ok: false, error: "TELEGRAM_BOT_TOKEN이 Vercel 환경변수에 없어요(넣은 뒤 다시 배포돼야 적용)." });
+    if (sp.get("setup") === "1") return NextResponse.json({ ok: true, ...(await discoverTgChats()) });
+    return NextResponse.json({ ok: true, chats: await readTgChats() });
+  } catch (e: any) {
+    return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500 });
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const chats = await readTgChats();
+    const out: any[] = [];
+    for (const c of chats) {
+      if (body.id && String(body.id) !== c.id) continue;
+      try {
+        await sendTgText(c.id, String(body.test || "MARK 텔레그램 연결 시험이에요 ✅"), body.link);
+        out.push({ name: c.name, ok: true });
+      } catch (e: any) {
+        out.push({ name: c.name, ok: false, error: e?.message || String(e) });
+      }
+    }
+    return NextResponse.json({ ok: out.every((x) => x.ok), out });
+  } catch (e: any) {
+    return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500 });
+  }
+}

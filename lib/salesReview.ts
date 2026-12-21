@@ -368,7 +368,20 @@ async function resendMissingOthers(kind: string, key: string) {
   const link = `${SITE}/review?kind=${kind}&key=${key}`;
   const r = await (await import("@/lib/kakaoRecipients")).sendToRecipients(kind, text, link, { onlyMissing: true }).catch((e: any) => [{ name: "?", ok: false, error: String(e?.message || e) }]);
   if (r.length) await logSent(`${kind}-받는분`, key, r.every((x: any) => x.ok), r.map((x: any) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | "));
+  await sendTelegramReview(kind, key, text, link).catch(() => null); // 텔레그램도 못 갔으면 이때
   return r;
+}
+
+/** 2026-12-21 소천님: 텔레그램(팀 채널 등) — 리뷰 화면 PNG + 요약 글. 같은 리뷰는 한 번만(카톡 실패로 재시도돼도 안 겹치게). */
+async function sendTelegramReview(kind: string, key: string, text: string, link: string) {
+  const { telegramReady, sendTgAll } = await import("@/lib/telegram");
+  if (!telegramReady()) return null;
+  const tk = `${kind}-telegram`;
+  if (await alreadySent(tk, key).catch(() => false)) return { skipped: "이미 보냄" };
+  const png = await (await import("@/lib/reviewPngFetch")).fetchReviewPng(kind, key);
+  const r = await sendTgAll(kind, text, link, png);
+  if (r.length) await logSent(tk, key, r.every((x) => x.ok), `${png ? "이미지" : "글만(이미지 실패)"} ${r.map((x) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | ")}`);
+  return { png: !!png, out: r };
 }
 
 async function sendSummary(kind: string, key: string, summary: string[]) {
@@ -378,7 +391,8 @@ async function sendSummary(kind: string, key: string, summary: string[]) {
   const r = await sendKakaoMemo(text, link, { button: "자세히 보기" });
   // 2026-12-07: 연결한 다른 사람(팀장님 등)에게도 — 각자 받을 알림 종류(카카오_수신자 D열)에 이 종류가 있으면
   const others = await (await import("@/lib/kakaoRecipients")).sendToRecipients(kind, text, link).catch((e: any) => [{ name: "?", ok: false, error: String(e?.message || e) }]);
-  return { ...r, text, link, others };
+  const telegram = await sendTelegramReview(kind, key, text, link).catch((e: any) => ({ error: String(e?.message || e) }));
+  return { ...r, text, link, others, telegram };
 }
 
 /** kind: auto(매일 전일 + 월요일이면 전주도) | daily | weekly. dryRun이면 안 보내고 안 저장, 글만. */

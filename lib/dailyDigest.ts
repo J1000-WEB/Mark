@@ -161,6 +161,16 @@ export async function sendDailyDigest(check?: any, opts: { dryRun?: boolean } = 
     const { sendToRecipients } = await import("@/lib/kakaoRecipients");
     for (const m of msgs) await sendToRecipients("digest", m, undefined, { button: false }).catch(() => []);
   }
+  // 2026-12-21: 텔레그램("digest"를 받는 대화방) — 글 한 통(길이 제한 넉넉), 하루 한 번
+  try {
+    const { telegramReady, sendTgAll } = await import("@/lib/telegram");
+    const { alreadySent, logSent } = await import("@/lib/salesReview");
+    const day = kstStamp().slice(0, 10);
+    if (telegramReady() && !(await alreadySent("digest-telegram", day).catch(() => false))) {
+      const t = await sendTgAll("digest", marked.join("\n"));
+      if (t.length) await logSent("digest-telegram", day, t.every((x) => x.ok), t.map((x) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | "));
+    }
+  } catch {}
   // 2026-11-30: 점검 알림도 카톡리뷰_로그에 남김(실패 이유 포함)
   {
     const { logSent } = await import("@/lib/salesReview");

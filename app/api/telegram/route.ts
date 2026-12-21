@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getDbSheetId, updateValuesById } from "@/lib/googleSheets";
 import { discoverTgChats, readTgChats, sendTgText, telegramReady } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,13 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
     const chats = await readTgChats();
+    // 받을 알림 바꾸기 {id, kinds:"daily,weekly,midday,digest"}
+    if (body.id && typeof body.kinds === "string") {
+      const c = chats.find((x) => x.id === String(body.id));
+      if (!c) return NextResponse.json({ ok: false, error: "대화방 없음" });
+      await updateValuesById(getDbSheetId(), `'텔레그램_수신'!D${c.row}`, [[body.kinds]]);
+      return NextResponse.json({ ok: true, name: c.name, kinds: body.kinds });
+    }
     const out: any[] = [];
     for (const c of chats) {
       if (body.id && String(body.id) !== c.id) continue;

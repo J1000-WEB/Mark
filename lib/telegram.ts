@@ -10,7 +10,9 @@ const DEFAULT_KINDS = "daily,weekly,midday,digest";
 const stamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
 
 export const telegramReady = () => !!process.env.TELEGRAM_BOT_TOKEN?.trim();
-const api = (m: string) => `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN?.trim()}/${m}`;
+// 흔한 붙여넣기 실수(앞에 "bot" 붙음·따옴표·공백) 정리
+const token = () => String(process.env.TELEGRAM_BOT_TOKEN || "").trim().replace(/^["'`]+|["'`]+$/g, "").replace(/^bot/i, "").replace(/\s+/g, "");
+const api = (m: string) => `https://api.telegram.org/bot${token()}/${m}`;
 
 async function tg(method: string, body?: any) {
   if (!telegramReady()) throw new Error("TELEGRAM_BOT_TOKEN이 없어요(Vercel 환경변수).");

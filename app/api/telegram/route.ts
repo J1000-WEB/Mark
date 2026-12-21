@@ -9,6 +9,11 @@ export async function GET(req: Request) {
   try {
     const sp = new URL(req.url).searchParams;
     if (!telegramReady()) return NextResponse.json({ ok: false, error: "TELEGRAM_BOT_TOKEN이 Vercel 환경변수에 없어요(넣은 뒤 다시 배포돼야 적용)." });
+    // 토큰 모양만 점검(값은 안 보여줌)
+    if (sp.get("diag") === "1") {
+      const t = String(process.env.TELEGRAM_BOT_TOKEN || "");
+      return NextResponse.json({ ok: true, length: t.length, trimmedLength: t.trim().length, shapeOk: /^\d{6,12}:[A-Za-z0-9_-]{30,}$/.test(t.trim()), startsWithBot: /^bot/i.test(t.trim()), hasQuote: /["'`]/.test(t), hasSpaceInside: /\s/.test(t.trim()), colonCount: (t.match(/:/g) || []).length });
+    }
     if (sp.get("setup") === "1") return NextResponse.json({ ok: true, ...(await discoverTgChats()) });
     return NextResponse.json({ ok: true, chats: await readTgChats() });
   } catch (e: any) {

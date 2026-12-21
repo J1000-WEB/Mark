@@ -2,6 +2,7 @@
 
 // MARK 2026-11-18: 상품탭 "주간데이터" — 팀 "주간판매데이터" 엑셀의 품번구분/컬러구분 자동판. 계산 기준은 lib/weeklyProductReport.ts 맨 위 주석.
 import { Fragment, useEffect, useMemo, useState } from "react";
+import WeeklySizePanel from "@/components/WeeklySizePanel";
 
 type Row = any;
 const num = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "" : Math.round(v).toLocaleString("ko-KR"));
@@ -13,7 +14,7 @@ function addDays(ymd: string, d: number) {
   return x.toISOString().slice(0, 10);
 }
 const md = (s: string) => (s ? `${Number(s.slice(5, 7))}.${s.slice(8, 10)}` : "");
-const SECTIONS = ["카테고리", "가격", "라이프사이클", "랭킹", "금액판매", "수량판매", "재고"] as const;
+const SECTIONS = ["카테고리", "가격", "라이프사이클", "랭킹", "금액판매", "수량판매", "온라인", "재고"] as const;
 const GRADES = ["S", "A", "B", "C"] as const;
 const TH = "whitespace-nowrap border-b border-slate-200 px-1.5 py-1 text-right font-black";
 const TD = "whitespace-nowrap px-1.5 py-1 text-right tabular-nums";
@@ -52,6 +53,7 @@ function buildRows(rawRows: Row[], stores: any[], merge: boolean, mainMap: Map<s
         cumQty: sum((r) => r.cumQty),
         share: sum((r) => r.share),
         qty: [0, 1, 2, 3].map((i) => sum((r) => r.qty[i])),
+        onl: [0, 1, 2, 3].map((i) => sum((r) => r.onl?.[i] || 0)),
         totalStock: sum((r) => r.totalStock),
         wh: sum((r) => r.wh),
         storeStockSum: sum((r) => r.storeStockSum),
@@ -103,6 +105,7 @@ function calcTotals(filtered: Row[], stores: any[]) {
       amt1: s((r) => r.amt[1]),
       cumAmt: s((r) => r.cumAmt),
       qty: [0, 1, 2, 3].map((i) => s((r) => r.qty[i])),
+      onl: [0, 1, 2, 3].map((i) => s((r) => r.onl?.[i] || 0)),
       totalStock: s((r) => r.totalStock),
       wh: s((r) => r.wh),
       store: s((r) => r.storeStockSum),
@@ -112,18 +115,19 @@ function calcTotals(filtered: Row[], stores: any[]) {
 
 export default function WeeklyProductPanel() {
   const [week, setWeek] = useState("");
-  const [mode, setMode] = useState<"style" | "color">("style");
+  const [mode, setMode] = useState<"style" | "color" | "size">("style");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
   const [refresh, setRefresh] = useState(false);
-  const [show, setShow] = useState<Record<string, boolean>>({ 카테고리: true, 가격: false, 라이프사이클: true, 랭킹: true, 금액판매: true, 수량판매: true, 재고: true });
+  const [show, setShow] = useState<Record<string, boolean>>({ 카테고리: true, 가격: false, 라이프사이클: true, 랭킹: true, 금액판매: true, 수량판매: true, 온라인: false, 재고: true });
   const [grades, setGrades] = useState<Record<string, boolean>>({ S: true, A: true, B: false, C: false });
   const [f, setF] = useState({ year: "", season: "", cat: "", item: "", q: "", relaunch: false, lineup: "", salesOnly: false });
   const [limit, setLimit] = useState(PAGE);
 
   useEffect(() => {
+    if (mode === "size") return;
     let alive = true;
     setLoading(true);
     setError("");
@@ -165,9 +169,28 @@ export default function WeeklyProductPanel() {
       .then((j) => j.ok && setMainMap(new Map(j.items.filter((x: any) => x.kind === "재런칭" && x.value).map((x: any) => [x.style, String(x.value).toUpperCase()]))))
       .catch(() => {});
   }, []);
-  const rawRows: Row[] = data?.rows || [];
+  // MARK 2026-12-21 소천님: 온라인 판매(참고) — 온·오프 물류재고가 합쳐진 뒤 "재고가 매장에 묶여 온라인 매출이 안 나온다"를 확인하려고.
+  // 보기에서 "온라인"을 켜면 그 주·2주전 온라인 채널("온라인_…", PIP 보관) 판매를 품번/컬러별로 붙임(오프라인 합계·랭킹엔 안 넣음).
+  const [onl, setOnl] = useState<any>(null);
+  const [onlBusy, setOnlBusy] = useState(false);
+  useEffect(() => {
+    if (!show.온라인 || !data?.weekStart || mode === "size") return;
+    if (onl?.weekStart === data.weekStart) return;
+    setOnlBusy(true);
+    fetch(`/api/weekly-product?online=1&week=${data.weekStart}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => j.ok && setOnl(j))
+      .catch(() => {})
+      .finally(() => setOnlBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show.온라인, data?.weekStart, mode]);
+  const rawRows: Row[] = useMemo(() => {
+    const rs: Row[] = data?.rows || [];
+    if (!onl || onl.weekStart !== data?.weekStart) return rs;
+    return rs.map((r) => ({ ...r, onl: (mode === "color" ? onl.color[`${r.style}|${r.color}`] : onl.style[r.style]) || [0, 0, 0, 0] }));
+  }, [data, onl, mode]);
   const stores: any[] = data?.stores || [];
-  const rows: Row[] = useMemo(() => buildRows(rawRows, stores, merge, mainMap, mode), [rawRows, merge, mainMap, mode, stores]);
+  const rows: Row[] = useMemo(() => buildRows(rawRows, stores, merge, mainMap, mode === "size" ? "style" : mode), [rawRows, merge, mainMap, mode, stores]);
   const opts = useMemo(() => {
     const u = (k: string) => [...new Set(rows.map((r) => r[k]).filter(Boolean))].sort();
     return { year: u("year"), season: u("season"), cat: u("cat"), item: u("item"), lineup: u("lineup") };
@@ -224,6 +247,7 @@ export default function WeeklyProductPanel() {
           라이프사이클: ["FF7C3AED", "FFEDE9FE", ""],
           금액판매: ["FF1D4ED8", "FFDBEAFE", "FFF5F9FF"],
           수량판매: ["FF0369A1", "FFE0F2FE", ""],
+          온라인: ["FF7E22CE", "FFF3E8FF", ""],
           재고: ["FFB45309", "FFFEF3C7", ""],
           S: ["FF7C3AED", "FFEDE9FE", ""],
           A: ["FF2563EB", "FFDBEAFE", ""],
@@ -274,6 +298,13 @@ export default function WeeklyProductPanel() {
           cols.push({ sec: "금액판매", group: "금액판매", h: "비중", w: 7, v: (r) => r.share || null, fmt: P1 });
         }
         if (show.수량판매) ["주간", "2주전", "3주전", "4주전"].forEach((h, i) => cols.push({ sec: "수량판매", group: "수량판매", h, w: 7, v: (r) => nz(r.qty[i]), fmt: N, bold: i === 0 }));
+        if (show.온라인 && onl) {
+          cols.push({ sec: "온라인", group: "온라인(참고)", h: "주간수량", w: 8, v: (r) => nz(r.onl?.[0] || 0), fmt: N, bold: true });
+          cols.push({ sec: "온라인", group: "온라인(참고)", h: "주간금액", w: 11, v: (r) => nz(r.onl?.[1] || 0), fmt: N });
+          cols.push({ sec: "온라인", group: "온라인(참고)", h: "2주전수량", w: 8, v: (r) => nz(r.onl?.[2] || 0), fmt: N });
+          cols.push({ sec: "온라인", group: "온라인(참고)", h: "2주전금액", w: 11, v: (r) => nz(r.onl?.[3] || 0), fmt: N });
+          cols.push({ sec: "온라인", group: "온라인(참고)", h: "온라인비중", w: 8, v: (r) => (r.onl?.[1] + r.amt[0] > 0 ? r.onl[1] / (r.onl[1] + r.amt[0]) : null), fmt: P });
+        }
         if (show.재고) {
           cols.push({ sec: "재고", group: "재고", h: "총재고", w: 8, v: (r) => nz(r.totalStock), fmt: N });
           cols.push({ sec: "재고", group: "재고", h: "물류", w: 8, v: (r) => nz(r.wh), fmt: N });
@@ -325,6 +356,8 @@ export default function WeeklyProductPanel() {
           "제품라이프사이클|판매": tt.sold, "제품라이프사이클|재고": tt.stock, "제품라이프사이클|판매%": tt.inQty ? tt.sold / tt.inQty : null,
           "금액판매|주간": tt.amt0, "금액판매|2주전": tt.amt1, "금액판매|누계": tt.cumAmt, "금액판매|비중": d.total?.amt?.[0] ? tt.amt0 / d.total.amt[0] : null,
           "수량판매|주간": tt.qty[0], "수량판매|2주전": tt.qty[1], "수량판매|3주전": tt.qty[2], "수량판매|4주전": tt.qty[3],
+          "온라인(참고)|주간수량": tt.onl[0], "온라인(참고)|주간금액": tt.onl[1], "온라인(참고)|2주전수량": tt.onl[2], "온라인(참고)|2주전금액": tt.onl[3],
+          "온라인(참고)|온라인비중": tt.onl[1] + tt.amt0 > 0 ? tt.onl[1] / (tt.onl[1] + tt.amt0) : null,
           "재고|총재고": tt.totalStock, "재고|물류": tt.wh, "재고|점포": tt.store, "재고|주수": tt.qty[0] > 0 ? tt.wh / tt.qty[0] : null,
         };
         for (const st of ss) {
@@ -365,14 +398,16 @@ export default function WeeklyProductPanel() {
         cols.forEach((c, i) => (ws.getColumn(i + 1).width = c.w));
         ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: cols.length } };
       };
+      if (mode === "size") return;
       const other: "style" | "color" = mode === "style" ? "color" : "style";
       const od = await fetch(`/api/weekly-product?${new URLSearchParams({ mode: other, week: data.weekStart })}`, { cache: "no-store" }).then((r) => r.json());
       if (!od?.ok) throw new Error(od?.error || "다른 구분 데이터를 못 불러왔어요");
-      const oRows = buildRows(od.rows || [], od.stores || [], merge, mainMap, other);
+      const odRows = onl && show.온라인 ? (od.rows || []).map((r: Row) => ({ ...r, onl: (other === "color" ? onl.color[`${r.style}|${r.color}`] : onl.style[r.style]) || [0, 0, 0, 0] })) : od.rows || [];
+      const oRows = buildRows(odRows, od.stores || [], merge, mainMap, other);
       const oFl = filterRows(oRows, f);
       const oTt = calcTotals(oFl, od.stores || []);
       const sheets: [("style" | "color"), any, Row[], ReturnType<typeof calcTotals>][] = [
-        [mode, data, filtered, totals],
+        [mode as "style" | "color", data, filtered, totals],
         [other, od, oFl, oTt],
       ];
       sheets.sort((a, b) => (a[0] === "style" ? -1 : 1) - (b[0] === "style" ? -1 : 1));
@@ -417,9 +452,9 @@ export default function WeeklyProductPanel() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-xl border border-slate-200 bg-white p-0.5">
-            {(["style", "color"] as const).map((m) => (
+            {(["style", "color", "size"] as const).map((m) => (
               <button key={m} type="button" onClick={() => setMode(m)} className={`rounded-lg px-3 py-1.5 text-sm font-black ${mode === m ? "bg-slate-900 text-white" : "text-slate-500"}`}>
-                {m === "style" ? "품번구분" : "컬러구분(올해 상품)"}
+                {m === "style" ? "품번구분" : m === "color" ? "컬러구분(올해 상품)" : "사이즈별·결품"}
               </button>
             ))}
           </div>
@@ -430,7 +465,7 @@ export default function WeeklyProductPanel() {
           <button type="button" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black" onClick={() => weekStart && setWeek(addDays(weekStart, 7))}>
             다음주 ▶
           </button>
-          <button
+          {mode !== "size" && <button
             type="button"
             disabled={loading || !data || xlBusy}
             onClick={downloadExcel}
@@ -438,8 +473,8 @@ export default function WeeklyProductPanel() {
             title="품번구분·컬러구분 두 시트(지금 필터·러닝 합산·보기 섹션·매장 등급 그대로)"
           >
             {xlBusy ? "만드는 중…" : "⬇ 엑셀"}
-          </button>
-          <button
+          </button>}
+          {mode !== "size" && <button
             type="button"
             disabled={loading}
             onClick={() => {
@@ -451,11 +486,13 @@ export default function WeeklyProductPanel() {
             title="저장된 결과 대신 지금 데이터로 다시 계산(1분 정도) — 재고가 지금 기준으로 바뀜"
           >
             다시 계산
-          </button>
+          </button>}
         </div>
       </div>
 
+      {mode === "size" && <WeeklySizePanel week={week || weekStart || ""} />}
       {/* 필터·보기 */}
+      {mode !== "size" && <>
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2">
         <select className={sel} value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })}>
           <option value="">년도 전체</option>
@@ -531,6 +568,7 @@ export default function WeeklyProductPanel() {
                 {show.라이프사이클 && <th colSpan={6} className="border-l border-slate-200 px-1 font-black">제품라이프사이클</th>}
                 {show.금액판매 && <th colSpan={4} className="border-l border-slate-200 px-1 font-black">금액판매</th>}
                 {show.수량판매 && <th colSpan={4} className="border-l border-slate-200 px-1 font-black">수량판매</th>}
+                {show.온라인 && <th colSpan={6} className="border-l border-slate-200 bg-purple-50 px-1 font-black text-purple-700" title="온라인 채널(온라인_…) 판매 — 참고용, 랭킹·합계엔 안 들어감">온라인(참고){onlBusy ? " 불러오는 중…" : ""}</th>}
                 {show.재고 && <th colSpan={4} className="border-l border-slate-200 px-1 font-black">재고</th>}
                 {shownStores.map((s) => (
                   <th key={s.code} colSpan={5} className={`border-l border-slate-200 px-1 font-black ${s.grade === "S" ? "text-violet-600" : s.grade === "A" ? "text-blue-600" : s.grade === "B" ? "text-emerald-600" : "text-slate-500"}`}>
@@ -553,6 +591,7 @@ export default function WeeklyProductPanel() {
                 {show.라이프사이클 && ["기획", "입고%", "입고", "판매", "재고", "판매%"].map((h, i) => <th key={h} className={`${TH} ${i === 0 ? "border-l" : ""}`}>{h}</th>)}
                 {show.금액판매 && ["주간", "2주전", "누계", "비중"].map((h, i) => <th key={h} className={`${TH} ${i === 0 ? "border-l" : ""}`} title={h === "누계" ? `오프라인 실판매 금액 누계 ${data?.cum?.from ? `${data.cum.from}~${data.cum.to}` : ""} (PIP 보관, 매장주문 제외)` : ""}>{h}</th>)}
                 {show.수량판매 && ["주간", "2주전", "3주전", "4주전"].map((h, i) => <th key={h} className={`${TH} ${i === 0 ? "border-l" : ""}`}>{h}</th>)}
+                {show.온라인 && ["주간수량", "주간금액", "2주전수량", "2주전금액", "증감", "온라인비중"].map((h, i) => <th key={h} className={`${TH} bg-purple-50/60 ${i === 0 ? "border-l" : ""}`} title={h === "온라인비중" ? "주간 온라인 금액 ÷ (온라인 + 오프라인 금액)" : h === "증감" ? "온라인 주간 금액 ÷ 2주전 − 1" : ""}>{h}</th>)}
                 {show.재고 && ["총재고", "물류", "점포", "주수"].map((h, i) => <th key={h} className={`${TH} ${i === 0 ? "border-l" : ""}`} title={h === "주수" ? "물류재고 ÷ 주간 판매수량" : ""}>{h}</th>)}
                 {shownStores.map((s) => (
                   <Fragment key={s.code}>
@@ -591,6 +630,16 @@ export default function WeeklyProductPanel() {
                   </>
                 )}
                 {show.수량판매 && totals.qty.map((q, i) => <td key={i} className={`${TD} font-black ${i === 0 ? "border-l border-slate-200" : ""}`}>{num(q)}</td>)}
+                {show.온라인 && (
+                  <>
+                    <td className={`${TD} border-l border-slate-200 font-black`}>{num(totals.onl[0])}</td>
+                    <td className={`${TD} font-black`}>{num(totals.onl[1])}</td>
+                    <td className={`${TD} font-black`}>{num(totals.onl[2])}</td>
+                    <td className={`${TD} font-black`}>{num(totals.onl[3])}</td>
+                    <td className={TD}>{totals.onl[3] > 0 ? pct(totals.onl[1] / totals.onl[3] - 1) : ""}</td>
+                    <td className={TD}>{totals.onl[1] + totals.amt0 > 0 ? pct(totals.onl[1] / (totals.onl[1] + totals.amt0), 1) : ""}</td>
+                  </>
+                )}
                 {show.재고 && (
                   <>
                     <td className={`${TD} border-l border-slate-200 font-black`}>{num(totals.totalStock)}</td>
@@ -683,6 +732,20 @@ export default function WeeklyProductPanel() {
                       </>
                     )}
                     {show.수량판매 && r.qty.map((q: number, i: number) => <td key={i} className={`${TD} ${i === 0 ? "border-l border-slate-100 font-black" : ""}`}>{q ? num(q) : ""}</td>)}
+                    {show.온라인 && (() => {
+                      const o = r.onl || [0, 0, 0, 0];
+                      const ch = o[3] > 0 ? o[1] / o[3] - 1 : null;
+                      return (
+                        <>
+                          <td className={`${TD} border-l border-slate-100 font-black text-purple-700`}>{o[0] ? num(o[0]) : ""}</td>
+                          <td className={TD}>{o[1] ? num(o[1]) : ""}</td>
+                          <td className={TD}>{o[2] ? num(o[2]) : ""}</td>
+                          <td className={TD}>{o[3] ? num(o[3]) : ""}</td>
+                          <td className={`${TD} ${ch !== null && ch < 0 ? "text-rose-600" : ch !== null && ch > 0 ? "text-blue-600" : ""}`}>{ch === null ? "" : pct(ch)}</td>
+                          <td className={TD}>{o[1] + r.amt[0] > 0 ? pct(o[1] / (o[1] + r.amt[0]), 0) : ""}</td>
+                        </>
+                      );
+                    })()}
                     {show.재고 && (
                       <>
                         <td className={`${TD} border-l border-slate-100`}>{num(r.totalStock)}</td>
@@ -718,7 +781,8 @@ export default function WeeklyProductPanel() {
           )}
         </div>
       )}
-      {data && (
+      </>}
+      {data && mode !== "size" && (
         <p className="text-[11px] text-slate-400">
           저장 {data.generatedAt}(재고 {data.stockDate}) · 주간 {md(data.weeks?.[0]?.start)}~{md(data.weeks?.[0]?.end)}, 2주전 {md(data.weeks?.[1]?.start)}~ · 3주전 {md(data.weeks?.[2]?.start)}~ · 4주전 {md(data.weeks?.[3]?.start)}~ ·
           OFF가=판매가×0.9, 프로모션가=판매가×0.8 · 금액 누계 = {data.cum?.from ? `${data.cum.from}~${data.cum.to} 오프라인 실판매(PIP 보관, 매장주문 제외)` : "계산 실패"}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import NavTabs from "@/components/NavTabs";
 import { IntakeRow, IntakeDetail, CalendarSettings, type IntakeEvent } from "@/components/ScheduleExtras";
 
@@ -302,6 +302,9 @@ export default function ScheduleDashboard() {
   const [data, setData] = useState<any>(null);
   const [query, setQuery] = useState("");
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  // 2026-12-21 소천님: 들어오면·"오늘" 누르면 오늘 날짜가 가운데로
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [centerReq, setCenterReq] = useState(1);
   const hiddenSchedule = true; // 2026-12-17: 휴무 버튼 뺌(팀원 일정 줄이 없어져 의미 없음), 휴무는 계속 숨김
   const [weatherData, setWeatherData] = useState<any[]>([]);
   // 2026-12-17: 입고 스케줄 + 구글캘린더
@@ -428,6 +431,18 @@ export default function ScheduleDashboard() {
   const days = dateRange(monthStartDate, monthEndDate);
   const dayWidth = 96;
   const timelineWidth = days.length * dayWidth;
+  const todayIdx = days.findIndex((d) => ymd(d) === ymd(new Date()));
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || todayIdx < 0) return;
+    const go = () => {
+      const label = 144; // 왼쪽 구분 칸(w-36)
+      el.scrollLeft = Math.max(0, label + todayIdx * dayWidth + dayWidth / 2 - label - (el.clientWidth - label) / 2);
+    };
+    const id = requestAnimationFrame(() => requestAnimationFrame(go));
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [centerReq, todayIdx, days.length, !!data]);
 
   const filteredEvents = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -673,7 +688,7 @@ export default function ScheduleDashboard() {
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentMonth(new Date())}
+                onClick={() => { setCurrentMonth(new Date()); setCenterReq((n) => n + 1); }}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-black text-slate-700 hover:bg-slate-50"
               >
                 오늘
@@ -716,7 +731,7 @@ export default function ScheduleDashboard() {
 
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           {/* 2026-12-17: 날짜 머리 고정 — 표 영역 안에서 세로로도 스크롤(창 높이에 맞춤) */}
-          <div className="overflow-auto" style={{ maxHeight: "calc(100vh - 96px)" }}>
+          <div ref={scrollRef} className="overflow-auto" style={{ maxHeight: "calc(100vh - 96px)" }}>
             {/* 2026-12-17: 옆으로 넘길 때 왼쪽 구분 칸이 같이 사라지던 것 — 안쪽 폭을 타임라인 전체로(sticky가 붙어 있게) */}
             <div className="w-max min-w-full">
             <div className="sticky top-0 z-40 flex border-b border-slate-200 bg-slate-50 shadow-sm">

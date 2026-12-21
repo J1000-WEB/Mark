@@ -31,6 +31,16 @@ export async function GET(req: Request) {
       }
       return NextResponse.json({ ok: true, week, lyStart, lyEnd: add(lyStart, 6), foundDates, map }, { headers: { "Cache-Control": "no-store" } });
     }
+    // MARK 2026-12-21 소천님: 온라인 판매(참고) 주간·2주전 / 사이즈별 결품
+    if (sp.get("online") === "1") {
+      const { computeWeeklyOnline } = await import("@/lib/weeklySizeReport");
+      return NextResponse.json({ ok: true, ...(await computeWeeklyOnline(week)) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (sp.get("sizes") !== null || sp.get("group")) {
+      const { computeWeeklySizeReport } = await import("@/lib/weeklySizeReport");
+      const styles = String(sp.get("sizes") || "").split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+      return NextResponse.json({ ok: true, ...(await computeWeeklySizeReport({ weekStart: week, styles, group: sp.get("group") || "" })) }, { headers: { "Cache-Control": "no-store" } });
+    }
     const mode = sp.get("mode") === "color" ? "color" : "style";
     let data: any = sp.get("refresh") === "1" ? null : await readWeeklyCache(week).catch(() => null);
     let cache = "hit";

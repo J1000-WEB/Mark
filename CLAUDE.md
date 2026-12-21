@@ -515,6 +515,12 @@
   **2026-12-15 15시 리뷰가 팀장님·한선아님께 안 감**(소천님은 받음): 두 분 기록이 아침 8:00 daily ok에서 멈춰 있었음 — 받는 사람 목록(`카카오_수신자`) 읽기가 시트 읽기 한도(429, 그 시간 재고조사 화면·매출 가져오기 등과 겹침)로 실패하면 `.catch(() => [])`로 빈 목록이 돼 아무에게도 안 보내고 기록도 없이 끝났음.
   → `readAll`이 10·20·30초 뒤 다시 읽고 그래도 안 되면 오류(로그 E열에 "받는분 실패 …"), **재시도 크론(15:20·8:10·8:30)이 "이미 보냄"으로 건너뛸 때 오늘 이 리뷰를 못 받은 분께 저장본 요약을 다시 보냄**(`resendMissingOthers`, `onlyMissing` = 그분 마지막 기록이 "오늘 … 종류 ok"면 건너뜀, 로그 종류 "midday-받는분" 등).
   받는 분 토큰 점검·복구: GET `/api/kakao/recipients?diag=이름`(저장 토큰 확인 → 새로 받아 되는 걸 저장). 그분께만 다시 보내기 = POST `/api/kakao/recipients` {name, test:글, link:"/review?..."}. 점검: GET `/api/kakao/test?diag=1`(저장 토큰 카카오 확인), `?diag=refresh`(새로 받고 바로 확인).
+- **텔레그램(2026-12-21 소천님, `lib/telegram.ts`, `/api/telegram`)**: 카톡 "나에게 보내기"는 알림이 안 울려서 같이 보냄. 봇 **@general_so_bot**(토큰 Vercel `TELEGRAM_BOT_TOKEN`, 숫자:문자 46자 — 처음엔 콜론 앞이 빠져 "Not Found"였음).
+  받는 곳 MARK_DB `텔레그램_수신`(대화ID·이름·종류·받을알림·연결시각·마지막결과): 팀 채널 **TEAM AEDI**(채널 — 봇이 관리자여야 게시됨) = daily,weekly,midday / 소천님 1:1 = digest(아침 점검).
+  새 방 찾기 = 봇 초대 후 `/start@general_so_bot` → GET `/api/telegram?setup=1`(getUpdates). 받을 알림 POST {id, kinds}, 시험 POST {id, test, link, review:{kind,key}}. 토큰 모양 점검 `?diag=1`.
+  리뷰(`salesReview.sendSummary`) = 카톡 뒤에 **리뷰 화면 PNG + 요약 글**(`sendTelegramReview`, 같은 리뷰 한 번만 — 로그 종류 "daily-telegram" 등, 재시도 크론의 resendMissingOthers에서 못 간 것 다시). 아침 점검(`dailyDigest`) = 글 한 통("digest-telegram").
+  PNG = `/api/review/png?kind&key`(`lib/reviewPng.ts`, Vercel 함수 안 헤드리스 크롬 @sparticuz/chromium 158 + puppeteer-core 26.3, next.config에 external·tracing include — 이 함수에만 크롬 묶임, 다른 곳은 `lib/reviewPngFetch.ts`로 HTTP 호출)
+  → 찍는 화면 `/review/shot`(표만, 520px, ×2 = 1040px 폭, localStorage mark_auth로 로그인 통과, body data-shot-ready). 약 7초.
 - **2026-12-18 소천님: 한선아님 결혼 덕담**: 12/19(토) 8:01 한선아님께만 한 통(`sendWeddingWish`, GET `/api/kakao/review?kind=wedding[&dryRun=1]`, 크론 UTC 12/18 23:01·23:11 — 이미 보냈거나 12/19가 아니면 건너뜀, 로그 종류 "wedding"). 서명 "소장군 드림"(대시보드 별칭). 일회성이라 지나면 크론 두 줄은 빼도 됨.
 - 이미 구축되어 있고 **재사용 대상**: 일간매출 스냅샷 누락 알림, PIP 대용량 업로드 실패 알림
   등에서 이미 씀. 새 알림 기능 만들 때 이 인프라 그대로 재사용하면 됨.

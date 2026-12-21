@@ -46,7 +46,9 @@ export async function POST(req: Request) {
         await import("@/lib/alerts").then((m) => m.sendEmailAlert("[MARK] ERP 물류 가용재고 이상(저장 안 함)", msg)).catch(() => {});
         return NextResponse.json({ ok: false, error: msg }, { status: 400 });
       }
-      if (offSum <= 0 && totSum > 0) for (const r of rows) r[9] = n(r[10]);
+      // MARK 2026-12-21: 12/16 오후부터 가용(오프)가 전부 0이 아니라 일부 SKU만 조금(합 937장, 합계 54만) 들어와서 위 조건이 안 걸림
+      //   → 창고 가용이 거의 0으로 저장돼 출고·RT·SOW 계획 후보가 확 줄었음. 가용(오프) 합이 가용(합계)의 5% 미만이면 통합된 것으로 보고 합계를 씀.
+      if (totSum > 0 && offSum < totSum * 0.05) for (const r of rows) r[9] = n(r[10]);
     }
     const warehouseRows = rows.map((r) => [t(r[0]), t(r[2]), t(r[4]), n(r[9]), t(r[5])]);
     const onlineRows = rows.map((r) => ({

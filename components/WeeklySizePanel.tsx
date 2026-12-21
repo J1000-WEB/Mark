@@ -149,7 +149,19 @@ export default function WeeklySizePanel({ week }: { week: string }) {
                   </div>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-[11px]">
+                  {/* 2026-12-21 소천님: 컬러마다 표가 따로라 칸 폭이 제각각이었음 → 고정 폭(table-fixed + colgroup)으로 모든 표 칸을 맞춤 */}
+                  <table className="w-full min-w-[1100px] table-fixed text-[11px]">
+                    <colgroup>
+                      <col style={{ width: 56 }} />
+                      {[0, 1, 2, 3].map((i) => <col key={`s${i}`} style={{ width: 62 }} />)}
+                      <col style={{ width: 78 }} />
+                      <col style={{ width: 82 }} />
+                      <col style={{ width: 70 }} />
+                      <col style={{ width: 70 }} />
+                      <col style={{ width: 70 }} />
+                      <col style={{ width: 62 }} />
+                      <col />
+                    </colgroup>
                     <thead className="bg-white text-slate-500">
                       <tr>
                         <th className={`${TH} text-left`}>사이즈</th>
@@ -180,7 +192,7 @@ export default function WeeklySizePanel({ week }: { week: string }) {
                           <td className={TD}>{num(r.storeStock)}</td>
                           <td className={`${TD} border-l border-slate-100`}>{r.out ? `${r.out}/${r.carry}` : r.carry ? `0/${r.carry}` : ""}</td>
                           <td className={`${TD} ${rateTone(r.outRate)}`}>{pct(r.outRate)}</td>
-                          <td className="max-w-[420px] truncate px-1.5 py-1 text-slate-500" title={r.outStores.join(", ")}>
+                          <td className="truncate px-1.5 py-1 text-slate-500" title={r.outStores.join(", ")}>
                             {r.outStores.join(", ")}
                             {r.out > 0 && <span className={`ml-1 font-bold ${r.fillable ? "text-emerald-700" : "text-rose-600"}`}>{r.fillable ? `(창고로 ${r.fillable}곳 가능)` : "(창고 없음 → RT)"}</span>}
                           </td>

@@ -61,7 +61,7 @@ export function IntakeRow({
               disabled={!list.length}
               onClick={() => onSelect(isSel ? "" : selKey)}
               title={list.length ? tip : "입고 일정 없음"}
-              className={`min-h-[58px] border-r border-slate-100 p-1.5 text-left ${day.getDay() === 0 || day.getDay() === 6 ? "bg-slate-50/70" : ""} ${list.length ? "cursor-pointer hover:bg-white" : ""} ${isSel ? "ring-2 ring-inset ring-slate-900" : ""}`}
+              className={`min-h-[44px] border-r border-slate-100 px-1.5 py-1 text-left ${day.getDay() === 0 || day.getDay() === 6 ? "bg-slate-50/70" : ""} ${list.length ? "cursor-pointer hover:bg-white" : ""} ${isSel ? "ring-2 ring-inset ring-slate-900" : ""}`}
             >
               {list.length ? (
                 <div className="space-y-0.5 text-[10px] font-black leading-4">

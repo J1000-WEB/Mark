@@ -209,7 +209,7 @@ function EventBar({
 
   return (
     <div
-      className={`absolute overflow-hidden rounded-xl font-black shadow-sm ${isSow ? sowClass(sow.status) : event.category === "gcal" ? gcalClass(event.calendarName) : categoryClass(event.category)} ${isSow ? "top-0.5 h-[38px] px-2.5 py-1 text-xs" : event.category === "gcal" ? "top-0.5 h-[48px] px-2 py-1" : compact ? "top-1 h-6 px-2 py-1 text-[10px]" : `top-1 px-3 py-2 text-xs ${isLong ? "h-9" : "h-8"}`}`}
+      className={`absolute overflow-hidden rounded-xl font-black shadow-sm ${isSow ? sowClass(sow.status) : event.category === "gcal" ? gcalClass(event.calendarName) : categoryClass(event.category)} ${isSow ? "top-0.5 h-[32px] px-2.5 py-0.5 text-xs" : event.category === "gcal" ? "top-0.5 h-[42px] px-2 py-0.5" : compact ? "top-0.5 h-6 px-2 py-1 text-[10px]" : `top-0.5 h-7 px-3 py-1.5 text-xs`}`}
       style={{
         left: `${left + 4}px`,
         width: `${Math.max(compact ? 76 : 90, width)}px`,
@@ -225,7 +225,7 @@ function EventBar({
           {sow.rate > 0 && (
             <div className={`absolute inset-y-0 left-0 ${sow.status === "완료" ? "bg-orange-500" : "bg-orange-400"}`} style={{ width: `${Math.min(100, sow.rate)}%` }} />
           )}
-          <div className="relative flex h-full flex-col justify-center leading-[14px]">
+          <div className="relative flex h-full flex-col justify-center leading-[13px]">
             <div className="flex items-center gap-1 truncate">
               <span className={`shrink-0 rounded px-1 text-[9px] ${sow.status === "완료" ? "bg-orange-900 text-white" : sow.status === "진행" ? "bg-white text-orange-700" : "bg-orange-200 text-orange-800"}`}>{sow.status}</span>
               <span className="truncate">{event.displayTitle || event.title}</span>
@@ -525,16 +525,16 @@ export default function ScheduleDashboard() {
                 const isCompactRow =
                   row.key.startsWith("staff:") || row.key === "schedule";
                 const isGcal = row.key === "gcal";
-                const laneHeight = isCompactRow ? 32 : isGcal ? 54 : 44;
+                const laneHeight = isCompactRow ? 28 : isGcal ? 46 : 36; // 2026-12-21 팀장님: 행 높이 줄임
                 const rowHeight = Math.max(
-                  isCompactRow ? 42 : 58,
-                  lanes.length * laneHeight + 10,
+                  isCompactRow ? 34 : 42,
+                  lanes.length * laneHeight + 6,
                 );
 
                 return (
                   <div key={row.key} className="flex border-b border-slate-100">
                     <div
-                      className={`sticky left-0 z-20 flex w-36 shrink-0 items-center justify-between border-r border-slate-200 bg-white ${isCompactRow ? "p-2" : "p-3"} ${categorySoftClass((row as any).category || row.key)}`}
+                      className={`sticky left-0 z-20 flex w-36 shrink-0 items-center justify-between border-r border-slate-200 bg-white ${isCompactRow ? "px-2 py-1" : "px-3 py-1.5"} ${categorySoftClass((row as any).category || row.key)}`}
                     >
                       <div>
                         <p
@@ -574,8 +574,8 @@ export default function ScheduleDashboard() {
                           key={`${row.key}-lane-${laneIndex}`}
                           className="absolute left-0 right-0"
                           style={{
-                            top: `${laneIndex * laneHeight + 6}px`,
-                            height: `${isCompactRow ? 28 : isGcal ? 50 : 40}px`,
+                            top: `${laneIndex * laneHeight + 3}px`,
+                            height: `${isCompactRow ? 26 : isGcal ? 44 : 34}px`,
                           }}
                         >
                           {lane.map((event: any) => (
@@ -735,7 +735,7 @@ export default function ScheduleDashboard() {
             {/* 2026-12-17: 옆으로 넘길 때 왼쪽 구분 칸이 같이 사라지던 것 — 안쪽 폭을 타임라인 전체로(sticky가 붙어 있게) */}
             <div className="w-max min-w-full">
             <div className="sticky top-0 z-40 flex border-b border-slate-200 bg-slate-50 shadow-sm">
-              <div className="sticky left-0 z-30 w-36 shrink-0 border-r border-slate-200 bg-slate-50 p-3 text-xs font-black text-slate-500">
+              <div className="sticky left-0 z-30 flex w-36 shrink-0 items-center border-r border-slate-200 bg-slate-50 px-3 py-1 text-xs font-black text-slate-500">
                 구분
               </div>
               <div
@@ -751,10 +751,10 @@ export default function ScheduleDashboard() {
                   return (
                     <div
                       key={ymd(day)}
-                      className={`border-r border-slate-200 p-2 text-center ${isToday ? "bg-slate-900 text-white" : isWeekend ? "bg-slate-100" : "bg-white"}`}
+                      className={`border-r border-slate-200 px-2 py-1 text-center ${isToday ? "bg-slate-900 text-white" : isWeekend ? "bg-slate-100" : "bg-white"}`}
                     >
                       <p className="text-xs font-black">{displayDay(day)}</p>
-                      <p className="mt-1 text-[11px] font-bold opacity-70">
+                      <p className="text-[11px] font-bold opacity-70">
                         {dayName(day)}
                       </p>
                     </div>
@@ -767,7 +767,7 @@ export default function ScheduleDashboard() {
               {CATEGORY_ROWS_TOP.map((row: any) => renderRow(row))}
 
               <div className="flex border-b border-slate-100 bg-emerald-50/60">
-                <div className="sticky left-0 z-20 flex w-36 shrink-0 items-center border-r border-slate-200 bg-emerald-50 p-3">
+                <div className="sticky left-0 z-20 flex w-36 shrink-0 items-center border-r border-slate-200 bg-emerald-50 px-3 py-1.5">
                   <div>
                     <p className="text-sm font-black text-emerald-800">매출</p>
                     <p className="mt-1 text-[11px] font-bold text-emerald-600">핵심 오프라인</p>
@@ -797,7 +797,7 @@ export default function ScheduleDashboard() {
                       <div
                         key={`revenue-${key}`}
                         title={tooltip}
-                        className={`min-h-[58px] border-r border-emerald-100 p-2 text-center ${day.getDay() === 0 || day.getDay() === 6 ? "bg-emerald-100/40" : ""}`}
+                        className={`min-h-[46px] border-r border-emerald-100 px-1.5 py-1 text-center ${day.getDay() === 0 || day.getDay() === 6 ? "bg-emerald-100/40" : ""}`}
                       >
                         {revenue ? (
                           <>
@@ -829,7 +829,7 @@ export default function ScheduleDashboard() {
               })}
 
               <div className="flex border-b border-slate-100 bg-sky-50/60">
-                <div className="sticky left-0 z-20 flex w-36 shrink-0 items-center border-r border-slate-200 bg-sky-50 p-3">
+                <div className="sticky left-0 z-20 flex w-36 shrink-0 items-center border-r border-slate-200 bg-sky-50 px-3 py-1.5">
                   <div>
                     <p className="text-sm font-black text-sky-800">서울 날씨</p>
                     <p className="mt-1 text-[11px] font-bold text-sky-600">
@@ -858,7 +858,7 @@ export default function ScheduleDashboard() {
                       <div
                         key={`weather-${key}`}
                         title={tooltip}
-                        className={`min-h-[66px] border-r border-sky-100 p-2 text-center ${day.getDay() === 0 || day.getDay() === 6 ? "bg-sky-100/50" : ""}`}
+                        className={`min-h-[48px] border-r border-sky-100 px-1.5 py-1 text-center ${day.getDay() === 0 || day.getDay() === 6 ? "bg-sky-100/50" : ""}`}
                       >
                         {weather ? (
                           <>

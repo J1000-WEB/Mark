@@ -63,7 +63,7 @@ function heatBg(value: number, range: { min: number; max: number }): CSSProperti
 // MARK 2026-09-25: 표 전체에서 반복되는 셀 클래스 — 줄바꿈으로 행 높이가 들쭉날쭉해지는 걸
 // 막기 위해 항상 whitespace-nowrap을 쓰고, 숫자는 tabular-nums로 자릿수 폭을 고정합니다
 // ("열간격/행간격이 깨지지 않고 일정하게" 요청).
-const TD_NUM = "whitespace-nowrap px-2 py-2 text-right tabular-nums";
+const TD_NUM = "whitespace-nowrap px-2 py-1 text-right tabular-nums";
 const TH_NUM = "whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums";
 
 // MARK 2026-09-24: "이름을 짧게 줄여서 보여줄래?" 요청 — 모바일 표 폭을 줄이기 위해 매장명을
@@ -806,60 +806,60 @@ export default function StoreSalesSummaryDashboard() {
   // MARK 2026-11-02: 매장 한 줄 — 구분별 묶음 안에서 재사용
   const renderStoreRow = (s: StoreSalesSummaryRow, i: number) => (
                     <tr key={s.storeName} className={i % 2 ? "bg-slate-50" : "bg-white"}>
-                      <td className="sticky left-0 z-10 w-9 min-w-[36px] whitespace-nowrap border-t border-slate-100 bg-inherit px-2 py-2 text-center font-bold text-slate-400">
+                      <td className="sticky left-0 z-10 w-9 min-w-[36px] whitespace-nowrap border-t border-slate-100 bg-inherit px-2 py-1 text-center font-bold text-slate-400">
                         {i + 1}
                       </td>
-                      <td className="sticky left-[36px] z-10 w-px min-w-[64px] whitespace-nowrap border-t border-slate-100 bg-inherit px-3 py-2 font-black text-slate-900">
+                      <td className="sticky left-[36px] z-10 w-px min-w-[64px] whitespace-nowrap border-t border-slate-100 bg-inherit px-3 py-1 font-black text-slate-900">
                         {shortStoreName(s.storeName)}
                       </td>
 
-                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{won(s.daily.target)}</td>
+                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{won(s.daily.target)}</td>
                       <td
-                        className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums"
+                        className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums"
                         style={heatBg(s.daily.actual, heatRanges.daily)}
                       >
                         {won(s.daily.actual)}
                       </td>
                       {showAvgReceipt && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-indigo-600">{wonOrDash(s.daily.avgReceiptAmount)}</td>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.daily.prevYearAvgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-indigo-600">{wonOrDash(s.daily.avgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.daily.prevYearAvgReceiptAmount)}</td>
                         </>
                       )}
-                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{pct(s.daily.achievementRate)}</td>
-                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${growthColor(s.daily.yoyGrowthRate)}`}>
+                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{pct(s.daily.achievementRate)}</td>
+                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${growthColor(s.daily.yoyGrowthRate)}`}>
                         {growthPct(s.daily.yoyGrowthRate)}
                       </td>
                       {showYoyDetail && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.daily.prevYearAmount)}</td>
-                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${diffColor(s.daily.actual, s.daily.prevYearAmount)}`}>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.daily.prevYearAmount)}</td>
+                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${diffColor(s.daily.actual, s.daily.prevYearAmount)}`}>
                             {diffWon(s.daily.actual, s.daily.prevYearAmount)}
                           </td>
                         </>
                       )}
 
-                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{won(s.weekly.target)}</td>
+                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{won(s.weekly.target)}</td>
                       <td
-                        className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums"
+                        className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums"
                         style={heatBg(s.weekly.actual, heatRanges.weekly)}
                       >
                         {won(s.weekly.actual)}
                       </td>
                       {showAvgReceipt && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-indigo-600">{wonOrDash(s.weekly.avgReceiptAmount)}</td>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.weekly.prevYearAvgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-indigo-600">{wonOrDash(s.weekly.avgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.weekly.prevYearAvgReceiptAmount)}</td>
                         </>
                       )}
-                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{pct(s.weekly.achievementRate)}</td>
-                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${growthColor(s.weekly.yoyGrowthRate)}`}>
+                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{pct(s.weekly.achievementRate)}</td>
+                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${growthColor(s.weekly.yoyGrowthRate)}`}>
                         {growthPct(s.weekly.yoyGrowthRate)}
                       </td>
                       {showYoyDetail && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.weekly.prevYearAmount)}</td>
-                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${diffColor(s.weekly.actual, s.weekly.prevYearAmount)}`}>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.weekly.prevYearAmount)}</td>
+                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${diffColor(s.weekly.actual, s.weekly.prevYearAmount)}`}>
                             {diffWon(s.weekly.actual, s.weekly.prevYearAmount)}
                           </td>
                         </>
@@ -868,31 +868,31 @@ export default function StoreSalesSummaryDashboard() {
 
                       {customPeriod && (
                         <>
-                          <td className="border-t border-l border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right tabular-nums">{won(s.customPeriod?.target || 0)}</td>
-                          <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums">{won(s.customPeriod?.actual || 0)}</td>
+                          <td className="border-t border-l border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right tabular-nums">{won(s.customPeriod?.target || 0)}</td>
+                          <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums">{won(s.customPeriod?.actual || 0)}</td>
                           {showAvgReceipt && (
                             <>
-                              <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right tabular-nums text-indigo-600">
+                              <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right tabular-nums text-indigo-600">
                                 {wonOrDash(s.customPeriod?.avgReceiptAmount ?? null)}
                               </td>
-                              <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">
+                              <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">
                                 {wonOrDash(s.customPeriod?.prevYearAvgReceiptAmount ?? null)}
                               </td>
                             </>
                           )}
-                          <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right tabular-nums">{pct(s.customPeriod?.achievementRate ?? null)}</td>
+                          <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right tabular-nums">{pct(s.customPeriod?.achievementRate ?? null)}</td>
                           <td
-                            className={`border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${growthColor(s.customPeriod?.yoyGrowthRate ?? null)}`}
+                            className={`border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${growthColor(s.customPeriod?.yoyGrowthRate ?? null)}`}
                           >
                             {growthPct(s.customPeriod?.yoyGrowthRate ?? null)}
                           </td>
                           {showYoyDetail && (
                             <>
-                              <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">
+                              <td className="border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">
                                 {wonOrDash(s.customPeriod?.prevYearAmount ?? null)}
                               </td>
                               <td
-                                className={`border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${diffColor(s.customPeriod?.actual, s.customPeriod?.prevYearAmount)}`}
+                                className={`border-t border-blue-100 bg-blue-50/40 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${diffColor(s.customPeriod?.actual, s.customPeriod?.prevYearAmount)}`}
                               >
                                 {diffWon(s.customPeriod?.actual, s.customPeriod?.prevYearAmount)}
                               </td>
@@ -901,69 +901,69 @@ export default function StoreSalesSummaryDashboard() {
                         </>
                       )}
 
-                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{won(s.monthly.periodTarget)}</td>
+                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{won(s.monthly.periodTarget)}</td>
                       <td
-                        className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums"
+                        className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums"
                         style={heatBg(s.monthly.actual, heatRanges.monthly)}
                       >
                         {won(s.monthly.actual)}
                       </td>
                       {showAvgReceipt && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-indigo-600">{wonOrDash(s.monthly.avgReceiptAmount)}</td>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.monthly.prevYearAvgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-indigo-600">{wonOrDash(s.monthly.avgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.monthly.prevYearAvgReceiptAmount)}</td>
                         </>
                       )}
-                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{pct(s.monthly.achievementRate)}</td>
-                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${growthColor(s.monthly.yoyGrowthRate)}`}>
+                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{pct(s.monthly.achievementRate)}</td>
+                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${growthColor(s.monthly.yoyGrowthRate)}`}>
                         {growthPct(s.monthly.yoyGrowthRate)}
                       </td>
                       {showYoyDetail && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.monthly.prevYearAmount)}</td>
-                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${diffColor(s.monthly.actual, s.monthly.prevYearAmount)}`}>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.monthly.prevYearAmount)}</td>
+                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${diffColor(s.monthly.actual, s.monthly.prevYearAmount)}`}>
                             {diffWon(s.monthly.actual, s.monthly.prevYearAmount)}
                           </td>
                         </>
                       )}
 
-                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{won(s.prevMonth.target)}</td>
-                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums">{won(s.prevMonth.actual)}</td>
+                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{won(s.prevMonth.target)}</td>
+                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums">{won(s.prevMonth.actual)}</td>
                       {showAvgReceipt && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-indigo-600">{wonOrDash(s.prevMonth.avgReceiptAmount)}</td>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.prevMonth.prevYearAvgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-indigo-600">{wonOrDash(s.prevMonth.avgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.prevMonth.prevYearAvgReceiptAmount)}</td>
                         </>
                       )}
-                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{pct(s.prevMonth.achievementRate)}</td>
-                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${growthColor(s.prevMonth.yoyGrowthRate)}`}>
+                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{pct(s.prevMonth.achievementRate)}</td>
+                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${growthColor(s.prevMonth.yoyGrowthRate)}`}>
                         {growthPct(s.prevMonth.yoyGrowthRate)}
                       </td>
                       {showYoyDetail && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.prevMonth.prevYearAmount)}</td>
-                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${diffColor(s.prevMonth.actual, s.prevMonth.prevYearAmount)}`}>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.prevMonth.prevYearAmount)}</td>
+                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${diffColor(s.prevMonth.actual, s.prevMonth.prevYearAmount)}`}>
                             {diffWon(s.prevMonth.actual, s.prevMonth.prevYearAmount)}
                           </td>
                         </>
                       )}
 
-                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{won(s.annual.ytdTarget)}</td>
-                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums">{won(s.annual.ytdActual)}</td>
+                      <td className="border-t border-l border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{won(s.annual.ytdTarget)}</td>
+                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums">{won(s.annual.ytdActual)}</td>
                       {showAvgReceipt && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-indigo-600">{wonOrDash(s.annual.avgReceiptAmount)}</td>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.annual.prevYearAvgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-indigo-600">{wonOrDash(s.annual.avgReceiptAmount)}</td>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.annual.prevYearAvgReceiptAmount)}</td>
                         </>
                       )}
-                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums">{pct(s.annual.achievementRate)}</td>
-                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${growthColor(s.annual.yoyGrowthRate)}`}>
+                      <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums">{pct(s.annual.achievementRate)}</td>
+                      <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${growthColor(s.annual.yoyGrowthRate)}`}>
                         {growthPct(s.annual.yoyGrowthRate)}
                       </td>
                       {showYoyDetail && (
                         <>
-                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right tabular-nums text-purple-600">{wonOrDash(s.annual.prevYearAmount)}</td>
-                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-2 text-right font-bold tabular-nums ${diffColor(s.annual.ytdActual, s.annual.prevYearAmount)}`}>
+                          <td className="border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right tabular-nums text-purple-600">{wonOrDash(s.annual.prevYearAmount)}</td>
+                          <td className={`border-t border-slate-100 whitespace-nowrap px-2 py-1 text-right font-bold tabular-nums ${diffColor(s.annual.ytdActual, s.annual.prevYearAmount)}`}>
                             {diffWon(s.annual.ytdActual, s.annual.prevYearAmount)}
                           </td>
                         </>
@@ -1208,13 +1208,13 @@ export default function StoreSalesSummaryDashboard() {
               <table className="w-full border-collapse text-xs" style={{ minWidth: tableMinWidth }}>
                 <thead className="sticky top-0 z-20">
                   <tr className="bg-slate-900 text-white">
-                    <th rowSpan={2} className="sticky left-0 z-30 w-9 min-w-[36px] whitespace-nowrap bg-slate-900 px-2 py-2 text-center font-black">
+                    <th rowSpan={2} className="sticky left-0 z-30 w-9 min-w-[36px] whitespace-nowrap bg-slate-900 px-2 py-1 text-center font-black">
                       #
                     </th>
                     {/* MARK 2026-09-24: "구분 열은 지워달라(어차피 정렬순서로 알 수 있으니까)"
                         요청으로 구분(로드샵/백화점 등) 열을 없앴습니다 — 소계 줄 라벨에 구분명을
                         같이 넣어서 정보는 유지합니다. */}
-                    <th rowSpan={2} className="sticky left-[36px] z-30 w-px min-w-[64px] whitespace-nowrap bg-slate-900 px-3 py-2 text-left font-black">
+                    <th rowSpan={2} className="sticky left-[36px] z-30 w-px min-w-[64px] whitespace-nowrap bg-slate-900 px-3 py-1 text-left font-black">
                       매장명
                     </th>
                     <PeriodHeaderGroup title="일간" />
@@ -1236,7 +1236,7 @@ export default function StoreSalesSummaryDashboard() {
                 <tbody>
                   {totalRow && (
                     <tr className="bg-amber-50/80 ring-1 ring-inset ring-amber-200">
-                      <td className="sticky left-0 z-10 w-9 min-w-[36px] whitespace-nowrap border-t border-slate-200 bg-amber-50 px-1 py-2 text-center">
+                      <td className="sticky left-0 z-10 w-9 min-w-[36px] whitespace-nowrap border-t border-slate-200 bg-amber-50 px-1 py-1 text-center">
                         {groupFilter === "전체" && subtotalRows.length > 0 ? (
                           <button
                             type="button"
@@ -1250,7 +1250,7 @@ export default function StoreSalesSummaryDashboard() {
                           <span className="font-black text-slate-400">-</span>
                         )}
                       </td>
-                      <td className="sticky left-[36px] z-10 w-px min-w-[64px] whitespace-nowrap border-t border-slate-200 bg-amber-50 px-3 py-2 font-black text-slate-900">
+                      <td className="sticky left-[36px] z-10 w-px min-w-[64px] whitespace-nowrap border-t border-slate-200 bg-amber-50 px-3 py-1 font-black text-slate-900">
                         {totalRow.storeName}
                       </td>
                       <AggRowCells row={totalRow} bg="bg-amber-50/60" />
@@ -1264,7 +1264,7 @@ export default function StoreSalesSummaryDashboard() {
                         return (
                           <Fragment key={`grp-${group}`}>
                             <tr className="bg-sky-50/70 ring-1 ring-inset ring-sky-100">
-                              <td className="sticky left-0 z-10 w-9 min-w-[36px] whitespace-nowrap border-t border-slate-200 bg-sky-50 px-1 py-2 text-center">
+                              <td className="sticky left-0 z-10 w-9 min-w-[36px] whitespace-nowrap border-t border-slate-200 bg-sky-50 px-1 py-1 text-center">
                                 <button
                                   type="button"
                                   onClick={() => toggleGroup(group)}
@@ -1274,7 +1274,7 @@ export default function StoreSalesSummaryDashboard() {
                                   {collapsed ? "+" : "−"}
                                 </button>
                               </td>
-                              <td className="sticky left-[36px] z-10 w-px min-w-[64px] whitespace-nowrap border-t border-slate-200 bg-sky-50 px-3 py-2 font-black text-slate-900">
+                              <td className="sticky left-[36px] z-10 w-px min-w-[64px] whitespace-nowrap border-t border-slate-200 bg-sky-50 px-3 py-1 font-black text-slate-900">
                                 {row.storeName} <span className="text-[10px] font-bold text-slate-400">({groupStores.length})</span>
                               </td>
                               <AggRowCells row={row} bg="bg-sky-50/50" />

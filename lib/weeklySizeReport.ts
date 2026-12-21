@@ -55,9 +55,18 @@ export async function computeWeeklySizeReport(opts: { weekStart: string; styles?
   const weekIdx = new Map<string, number>();
   weeks.forEach((w, i) => [0, 1, 2, 3, 4, 5, 6].forEach((d) => weekIdx.set(addDays(w, d), i)));
 
+  // 재고 스냅샷 읽기가 시트 읽기 한도(429)로 빈 결과가 되면 "전부 결품 100%"로 보임(첫 시험 때 실제로 겪음) → 다시 읽고, 그래도 없으면 오류
+  const readWh = async () => {
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 8000 * i));
+      const w = await readWarehouseStockSnapshot().catch(() => ({ rows: [] as any[], meta: null }));
+      if (w.rows.length) return w;
+    }
+    throw new Error("창고 가용재고를 읽지 못했어요(시트 읽기 한도) — 잠시 뒤 다시 조회해 주세요.");
+  };
   const [snap, wh, sales, summary, master] = await Promise.all([
-    readStoreStockSnapshot(),
-    readWarehouseStockSnapshot(),
+    readStoreStockSnapshot({ strict: true }),
+    readWh(),
     readOfflineSalesRows(dates, { online: true, maxGap: 40 }),
     readSalesSummarySnapshot().catch(() => ({ rows: [] as any[] })),
     loadChannelMaster().catch(() => new Map()),
@@ -125,6 +134,7 @@ export async function computeWeeklySizeReport(opts: { weekStart: string; styles?
     getSku(st, co, normSize(r.size)).s.online[wi] += Number(r.qty) || 0;
   }
 
+  if (!snapStoresMatched.size && snap.rows.length < 1000) throw new Error("매장 재고를 읽지 못했어요 — 잠시 뒤 다시 조회해 주세요.");
   // 정리 + 결품
   const outColors = [...colors.values()]
     .map((c) => {

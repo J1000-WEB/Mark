@@ -74,6 +74,32 @@ export async function readSpecialOfferSheet() {
   const completedCol = findColumn(header, ["완료유무", "완료"], 6);
   const resultCol = findColumn(header, ["실적"], 17);
 
+  // MARK 2026-12-21 소천님: 2027년 1월 행사가 시트에 2026-01-…로 적혀(연도 칸은 2027, 날짜만 해가 안 바뀜) 지난 행사로 보여
+  // SOW 계획·캘린더에 안 나왔음. 세부일정은 위에서 아래로 날짜순으로 쌓이니, 앞 줄들의 가장 늦은 시작일보다 200일 넘게
+  // 이른 날짜는 해를 하나 올려서 읽음(시작·종료 같이). 시트 자체는 안 고침 — 읽을 때만.
+  const yearFixed: any[] = [];
+  let maxStart = "";
+  for (let i = headerRowIdx + 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) continue;
+    const s0 = parseDate(row[startCol]);
+    if (!/^20[2-3]\d-\d{2}-\d{2}$/.test(s0)) continue;
+    let s1 = s0;
+    let shift = 0;
+    while (maxStart && shift < 2 && Date.parse(`${s1}T00:00:00Z`) < Date.parse(`${maxStart}T00:00:00Z`) - 200 * 86400000) {
+      shift++;
+      s1 = `${Number(s1.slice(0, 4)) + 1}${s1.slice(4)}`;
+    }
+    if (shift) {
+      const e0 = parseDate(row[endCol]);
+      row[startCol] = s1;
+      if (/^20[2-3]\d-\d{2}-\d{2}$/.test(e0)) row[endCol] = `${Number(e0.slice(0, 4)) + shift}${e0.slice(4)}`;
+      yearFixed.push({ row: i + 1, store: text(row[storeCol]), from: s0, to: s1 });
+    }
+    if (!maxStart || s1 > maxStart) maxStart = s1;
+  }
+  debug.yearFixed = yearFixed;
+
   debug.headerRowIdx = headerRowIdx;
   debug.storeCol = storeCol;
   debug.startCol = startCol;

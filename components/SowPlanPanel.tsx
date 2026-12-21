@@ -4,6 +4,7 @@
 // 매출 예측 = 그 점포 행사 전 8주 같은 요일 평균 × 과거 SOW 증가율(같은 점포 행사가 있으면 그 점포 쪽으로 가중) → 투입 목표 = 예측(또는 목표) × 2배.
 // 매대 1대 20 바코드 · 행거 1대 8 바코드(아우터는 행거, 나머지 매대), 바코드당 5장(창고 가용(오프)이 적으면 있는 만큼), 계절 맞는 이월만.
 // 순위 = 최근 120일 SOW 행사 기간 판매(전 점포) → 최근 28일 오프라인 판매 → 창고 가용. 결과는 출고업로드 엑셀로.
+// 2026-12-21: 순위 = 과거 판매 점수(이 점포 SOW ×2·전 점포 SOW(작년 같은 시기 포함)·작년 같은 기간·최근 28일), 수량 = 판매 비율대로(바코드당 최소 2~최대 20).
 import { useEffect, useMemo, useState } from "react";
 import { downloadSowSummaryExcel } from "@/lib/sowSummaryExcel";
 import ProductThumb from "@/components/ProductThumb";
@@ -17,7 +18,7 @@ const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slic
 export default function SowPlanPanel() {
   const [events, setEvents] = useState<any[]>([]);
   const [id, setId] = useState("");
-  const [opt, setOpt] = useState({ basis: "forecast", ratio: 1.75, perSku: 5, maxPerSku: 20, deskSku: 20, hangerSku: 8, desks: "", hangers: "", shipRound: "1", layout: "sku", tol: 20 });
+  const [opt, setOpt] = useState({ basis: "forecast", ratio: 1.75, perSku: 2, maxPerSku: 20, deskSku: 20, hangerSku: 8, desks: "", hangers: "", shipRound: "1", layout: "sku", tol: 20 });
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -72,8 +73,8 @@ export default function SowPlanPanel() {
     const wb = XLSX.utils.book_new();
     const up = [["채널", "바코드", "출고차수", "의뢰수량", "대분류", "비고"], ...data.upload.map((r: any) => [r.채널, r.바코드, opt.shipRound || r.출고차수, r.의뢰수량, r.대분류, r.비고])];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(up), "출고업로드");
-    const det = [["구분", "품번", "품명", "칼라", "칼라명", "품목", "복종", "시즌", "사이즈", "바코드", "투입수량", "기초", "추가", "창고가용(오프)", "매장재고", "현재 판매가", "행사가", "투입금액(행사가)", "과거SOW판매(품번칼라)", "최근28일판매(품번칼라)"]];
-    for (const p of data.picked) for (const k of p.skus) det.push([p.slot === "hanger" ? "행거" : "매대", p.style, p.name, p.color, p.colorName, p.cat, p.bok, p.season, k.size, k.barcode, k.qty, k.baseQty, k.qty - k.baseQty, k.avail, k.storeStock, k.price, k.val, k.qty * (k.val || k.price), p.sowQty, p.recentQty]);
+    const det = [["구분", "품번", "품명", "칼라", "칼라명", "품목", "복종", "시즌", "사이즈", "바코드", "투입수량", "기초", "추가", "창고가용(오프)", "매장재고", "현재 판매가", "행사가", "투입금액(행사가)", "이점포SOW판매", "과거SOW판매(품번칼라)", "작년같은기간판매", "최근28일판매(품번칼라)", "사이즈비율기준"]];
+    for (const p of data.picked) for (const k of p.skus) det.push([p.slot === "hanger" ? "행거" : "매대", p.style, p.name, p.color, p.colorName, p.cat, p.bok, p.season, k.size, k.barcode, k.qty, k.baseQty, k.qty - k.baseQty, k.avail, k.storeStock, k.price, k.val, k.qty * (k.val || k.price), p.storeSowQty, p.sowQty, p.lyQty, p.recentQty, p.sizeBasis]);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), "투입상세");
     const fc = [["날짜", "요일", "기준선(8주 같은요일 평균)", "예측"], ...data.forecast.days.map((d: any) => [d.date, DOW[d.dow], Math.round(d.base), Math.round(d.forecast)])];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(fc), "매출예측");
@@ -110,7 +111,7 @@ export default function SowPlanPanel() {
             <span className="text-slate-400">행거</span>
             <input className={inp} placeholder={ev ? String(ev.hangers) : ""} value={opt.hangers} onChange={(e) => setOpt({ ...opt, hangers: e.target.value })} />대 ×
             <input className={inp} type="number" value={opt.hangerSku} onChange={(e) => setOpt({ ...opt, hangerSku: Number(e.target.value) })} />바코드
-            <span className="text-slate-400">바코드당</span>
+            <span className="text-slate-400">바코드당 최소</span>
             <input className={inp} type="number" value={opt.perSku} onChange={(e) => setOpt({ ...opt, perSku: Number(e.target.value) })} />장
             <span className="text-slate-400" title="투입 목표를 채우려고 수량을 더 얹을 때 바코드 하나에 넣는 최대 장수">최대</span>
             <input className={inp} type="number" value={opt.maxPerSku} onChange={(e) => setOpt({ ...opt, maxPerSku: Number(e.target.value) })} />장
@@ -139,7 +140,7 @@ export default function SowPlanPanel() {
           )}
         </div>
         <p className="mt-2 text-[11px] text-slate-400">
-          매대 1대 = {opt.deskSku} 바코드, 행거 1대 = {opt.hangerSku} 바코드(아우터는 행거, 나머지는 매대), 바코드당 {opt.perSku}장 = 기초 재고(창고 가용이 적으면 있는 만큼), 투입 목표(행사가 기준 — 실제 나올 매출)에 못 미치면 같은 바코드에 수량을 더 얹음(파란 +숫자, 바코드당 최대 {opt.maxPerSku}장) · 계절 맞는 이월만(러닝(신품번 5~8과 그 구품번)·ACC·기타·SHOES·SWIM 제외) ·
+          매대 1대 = {opt.deskSku} 바코드, 행거 1대 = {opt.hangerSku} 바코드(아우터는 행거, 나머지는 매대), 순서 = 과거 판매 점수(이 점포 지난 SOW 판매 ×2 + 전 점포 SOW 판매(최근 120일·작년 같은 시기) + 작년 같은 기간 판매 + 최근 28일 판매, 점포·하루당으로 맞춤), 수량 = 투입 목표(행사가 기준)를 과거 판매 비율(품번칼라 점수 × 사이즈 비율)대로 나눔 — 바코드당 최소 {opt.perSku}장(기초)~최대 {opt.maxPerSku}장·창고 가용까지, 파란 +숫자 = 판매 비율로 더 얹은 장수 · 계절 맞는 이월만(러닝(신품번 5~8과 그 구품번)·ACC·기타·SHOES·SWIM 제외) ·
           순위 = 최근 120일 SOW 행사 판매 → 최근 28일 오프라인 판매 → 창고 가용
         </p>
       </div>
@@ -166,7 +167,7 @@ export default function SowPlanPanel() {
             </div>
             {data.plan.amt < data.goalAmt * 0.95 && (
               <p className="mt-2 text-xs font-bold text-rose-600">
-                ⚠ 기초 재고에 수량을 더 얹어도(바코드당 최대 {data.capacity.maxPerSku}장·창고 가용까지) 투입 목표의 {Math.round((data.plan.amt / Math.max(1, data.goalAmt)) * 100)}%까지만 채웠어요 — 매대·행거를 늘리거나 배수를 조정해 보세요.
+                ⚠ 판매 비율대로 수량을 늘려도(바코드당 최대 {data.capacity.maxPerSku}장·창고 가용까지) 투입 목표의 {Math.round((data.plan.amt / Math.max(1, data.goalAmt)) * 100)}%까지만 채웠어요 — 매대·행거를 늘리거나 배수를 조정해 보세요.
               </p>
             )}
 
@@ -236,7 +237,9 @@ export default function SowPlanPanel() {
                         <th className="px-1 text-right">투입</th>
                         <th className="px-1 text-right" title="투입 수량 × 행사가(실제 나올 매출)">금액(행사가)</th>
                         <th className="px-1 text-right" title="현재가(PIP 판매가) → 행사가 제안(현재가 대비 할인율)">행사가 제안</th>
-                        <th className="px-1 text-right" title="최근 120일 SOW 행사 기간 판매(전 점포)">SOW판매</th>
+                        <th className="px-1 text-right" title="이 점포 지난 SOW 행사 기간 판매(최근 120일 + 작년 같은 시기)">이점포SOW</th>
+                        <th className="px-1 text-right" title="전 점포 지난 SOW 행사 기간 판매(최근 120일 + 작년 같은 시기 ±45일)">SOW판매</th>
+                        <th className="px-1 text-right" title="작년 같은 기간(행사일 −364일 ±7일) 오프라인 판매">작년판매</th>
                         <th className="px-1 text-right" title="최근 28일 오프라인 판매">28일판매</th>
                       </tr>
                     </thead>
@@ -258,7 +261,7 @@ export default function SowPlanPanel() {
                           <td className="px-1">
                             <div className="flex flex-wrap gap-1">
                               {p.skus.map((k: any) => (
-                                <span key={k.size} className={`rounded border px-1 ${k.qty < data.capacity.perSku ? "border-amber-300 bg-amber-50" : "border-slate-200"}`} title={`바코드 ${k.barcode} · 매장재고 ${k.storeStock}`}>
+                                <span key={k.size} className={`rounded border px-1 ${k.qty < Math.min(5, data.capacity.maxPerSku) ? "border-amber-300 bg-amber-50" : "border-slate-200"}`} title={`바코드 ${k.barcode} · 매장재고 ${k.storeStock}`}>
                                   {k.size} <b>{k.baseQty}</b>{k.qty > k.baseQty && <b className="text-blue-600">+{k.qty - k.baseQty}</b>}<span className="text-slate-400">({k.avail})</span>
                                 </span>
                               ))}
@@ -270,8 +273,10 @@ export default function SowPlanPanel() {
                             <span className="text-slate-400 line-through">{won(p.current || p.consumer)}</span> <b className="text-rose-600">{won(p.sowPrice)}</b>
                             {p.discount != null && <span className="text-slate-400"> ({Math.round(p.discount * 100)}%)</span>}
                           </td>
+                          <td className="px-1 text-right tabular-nums">{p.storeSowQty || "-"}</td>
                           <td className="px-1 text-right tabular-nums">{p.sowQty || "-"}</td>
-                          <td className="px-1 text-right tabular-nums">{p.recentQty || "-"}</td>
+                          <td className="px-1 text-right tabular-nums">{p.lyQty || "-"}</td>
+                          <td className="px-1 text-right tabular-nums" title={`사이즈 비율: ${p.sizeBasis || ""}`}>{p.recentQty || "-"}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -715,7 +715,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
   // ---- 진열 용량
   const desks = o.desks ?? ev.desks;
   const hangers = o.hangers ?? ev.hangers;
-  const deskSku = o.deskSku || 20, hangerSku = o.hangerSku || 8, perSku = o.perSku || 5, maxPerSku = Math.max(perSku, o.maxPerSku || 20);
+  const deskSku = o.deskSku || 20, hangerSku = o.hangerSku || 8, perSku = o.perSku || 2, maxPerSku = Math.max(perSku, o.maxPerSku || 20);
   const cap = { desk: desks * deskSku, hanger: hangers * hangerSku };
 
   // ---- 후보: 창고 가용(오프) 있는 바코드 중 "행사 시작일 기준 이월 + 지금 계절에 맞는 시즌"
@@ -757,73 +757,128 @@ export async function buildSowPlan(o: SowPlanOpts) {
     for (const k of g.skus) k.val = sg.price || k.price;
   }
 
-  // ---- 순위: 과거 SOW(최근 120일) 행사 기간 판매 수량(전 점포) → 최근 28일 오프라인 판매 → 창고 가용
-  const recentEvents = all.filter((e) => e.end < today && e.start >= addDays(today, -120));
-  const sowDates = new Set<string>();
-  for (const e of recentEvents) dateRange(e.start, e.end).forEach((d) => sowDates.add(d));
-  const recent28 = dateRange(addDays(today, -28), addDays(today, -1));
+  // ---- 순위(2026-12-21 소천님: 과거 판매를 더 반영): 품번칼라마다 "점포·하루당 판매"로 맞춘 점수
+  //   ① 이 점포의 지난 SOW 기간 판매 ×2  ② 전 점포 지난 SOW 기간 판매(최근 120일 + 작년 같은 시기 ±45일 행사)
+  //   ③ 작년 같은 기간(행사일 −364일 ±7일) 오프라인 판매  ④ 최근 28일 오프라인 판매  → 합이 큰 순(같으면 창고 가용 많은 순)
+  //   예전엔 ① 없이 ②(최근 120일만) → ④ 순서로만 정렬해서, 겨울 이월은 여름·가을 행사 기록이 거의 0이라 ④가 사실상 순서를 정했음.
+  const lyFrom = addDays(ev.start, -364 - 45), lyTo = addDays(ev.end, -364 + 45);
+  const recentEvents = all.filter((e) => e.id !== ev.id && e.end < today && (e.start >= addDays(today, -120) || (e.start >= lyFrom && e.start <= lyTo)));
+  const myCode = m?.code || "";
   const codeOfEvent = new Map<string, Set<string>>(); // 날짜 → 그날 SOW 중이던 채널코드
+  let sowStoreDays = 0, mySowDays = 0;
   for (const e of recentEvents) {
     const c = match(e.store)?.code;
     if (!c) continue;
-    for (const d of dateRange(e.start, e.end)) (codeOfEvent.get(d) || codeOfEvent.set(d, new Set()).get(d)!).add(c);
+    for (const d of dateRange(e.start, e.end)) {
+      const set = codeOfEvent.get(d) || codeOfEvent.set(d, new Set()).get(d)!;
+      if (set.has(c)) continue;
+      set.add(c);
+      sowStoreDays++;
+      if (c === myCode) mySowDays++;
+    }
   }
-  const { rows: hist } = await readArchivedSales([...new Set([...sowDates, ...recent28])].sort(), { maxGap: 60 });
-  const sowQty = new Map<string, number>(), recQty = new Map<string, number>();
-  const r28 = new Set(recent28);
+  const recent28 = dateRange(addDays(today, -28), addDays(today, -1));
+  const lyDates = dateRange(addDays(ev.start, -364 - 7), addDays(ev.end, -364 + 7)).filter((d) => d < today);
+  const { rows: hist } = await readArchivedSales([...new Set([...codeOfEvent.keys(), ...recent28, ...lyDates])].sort(), { maxGap: 60 });
+  const r28 = new Set(recent28), lySet = new Set(lyDates);
+  const sowQty = new Map<string, number>(), myQty = new Map<string, number>(), lyQty = new Map<string, number>(), recQty = new Map<string, number>();
+  const sizeQty = new Map<string, number>(); // 품번|칼라|사이즈 → 위 기간들 판매 합(사이즈 비율용)
+  const catSize = new Map<string, number>(); // 품목|사이즈 → 판매(품번칼라 기록이 적을 때 쓰는 품목 사이즈 비율)
+  const recStores = new Set<string>(), lyStores = new Set<string>();
+  const addTo = (mp: Map<string, number>, k: string, v: number) => mp.set(k, (mp.get(k) || 0) + v);
   for (const r of hist) {
     if (r.team !== "오프라인팀") continue;
+    const q = Number(r.qty) || 0;
+    const ch = String(r.channelCode);
+    if (r28.has(r.date)) recStores.add(ch);
+    if (lySet.has(r.date)) lyStores.add(ch);
     const k = `${up(r.styleCode)}|${up(r.colorCode)}`;
-    if (!groups.has(k)) continue;
-    if (codeOfEvent.get(r.date)?.has(String(r.channelCode))) sowQty.set(k, (sowQty.get(k) || 0) + (Number(r.qty) || 0));
-    if (r28.has(r.date)) recQty.set(k, (recQty.get(k) || 0) + (Number(r.qty) || 0));
+    const g = groups.get(k);
+    if (!g) continue;
+    let used = false;
+    if (codeOfEvent.get(r.date)?.has(ch)) { addTo(sowQty, k, q); used = true; if (ch === myCode) addTo(myQty, k, q); }
+    if (lySet.has(r.date)) { addTo(lyQty, k, q); used = true; }
+    if (r28.has(r.date)) { addTo(recQty, k, q); used = true; }
+    if (used) {
+      const sz = normSize(r.size);
+      addTo(sizeQty, `${k}|${sz}`, q);
+      addTo(catSize, `${up(g.cat)}|${sz}`, q);
+    }
   }
+  const per = (q: number, base: number) => (base > 0 ? q / base : 0);
   const ranked = [...groups.entries()]
-    .map(([k, g]) => ({ k, g, sow: sowQty.get(k) || 0, rec: recQty.get(k) || 0 }))
-    .sort((a, b) => b.sow - a.sow || b.rec - a.rec || b.g.avail - a.g.avail);
+    .map(([k, g]) => {
+      const sow = sowQty.get(k) || 0, mine = myQty.get(k) || 0, ly = lyQty.get(k) || 0, rec = recQty.get(k) || 0;
+      const score = 2 * per(mine, mySowDays) + per(sow, sowStoreDays) + per(ly, lyDates.length * Math.max(1, lyStores.size)) + per(rec, 28 * Math.max(1, recStores.size));
+      return { k, g, sow, mine, ly, rec, score };
+    })
+    .sort((a, b) => b.score - a.score || b.g.avail - a.g.avail);
 
-  // ---- 채우기: 매대·행거 칸(바코드 수)이 남고 투입 금액이 목표(×배수)에 못 미치는 동안
+  // ---- 고르기: 매대·행거 칸(바코드 수)이 남고 투입 금액이 목표(×배수)에 못 미치는 동안(고를 때는 바코드당 5장으로 어림)
+  const SEL_QTY = 5;
   const used = { desk: 0, hanger: 0 };
   let amt = 0, qty = 0;
   const picked: any[] = [];
   // 행거(아우터)를 먼저 칸만큼 채우고, 매대는 투입 목표 금액까지(칸이 남으면 남은 대로)
   const order = [...ranked.filter((x) => x.g.slot === "hanger"), ...ranked.filter((x) => x.g.slot === "desk")];
+  let est = 0;
   for (const x of order) {
     const slot = x.g.slot;
-    if (slot === "desk" && amt >= goalAmt && goalAmt > 0) break;
+    if (slot === "desk" && est >= goalAmt && goalAmt > 0) break;
     const skus = x.g.skus.sort((a, b) => a.size.localeCompare(b.size, "en", { numeric: true }));
     if (used[slot] + skus.length > cap[slot]) continue;
     used[slot] += skus.length;
-    const a = skus.reduce((s, k) => s + k.qty * k.val, 0);
-    const q = skus.reduce((s, k) => s + k.qty, 0);
-    amt += a;
-    qty += q;
-    picked.push({ ...x.g, skus, sowQty: x.sow, recentQty: x.rec, qty: q, amt: a, curAmt: skus.reduce((s, k) => s + k.qty * k.price, 0), consumerAmt: skus.reduce((s, k) => s + k.qty * k.consumer, 0) });
+    est += skus.reduce((s, k) => s + Math.min(SEL_QTY, k.avail) * (k.val || k.price), 0);
+    picked.push({ ...x.g, skus, score: x.score, sowQty: x.sow, storeSowQty: x.mine, lyQty: x.ly, recentQty: x.rec, qty: 0, amt: 0, curAmt: 0, consumerAmt: 0 });
     if (used.desk >= cap.desk && used.hanger >= cap.hanger) break;
   }
-  // 2026-11-24 소천님: 칸×바코드당 장수 = 기초 재고. 그래도 투입 목표(행사가 기준, 2026-12-03)에 못 미치면 같은 바코드를 유지한 채
-  // 수량을 1장씩 더 얹음(순위 높은 품번칼라부터 돌아가며, 창고 가용·바코드당 최대 장수(기본 20)까지).
-  const baseAmt = amt, baseQtySum = qty;
-  if (goalAmt > 0 && amt < goalAmt) {
-    let progressed = true;
-    while (amt < goalAmt && progressed) {
-      progressed = false;
-      for (const p of picked) {
-        for (const k of p.skus as Sku[]) {
-          if (amt >= goalAmt) break;
-          if (k.qty >= Math.min(k.avail, maxPerSku) || !k.val) continue;
-          k.qty += 1;
-          p.qty += 1;
-          p.amt += k.val;
-          p.curAmt += k.price;
-          p.consumerAmt += k.consumer;
-          amt += k.val;
-          qty += 1;
-          progressed = true;
-        }
-        if (amt >= goalAmt) break;
-      }
-    }
+
+  // ---- 수량(2026-12-21 소천님): 바코드마다 똑같은 장수가 아니라 과거 판매 비율대로 나눔
+  //   바코드 몫 = 품번칼라 점수 × 사이즈 비율(그 품번칼라 판매 6장↑면 자기 사이즈 비율, 아니면 같은 품목 사이즈 비율, 그것도 없으면 똑같이)
+  //   투입 목표(행사가 기준)에 맞춰 전체 장수를 정하고, 바코드당 최소(기본 2장) ~ 최대(기본 20장)·창고 가용 안에서 반올림.
+  //   기초 = 최소 장수, 추가 = 판매 비율로 더 얹은 장수(화면 파란 +숫자).
+  const minQ = Math.max(1, perSku);
+  const scores = picked.map((p) => p.score).filter((x) => x > 0).sort((a, b) => a - b);
+  const floorScore = scores.length ? scores[Math.floor(scores.length / 2)] * 0.2 : 1; // 기록 없는 품번칼라도 조금은 몫을 받게
+  const weights: { k: Sku; w: number; lo: number; hi: number }[] = [];
+  for (const p of picked) {
+    const key = `${p.style}|${p.color}`;
+    const own = p.skus.map((k: Sku) => sizeQty.get(`${key}|${k.size}`) || 0);
+    const ownTot = own.reduce((a: number, b: number) => a + b, 0);
+    const cat = p.skus.map((k: Sku) => catSize.get(`${up(p.cat)}|${k.size}`) || 0);
+    const catTot = cat.reduce((a: number, b: number) => a + b, 0);
+    const n = p.skus.length;
+    p.sizeBasis = ownTot >= 6 ? "품번칼라" : catTot > 0 ? "품목" : "같게";
+    p.skus.forEach((k: Sku, i: number) => {
+      const share = ownTot >= 6 ? (own[i] + 0.5) / (ownTot + 0.5 * n) : catTot > 0 ? (cat[i] + 0.5) / (catTot + 0.5 * n) : 1 / n;
+      const hi = Math.min(k.avail, maxPerSku);
+      weights.push({ k, w: (p.score + floorScore) * share, lo: Math.min(minQ, hi), hi });
+    });
+  }
+  const sumW = weights.reduce((a, x) => a + x.w, 0) || 1;
+  const allocAt = (Q: number) => weights.reduce((s, x) => s + Math.max(x.lo, Math.min(x.hi, Math.round((Q * x.w) / sumW))) * (x.k.val || x.k.price), 0);
+  let Q = 0;
+  if (goalAmt > 0) {
+    let lo = 0, hi = weights.reduce((a, x) => a + x.hi, 0) * 4 + 1;
+    for (let it = 0; it < 50; it++) { const mid = (lo + hi) / 2; if (allocAt(mid) < goalAmt) lo = mid; else hi = mid; }
+    Q = hi;
+  } else {
+    Q = weights.length * SEL_QTY;
+  }
+  for (const x of weights) {
+    x.k.qty = Math.max(x.lo, Math.min(x.hi, Math.round((Q * x.w) / sumW)));
+    x.k.baseQty = x.lo;
+  }
+  let baseAmt = 0, baseQtySum = 0;
+  for (const p of picked) {
+    p.qty = p.skus.reduce((s: number, k: Sku) => s + k.qty, 0);
+    p.amt = p.skus.reduce((s: number, k: Sku) => s + k.qty * (k.val || k.price), 0);
+    p.curAmt = p.skus.reduce((s: number, k: Sku) => s + k.qty * k.price, 0);
+    p.consumerAmt = p.skus.reduce((s: number, k: Sku) => s + k.qty * k.consumer, 0);
+    amt += p.amt;
+    qty += p.qty;
+    baseQtySum += p.skus.reduce((s: number, k: Sku) => s + k.baseQty, 0);
+    baseAmt += p.skus.reduce((s: number, k: Sku) => s + k.baseQty * (k.val || k.price), 0);
   }
   picked.sort((a, b) => (a.slot === b.slot ? 0 : a.slot === "hanger" ? -1 : 1));
   const store = m;
@@ -888,7 +943,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     summary: buildSowSummary(picked, ev, { desks, hangers }, ref.getFullYear()),
     candidates: ranked.length,
     upload,
-    inputs: { warehouse: (wh as any).meta?.uploadedAt || "", storeStock: (storeStock as any).meta?.uploadedAt || "", sowHistoryEvents: recentEvents.length },
+    inputs: { warehouse: (wh as any).meta?.uploadedAt || "", storeStock: (storeStock as any).meta?.uploadedAt || "", sowHistoryEvents: recentEvents.length, sowStoreDays, mySowDays, lyFrom: lyDates[0] || "", lyTo: lyDates[lyDates.length - 1] || "" },
     ms: Date.now() - t0,
   };
 }

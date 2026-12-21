@@ -44,7 +44,10 @@ async function setLast(c: TgChat, msg: string) {
 /** 봇에게 온 메시지(최근 24시간 쌓인 것)에서 대화방을 찾아 저장 */
 export async function discoverTgChats() {
   const me = await tg("getMe");
-  const ups: any[] = await tg("getUpdates", { timeout: 0, allowed_updates: ["message", "my_chat_member", "channel_post"] });
+  const hook: any = await tg("getWebhookInfo").catch((e) => ({ error: String(e?.message || e) }));
+  // 웹훅이 걸려 있으면 getUpdates가 비어서 옴 → 지움(쓰는 곳 없음)
+  if (hook?.url) await tg("deleteWebhook", { drop_pending_updates: false }).catch(() => {});
+  const ups: any[] = await tg("getUpdates", { timeout: 0, allowed_updates: [] });
   const found = new Map<string, { name: string; type: string }>();
   for (const u of ups) {
     const ch = u.message?.chat || u.my_chat_member?.chat || u.channel_post?.chat;
@@ -59,7 +62,7 @@ export async function discoverTgChats() {
     await appendValuesById(getDbSheetId(), `'${TAB}'!A:F`, [[cid, v.name, v.type, DEFAULT_KINDS, stamp(), "연결"]]);
     added.push(`${v.name}(${v.type})`);
   }
-  return { bot: `@${me.username}`, updates: ups.length, added, chats: await readTgChats() };
+  return { bot: `@${me.username}`, canReadGroup: !!me.can_read_all_group_messages, joinGroups: me.can_join_groups, webhook: hook?.url || "", pending: hook?.pending_update_count, updates: ups.length, rawTypes: ups.map((u) => Object.keys(u).filter((k) => k !== "update_id").join("/")), added, chats: await readTgChats() };
 }
 
 const wants = (c: TgChat, kind: string) => {

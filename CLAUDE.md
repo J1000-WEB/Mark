@@ -660,6 +660,8 @@
   맨 아래 `RealtimeBaeminCard`(응답 data.baemin: 매장별·팔린 상품(품번+컬러, 사진)·반품·그 매장 중 배민 비중 + hourly = Realtime_Hourly_Snapshot 점포별JSON에서 배민만, `readBaeminHourly`). **영수건수(같은 날)**: Daily_Sales_History엔 없음 → ERP "채널매출 객단가 현황"(Slsh0180 getMainList, from=to=오늘, recp_cnt)이 **당일도 매장별 실시간으로 나옴**(웹 ERP SL1010엔 건수 칸 없음 — `probe-receipts.js`로 확인).
   PC `fetch-receipts.js`(스케줄 10:35~23:05 10분마다 :x5, run-now 허용, logs/receipts.log) → POST `/api/realtime-receipts` → MARK_DB `실시간_영수건수` A2 한 줄(JSON {date,savedAt,s:{코드:[이름,수량,금액,건수]}}, `lib/realtimeReceipts.ts`).
   실시간 API가 매장 순위에 receipts(원래 매장+배민 합)·baeminReceipts, 배민 카드에 주문 건수·객단가를 붙임. 12/22 20:00 첫 실행: 25개 매장 876건, 신사 17건(본매장 14 + 배민 3).
+  **개인 매출시트 H열 영수건수(같은 날 소천님)**: 2026년 줄은 H(영수건수)가 비어 있어 매출탭 객단가가 "—"였음(작년 줄은 있음) → `sync-personal-sales-sheet.js`가 Slsh0180 그 하루 recp_cnt를 받아 F·G와 같이 **H**에 씀(본 동기화·LATE_SHOPS 7일·새로 만드는 줄 모두, 조회 실패면 F·G만).
+  지난 날짜는 `--receipts-only YYYYMMDD [YYYYMMDD]`(H만, 행 안 만듦, run-now 허용) — 12/21 24줄 시험 → 매출탭 신사 17건·객단가 57,229원.
   12/22 실시간 첫 배민 매출은 19시대(PC run-all이 19:08 재시작하며 매장 목록을 새로 받은 뒤로 보임 — 매장 목록은 시작할 때 받는 것으로 추정).
 
 ## 매출탭 리포트 3종 (2026-11-17, `lib/salesReports.ts`, `components/SalesReportsPanel.tsx`, `/api/sales-reports`)

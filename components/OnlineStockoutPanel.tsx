@@ -132,7 +132,7 @@ export default function OnlineStockoutPanel() {
         {err && <p className="mt-2 text-xs font-bold text-rose-600">{err}</p>}
         {s && (
           <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-5">
-            <Card label="결품 위험 SKU" value={`${num(s.riskSkus)}`} sub={`지금 결품 ${num(s.stockoutSkus)} · ${rules.horizon}일 안 ${num(s.riskSkus - s.stockoutSkus)} · ${num(s.riskColors)}개 품번·컬러`} tone="text-rose-600" />
+            <Card label="결품 위험 SKU" value={`${num(s.riskSkus)}`} sub={`지금 결품 ${num(s.stockoutSkus)} · ${rules.horizon}일 안 ${num(s.riskSkus - s.stockoutSkus)} · ${num(s.riskColors)}개 품번·컬러${s.hiddenNoStore ? ` (반품할 매장 없는 ${num(s.hiddenNoStore)}개 뺌)` : ""}`} tone="text-rose-600" />
             <Card label={`${rules.horizon}일 예상 로스`} value={man(s.loss14)} sub={`지금 결품분 하루 ${man(s.lossDay)}`} tone="text-rose-600" />
             <Card label="모자란 수량" value={`${num(s.deficit)}장`} sub={`반품으로 채움 ${num(s.retRiskQty)}장 (${pct(s.deficit ? s.retRiskQty / s.deficit : null)})`} />
             <Card label="반품지시" value={`${num(s.retQty)}장`} sub={`${num(s.retStores)}개 매장 · 분할 ${num(s.splitQty)} · 부진 ${num(s.slowQty)}`} />
@@ -179,7 +179,7 @@ export default function OnlineStockoutPanel() {
                       <td className="pr-2 text-right font-black">{num(g.deficit)}</td>
                       <td className={`pr-2 text-right font-black ${g.covered ? "text-emerald-600" : g.ret ? "text-amber-600" : "text-rose-600"}`}>{num(g.ret)}</td>
                       <td className="pr-2 text-right">{man(g.loss14)}</td>
-                      <td className="text-[11px] text-slate-600">{g.stores.join(", ") || <span className="text-rose-500">반품할 매장 없음</span>}</td>
+                      <td className="text-[11px] text-slate-600">{g.stores.join(", ")}</td>
                     </tr>,
                     open === k && (
                       <tr key={`${k}-d`} className="bg-slate-50">

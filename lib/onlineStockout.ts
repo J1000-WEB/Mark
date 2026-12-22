@@ -238,6 +238,11 @@ export async function computeOnlineStockout(opts: Partial<StockoutRules> = {}) {
     const lineStores = [...new Set(lines.filter((l) => l.style === style && l.color === color).map((l) => l.short))];
     return { style, color, name: nm.name, colorName: nm.colorName, sizes, deficit, ret, covered: ret >= deficit, lossDay: Math.round(lossDay), loss14: Math.round(loss14), stockout: sizes.filter((x) => x.status === "결품").length, stores: lineStores, vmd: vmdSet.has(ck) };
   }).sort((a, b) => b.loss14 - a.loss14);
+  // 2026-12-22 소천님: 반품할 매장이 없는 품번·컬러(매장에도 없거나 다 팔리는 중)는 할 게 없으니 안 보여줌 — 숫자도 보이는 것만으로
+  const allGroups = groups.length;
+  const shown = groups.filter((g) => g.stores.length > 0);
+  groups.length = 0;
+  groups.push(...shown);
 
   const byStore = stores.map((s) => {
     const ls = lines.filter((l) => l.storeCode === s.code);
@@ -245,9 +250,10 @@ export async function computeOnlineStockout(opts: Partial<StockoutRules> = {}) {
   }).filter((x) => x.qty > 0).sort((a, b) => b.qty - a.qty);
 
   const summary2 = {
-    riskSkus: risks.length,
-    stockoutSkus: risks.filter((r) => r.status === "결품").length,
+    riskSkus: groups.reduce((a, g) => a + g.sizes.length, 0),
+    stockoutSkus: groups.reduce((a, g) => a + g.stockout, 0),
     riskColors: groups.length,
+    hiddenNoStore: allGroups - groups.length,
     lossDay: groups.reduce((a, g) => a + g.lossDay, 0),
     loss14: groups.reduce((a, g) => a + g.loss14, 0),
     deficit: groups.reduce((a, g) => a + g.deficit, 0),

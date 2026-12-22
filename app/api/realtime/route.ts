@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readRealtimeOverview } from "@/lib/dailySales";
-import { readRealtimeHourlyTrend, recordRealtimeHourlySnapshot, HOURLY_SNAPSHOT_SHEET } from "@/lib/realtimeHourlySnapshot";
+import { readRealtimeHourlyTrend, recordRealtimeHourlySnapshot, readBaeminHourly, HOURLY_SNAPSHOT_SHEET } from "@/lib/realtimeHourlySnapshot";
 import { getSheetValuesById, getHistorySheetId } from "@/lib/googleSheets";
 import { readRealtimeStoreDailyTotals, readInshopStoreDailyTotals } from "@/lib/dataBuilder";
 
@@ -54,7 +54,9 @@ export async function GET(req: Request) {
       console.error("realtime trend failed:", e);
       return null;
     });
-    return NextResponse.json({ ok: true, data: { ...overview, trend } }, { headers: NO_STORE_HEADERS });
+    const baeminHourly = overview.baemin?.totalQty || overview.baemin?.totalAmount ? await readBaeminHourly(overview.today).catch(() => []) : [];
+    const baemin = overview.baemin ? { ...overview.baemin, hourly: baeminHourly } : null;
+    return NextResponse.json({ ok: true, data: { ...overview, baemin, trend } }, { headers: NO_STORE_HEADERS });
   } catch (error: any) {
     console.error("realtime failed:", error);
     return NextResponse.json({ ok: false, error: error?.message || "실시간 데이터를 불러오지 못했습니다." }, { status: 200, headers: NO_STORE_HEADERS });

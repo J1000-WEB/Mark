@@ -14,7 +14,7 @@ import { getStylePriceMap } from "@/lib/stylePriceHistory";
 import { loadChannelMaster, isOnlineType, seedUnknownChannels, type ChannelType } from "@/lib/channelMaster";
 import { expandStyleChannelRows } from "@/lib/styleChannelCompact";
 import { normalizeDateKey } from "@/lib/storeDailyAmount";
-import { REALTIME_STORE_KEYS, normalizeWhitelistStoreKey } from "@/lib/salesStoreWhitelist";
+import { REALTIME_STORE_KEYS, normalizeWhitelistStoreKey, isBaeminStoreName, baeminParentStoreName } from "@/lib/salesStoreWhitelist";
 
 function text(v: any) {
   return String(v ?? "").trim();
@@ -743,12 +743,14 @@ export async function readRealtimeOverview() {
   const kstMinutes = kstNow.getUTCHours() * 60 + kstNow.getUTCMinutes();
   const noSalesCheckFrom = "11:30";
   const noSalesCheckActive = kstMinutes >= 11 * 60 + 30;
-  const soldStores = new Set(todayRows.filter((r) => num(r.qty) > 0).map((r) => r.storeName));
+  // MARK 2026-12-22: 배민 매장 판매는 원래 매장 판매로 봄(배민만 팔린 날도 "미발생"에서 빠짐)
+  const shownName = (n: string) => (isBaeminStoreName(n) ? baeminParentStoreName(n) : n);
+  const soldStores = new Set(todayRows.filter((r) => num(r.qty) > 0).map((r) => shownName(r.storeName)));
   const stockByStore = new Map<string, number>();
   for (const r of baselineRows) stockByStore.set(r.storeName, (stockByStore.get(r.storeName) || 0) + num(r.stock));
   // 매출탭 점포 목록 중 당일 매출이 실시간으로 들어오는 매장만(위탁·용인 인샵, 매장주문/반품 같은 가상 채널 제외)
   const universe = new Set<string>(
-    [...Array.from(stockByStore.entries()).filter(([, st]) => st > 0).map(([n]) => n), ...todayRows.map((r) => r.storeName)].filter((n) =>
+    [...Array.from(stockByStore.entries()).filter(([, st]) => st > 0).map(([n]) => shownName(n)), ...todayRows.map((r) => shownName(r.storeName))].filter((n) =>
       REALTIME_STORE_KEYS.has(normalizeWhitelistStoreKey(n))
     )
   );
@@ -757,13 +759,16 @@ export async function readRealtimeOverview() {
     .sort((a, b) => a.localeCompare(b, "ko"));
   const totalStoreCount = universe.size;
 
+  // MARK 2026-12-22: 배민 매장은 원래 매장 줄에 합침(baeminAmount·baeminSales = 그중 배민)
   const topChannels = Array.from(
     todayRows.reduce((map, r) => {
-      const key = r.storeName;
-      if (!map.has(key)) map.set(key, { channelName: key, dailySales: 0, dailyAmount: 0, skuCount: new Set() });
+      const bm = isBaeminStoreName(r.storeName);
+      const key = shownName(r.storeName);
+      if (!map.has(key)) map.set(key, { channelName: key, dailySales: 0, dailyAmount: 0, baeminSales: 0, baeminAmount: 0, skuCount: new Set() });
       const bucket = map.get(key);
       bucket.dailySales += num(r.qty);
       bucket.dailyAmount += num(r.amount);
+      if (bm) { bucket.baeminSales += num(r.qty); bucket.baeminAmount += num(r.amount); }
       if (num(r.qty) > 0) bucket.skuCount.add(r.styleCode);
       return map;
     }, new Map()).values()
@@ -785,9 +790,35 @@ export async function readRealtimeOverview() {
     }, new Map()).values()
   ).sort((a: any, b: any) => b.dailySales - a.dailySales).slice(0, 10);
 
+  // MARK 2026-12-22 소천님: 실시간 탭 맨 아래 배민 상세(매장별·팔린 상품·반품)
+  const bmRows = todayRows.filter((r) => isBaeminStoreName(r.storeName) && (num(r.qty) || num(r.amount)));
+  const bmStores = new Map<string, { storeName: string; parentName: string; qty: number; amount: number; returnQty: number; returnAmount: number; styles: Set<string> }>();
+  for (const r of bmRows) {
+    const s = bmStores.get(r.storeName) || { storeName: r.storeName, parentName: baeminParentStoreName(r.storeName), qty: 0, amount: 0, returnQty: 0, returnAmount: 0, styles: new Set<string>() };
+    s.qty += num(r.qty);
+    s.amount += num(r.amount);
+    if (num(r.qty) < 0) { s.returnQty += -num(r.qty); s.returnAmount += -num(r.amount); }
+    if (num(r.qty) > 0) s.styles.add(r.styleCode);
+    bmStores.set(r.storeName, s);
+  }
+  const parentAmount = new Map<string, number>();
+  for (const c of topChannels as any[]) parentAmount.set(c.channelName, c.dailyAmount);
+  const baemin = {
+    totalQty: bmRows.reduce((x, r) => x + num(r.qty), 0),
+    totalAmount: bmRows.reduce((x, r) => x + num(r.amount), 0),
+    returnQty: bmRows.reduce((x, r) => x + (num(r.qty) < 0 ? -num(r.qty) : 0), 0),
+    stores: Array.from(bmStores.values())
+      .map((s) => ({ ...s, styles: s.styles.size, parentTotal: parentAmount.get(s.parentName) || 0 }))
+      .sort((a, b) => b.amount - a.amount),
+    items: bmRows
+      .map((r) => ({ storeName: baeminParentStoreName(r.storeName), styleCode: r.styleCode, productName: r.productName, colorCode: r.colorCode, colorName: r.colorName, size: r.size, qty: num(r.qty), amount: num(r.amount) }))
+      .sort((a, b) => b.amount - a.amount),
+  };
+
   return {
     today,
     generatedAt: new Date().toISOString(),
+    baemin,
     totalDailySales,
     totalDailyAmount,
     activeChannels,

@@ -3,6 +3,7 @@ import { readTodayDailyHistoryRows } from "@/lib/dailySales";
 import { getCumulativeShareAt } from "@/lib/hourlyPaceProfile";
 import { expectedRealtimeDay, expectedInshopDay } from "@/lib/salesForecast";
 import { isKoreanHoliday } from "@/lib/koreanHolidays";
+import { isBaeminStoreName } from "@/lib/salesStoreWhitelist";
 
 // MARK 2026-09: "전주 동시간대비 증감율" 추적을 위한 시간별 매출 기록. 요청 배경:
 // "실시간으로 다 기록하면 너무 양이 많으니까 정시에 기록하는 루틴으로 하고 싶고, 매장운영이
@@ -139,6 +140,21 @@ async function readHourlyAmountsByDate(historyId: string, dateKeys: string[] | n
     result.get(date)!.set(hour, amount);
   }
   return result;
+}
+
+// MARK 2026-12-22 소천님: 실시간 탭 배민 카드 — 정시 기록(점포별JSON)에서 배민 매장만 시간대별 누적(그 시간 마지막 갱신값)
+export async function readBaeminHourly(dateKey: string): Promise<{ hour: string; amount: number; qty: number }[]> {
+  const raw = await getSheetValuesById(getHistorySheetId(), HOURLY_SNAPSHOT_SHEET, "A:E").catch(() => [] as any[]);
+  const out: { hour: string; amount: number; qty: number }[] = [];
+  for (let i = 1; i < raw.length; i++) {
+    if (String(raw[i]?.[0] ?? "").trim() !== dateKey) continue;
+    let stores: any[] = [];
+    try { stores = JSON.parse(String(raw[i]?.[4] || "[]")); } catch { stores = []; }
+    let amount = 0, qty = 0;
+    for (const st of stores) if (isBaeminStoreName(st?.storeName)) { amount += num(st.amount); qty += num(st.qty); }
+    out.push({ hour: String(raw[i]?.[1] ?? "").trim(), amount, qty });
+  }
+  return out.sort((a, b) => (a.hour < b.hour ? -1 : 1));
 }
 
 export type HourlyTrendPoint = { hour: string; todayAmount: number | null; lastWeekAmount: number | null };

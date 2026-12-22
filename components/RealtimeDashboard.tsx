@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import NavTabs from "@/components/NavTabs";
+import RealtimeBaeminCard from "@/components/RealtimeBaeminCard";
 import { Card, Empty, Kpi } from "@/components/Shared";
 import { fmtNum, won } from "@/lib/mark";
 
@@ -143,6 +144,9 @@ function ChannelRankList({ rows }: { rows: any[] }) {
               <p className="mt-1 text-sm font-black text-slate-900">{won(row.dailyAmount || 0)}</p>
             </div>
           </div>
+          {row.baeminAmount || row.baeminSales ? (
+            <p className="mt-2 text-[11px] font-bold text-teal-700">🛵 배민 포함 {won(row.baeminAmount || 0)} · {fmtNum(row.baeminSales || 0)}개</p>
+          ) : null}
         </div>
       ))}
     </div>
@@ -363,6 +367,9 @@ export default function RealtimeDashboard() {
             </section>
 
             {/* 2026-11-27 소천님: "재고 이슈" 카드는 지금은 쓰기 어려워 뺌(StockIssueList 코드는 남김) */}
+
+            {/* 2026-12-22 소천님: 배민 실시간 상세 */}
+            <RealtimeBaeminCard data={data.baemin} />
           </>
         )}
       </div>

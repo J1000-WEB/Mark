@@ -39,9 +39,20 @@ export const SALES_SUMMARY_STORE_WHITELIST = [
   "오프라인_한컬렉션",
 ];
 
+// MARK 2026-12-22 소천님: 배달의민족 매장(ERP 채널명 "신사 플래그십_배달의민족" 등)은 원래 매장에 합쳐 봄 —
+// 매칭 키에서 "_배달의민족"을 떼서 원래 매장과 같은 키가 되게 함(매출탭·실시간·15시 리뷰 공통).
+export const BAEMIN_SUFFIX_RE = /[\s_\-]*(배달의\s*민족|배민)\s*$/;
+export function isBaeminStoreName(storeName: string) {
+  return BAEMIN_SUFFIX_RE.test(String(storeName || "").trim());
+}
+export function baeminParentStoreName(storeName: string) {
+  return String(storeName || "").trim().replace(BAEMIN_SUFFIX_RE, "").trim();
+}
+
 export function normalizeWhitelistStoreKey(storeName: string) {
   return String(storeName || "")
     .trim()
+    .replace(BAEMIN_SUFFIX_RE, "")
     .replace(/^오프라인[_\s-]*/i, "")
     .replace(/점$/g, "")
     .replace(/[\s_\-·.()]/g, "")

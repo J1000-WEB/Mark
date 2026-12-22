@@ -157,7 +157,7 @@ export default function OnlineStockoutPanel() {
           </div>
           <div className="max-h-[640px] overflow-auto">
             <table className="w-full text-xs">
-              <thead className="sticky top-0 z-10 bg-white text-[11px] text-slate-500">
+              <thead className="sticky top-0 z-10 bg-white text-[11px] text-slate-500 [&_th]:whitespace-nowrap">
                 <tr className="text-left">
                   <th className="py-1.5 pr-2">상품</th><th className="pr-2">결품·위험 사이즈</th><th className="pr-2 text-right">온라인 하루</th><th className="pr-2 text-right">창고 가용</th>
                   <th className="pr-2 text-right">매장 재고</th><th className="pr-2 text-right">모자람</th><th className="pr-2 text-right">반품으로</th><th className="pr-2 text-right">{rules.horizon}일 로스</th><th>회수 매장</th>

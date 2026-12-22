@@ -455,7 +455,11 @@
   **온라인결품**: `attachActualReturns`(지시일~10일 같은 매장·SKU 반품, 지시 수량까지) → 반품지시 화면 "실제 들어옴" 칸, 성과 = 실제 들어온 수량 기준(확정 기록 날 + 확정 없는 월·목 자동 계산일 중 실제 반품이 있는 날).
 - **반품 창고 9102·본사확정 자동화 1단계(2026-12-22 소천님)**: 매장 반품은 **9102 창고**(반품창고)로 들어옴 → `fetch-ship-return.js` 반품현황을 9001·9102 둘 다 받음(env ERP_RTN_WHS, 12/1~22 반품 9,388 → 19,861장, 12/15 411 → 982장).
   재고MD님이 아침에 누르는 본사확정 = **FSDSRN0020 "채널반품의뢰 확정"** `/fs/dsrn/Dsrn0020.do` mainList(from_dt·to_dt·wh_cd 9102·src_gb ""전체/1확정/2미확정, outDs 의뢰별·outDs2 박스별)·subList(SKU). 확정 = mainSave(체크 줄 + p_wrk_dt·p_wrk_no·p_wrk_gb·p_loc_use_yn), 취소 = mainDelete — **아직 부르지 않음(소천님·재고MD 합의 전)**.
-  PC `fetch-rtn-confirm.js`(조회 전용, mainList·subList 외 호출 막음, run-now 허용). 12/8~22 실측: 60건·5,589장 전부 확정, 확정수량 = 의뢰수량(차이 0, 박스 356개도 0), 로케이션 11-11-11-11A·작업차수 1·RFID N·정상 — 그대로 확정하는 패턴, 의뢰→확정 0~5일(당일 20·다음 날 28).
+  **같은 날 소천님: 자동 확정 OK** — **평일(토·일·공휴일 제외) 8:30**, 오늘 의뢰는 빼고 **전날까지** 미확정 의뢰를 확정(재고MD님이 출근해서 확인·필요하면 확정취소). 판매일자 있는 줄·RFID는 남기고 알림.
+  `fetch-rtn-confirm.js --confirm [--live]`(스케줄 `schedule-style-channel-upload.js` RTN_CONFIRM_TIME, isWorkday): mainList → getMaxWrkNo(오늘) → 반품유형 = CommonDs getRtnWrkGbList(opt R11) 첫 줄 → mainSave(체크 줄 chk=1·loc_cd 11-11-11-11A, 추가 변수 p_wrk_dt·p_wrk_no·p_wrk_gb·p_loc_use_yn Y·p_rmrk(화면 버그로 loc_use_yn 값)) → 다시 조회해 전표 확인.
+  **실제 확정은 erp-agent\rtn-confirm-live.txt 파일이 있을 때만**(없으면 미리보기 — 보낼 요청을 logs/rtn-confirm-request-YYYYMMDD.json에 남김). 행 상태(rowType)는 erp-mi.js에 옵션 추가(기본 1 그대로, 확정은 env ERP_RTN_ROWTYPE 기본 4=수정) — 화면 실제 요청(Fiddler)과 맞춰 본 뒤 켤 것.
+  알림 = 대시보드 POST `/api/telegram` {notify:"rtnconfirm", text, link}(받을알림 rtnconfirm = 소천님 1:1, 버튼 주소는 전체 주소로 바꿔 보냄).
+  PC `fetch-rtn-confirm.js`(조회 모드는 mainList·subList·getMaxWrkNo 외 호출 막음, run-now 허용). 12/8~22 실측: 60건·5,589장 전부 확정, 확정수량 = 의뢰수량(차이 0, 박스 356개도 0), 로케이션 11-11-11-11A·작업차수 1·RFID N·정상 — 그대로 확정하는 패턴, 의뢰→확정 0~5일(당일 20·다음 날 28).
 - **📦 입고 알림(2026-12-07 소천님, `lib/inboundShipAlerts.ts`, GET/POST `/api/inbound-alerts`, `components/InboundAlertsCard.tsx`)**: 출고·RT 탭 🚚 출고 화면 맨 아래, 기본 접힘.
   `재고입고이력`(PIP 업로드 때마다 스타일+컬러 물류재고(PIP 25열), 업로드 날짜별·10일 보관 — 예전 "재고 대량입고 알림"과 같은 원본)의 최신 날짜 vs 그 전 날짜 → **200장↑ 늘어난 스타일·컬러 = 입고**(2026-12-08 소천님 10→200, 그 아래 대기 줄은 정리) → MARK_DB `입고알림_출고`(스타일·칼라·입고일·입고전·입고후·입고량·상태·처리시각)에 "대기".
   열 때마다 갱신: 다음 날 이후 물류재고가 입고 뒤 재고에서 **입고량의 30%↑·5장↑ 줄면 "출고됨"**으로 빠짐(물류재고엔 온라인 출고도 섞여서 조금 줄어든 건 무시), "출고X" 버튼 = 바로 낼 필요 없는 것(사은품 등) 빼기(최근 처리 내역에서 되돌리기), 14일 지난 대기는 만료.

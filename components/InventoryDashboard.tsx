@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ShipRtExecCard from "@/components/ShipRtExecCard";
 import OnlineStockoutPanel from "@/components/OnlineStockoutPanel";
 import RtMarkdownPerformance from "@/components/RtMarkdownPerformance";
 import SideSubTabs from "@/components/SideSubTabs";
@@ -3282,7 +3283,11 @@ export default function InventoryDashboard() {
 
         {invTab === "rt" && (
           // MARK 2026-11-21 소천님: 예전 RT 화면(RtControlSection)은 안 씀 → 표시 안 함(코드는 남김)
-          <ShipRtPanel />
+          <>
+            <ShipRtPanel />
+            {/* 2026-12-22 소천님: 제안 vs ERP 실적(출고현황·이동지시) */}
+            <ShipRtExecCard />
+          </>
         )}
 
         {invTab === "outlet" && <OutletPanel />}

@@ -85,11 +85,11 @@ export default function OnlineStockoutPanel() {
     return (data?.groups || []).filter((g: any) => !k || g.style.includes(k) || String(g.name || "").toUpperCase().includes(k));
   }, [data, q]);
   const styleRows = useMemo(() => {
-    const m = new Map<string, { style: string; name: string; colors: Set<string>; stores: Set<string>; qty: number; split: number; slow: number; lines: any[] }>();
+    const m = new Map<string, { style: string; name: string; colors: Set<string>; stores: Set<string>; qty: number; split: number; slow: number; ret: number; lines: any[] }>();
     const nameOf = new Map<string, string>((data?.groups || []).map((g: any) => [g.style, g.name]));
     for (const l of lines) {
-      const e = m.get(l.style) || { style: l.style, name: nameOf.get(l.style) || "", colors: new Set(), stores: new Set(), qty: 0, split: 0, slow: 0, lines: [] };
-      e.colors.add(l.color); e.stores.add(l.short); e.qty += l.qty; if (l.kind === "분할") e.split += l.qty; else e.slow += l.qty; e.lines.push(l);
+      const e = m.get(l.style) || { style: l.style, name: nameOf.get(l.style) || "", colors: new Set(), stores: new Set(), qty: 0, split: 0, slow: 0, ret: 0, lines: [] };
+      e.colors.add(l.color); e.stores.add(l.short); e.qty += l.qty; e.ret += l.returned || 0; if (l.kind === "분할") e.split += l.qty; else e.slow += l.qty; e.lines.push(l);
       m.set(l.style, e);
     }
     return [...m.values()].sort((a, b) => b.qty - a.qty);
@@ -251,10 +251,11 @@ export default function OnlineStockoutPanel() {
             <button type="button" onClick={confirmOrders} disabled={!okLines.length} className="h-9 rounded-full bg-emerald-600 px-4 text-xs font-black text-white disabled:opacity-40">✔ 승인분 확정 기록</button>
             {saving && <span className="text-xs font-bold text-slate-600">{saving}</span>}
           </div>
+          {data.actual && <p className="mt-1 text-[11px] font-black text-emerald-700">ERP 반품현황 기준 실제로 창고에 들어온 수량: {num(data.actual.returned)}장 / 지시 {num(lines.reduce((a: number, l: any) => a + l.qty, 0))}장 ({md(data.date)}~{md(data.actual.lastDate)}, 같은 매장·SKU · 하루 3번 9·12·18시 갱신)</p>}
           <p className="mt-1 text-[11px] font-semibold text-slate-400">엑셀 = ERP 반품 업로드 양식(시트 "Sample": 채널·스타일·칼라·사이즈·수량) + 확인용 "상세" 시트 · 승인한 품번만 들어가요 · 품번 줄을 누르면 매장·사이즈별 내역</p>
           <div className="mt-3 max-h-[620px] overflow-auto">
             <table className="w-full text-xs">
-              <thead className="sticky top-0 z-10 bg-white text-[11px] text-slate-500 [&_th]:whitespace-nowrap"><tr className="text-left"><th className="py-1.5 pr-2">승인</th><th className="pr-2">품번</th><th className="pr-2">컬러</th><th className="pr-2">매장</th><th className="pr-2 text-right">분할</th><th className="pr-2 text-right">부진</th><th className="text-right">반품 합계</th></tr></thead>
+              <thead className="sticky top-0 z-10 bg-white text-[11px] text-slate-500 [&_th]:whitespace-nowrap"><tr className="text-left"><th className="py-1.5 pr-2">승인</th><th className="pr-2">품번</th><th className="pr-2">컬러</th><th className="pr-2">매장</th><th className="pr-2 text-right">분할</th><th className="pr-2 text-right">부진</th><th className="pr-2 text-right">반품 합계</th>{data.actual && <th className="text-right">실제 들어옴</th>}</tr></thead>
               <tbody>
                 {styleRows.map((x) => {
                   const ok = approved.has(x.style);
@@ -268,13 +269,14 @@ export default function OnlineStockoutPanel() {
                       <td className="pr-2 text-[11px] text-slate-600">{x.stores.size}곳 · {[...x.stores].slice(0, 6).join(", ")}{x.stores.size > 6 ? " …" : ""}</td>
                       <td className="pr-2 text-right">{num(x.split)}</td>
                       <td className="pr-2 text-right">{num(x.slow)}</td>
-                      <td className="text-right font-black">{num(x.qty)}</td>
+                      <td className="pr-2 text-right font-black">{num(x.qty)}</td>
+                      {data.actual && <td className={`text-right font-black ${x.ret >= x.qty ? "text-emerald-600" : x.ret > 0 ? "text-amber-600" : "text-slate-300"}`}>{num(x.ret)}</td>}
                     </tr>,
                     openStyle === x.style && (
                       <tr key={`${x.style}-d`} className="bg-slate-50">
-                        <td colSpan={7} className="p-2">
+                        <td colSpan={8} className="p-2">
                           <table className="w-full text-[11px]">
-                            <thead className="text-slate-500"><tr className="text-left"><th className="py-1 pr-2">매장</th><th className="pr-2">컬러</th><th className="pr-2">사이즈</th><th className="pr-2 text-right">반품</th><th className="pr-2">구분</th><th className="pr-2 text-right">매장 재고</th><th className="pr-2 text-right">4주 판매</th><th className="pr-2 text-right">남김</th><th>사유</th></tr></thead>
+                            <thead className="text-slate-500"><tr className="text-left"><th className="py-1 pr-2">매장</th><th className="pr-2">컬러</th><th className="pr-2">사이즈</th><th className="pr-2 text-right">반품</th><th className="pr-2">구분</th><th className="pr-2 text-right">매장 재고</th><th className="pr-2 text-right">4주 판매</th><th className="pr-2 text-right">남김</th>{data.actual && <th className="pr-2 text-right">실제</th>}<th>사유</th></tr></thead>
                             <tbody>
                               {x.lines.map((l: any, i: number) => (
                                 <tr key={i} className="border-t border-slate-200">
@@ -284,6 +286,7 @@ export default function OnlineStockoutPanel() {
                                   <td className="pr-2 text-right font-black">{l.qty}</td>
                                   <td className="pr-2"><span className={`rounded px-1.5 py-0.5 text-[10px] font-black ${l.kind === "분할" ? "bg-blue-100 text-blue-700" : "bg-slate-200 text-slate-700"}`}>{l.kind}</span></td>
                                   <td className="pr-2 text-right">{l.stock}</td><td className="pr-2 text-right">{l.sales4w}</td><td className="pr-2 text-right">{l.keep}</td>
+                                  {data.actual && <td className={`pr-2 text-right font-black ${l.returned >= l.qty ? "text-emerald-600" : l.returned > 0 ? "text-amber-600" : "text-slate-300"}`}>{l.returned ?? "-"}</td>}
                                   <td className="text-slate-500">{l.reason}</td>
                                 </tr>
                               ))}
@@ -311,7 +314,7 @@ export default function OnlineStockoutPanel() {
 
       {sub === "perf" && (
         <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-[11px] font-semibold text-slate-500">확정 기록한 반품지시만 · 지시 다음 날부터 14일. 회수로 만든 온라인 매출 = (그 SKU 온라인 판매 − 지시 때 창고 가용, 반품 수량까지) · 매장 포기 = 남긴 재고로 못 채운 매장 기대 판매. 재고CTRL 성과 탭 합계에도 들어가요.</p>
+          <p className="text-[11px] font-semibold text-slate-500">ERP 반품현황으로 <b>실제 창고에 들어온 수량</b>(지시일~10일, 같은 매장·SKU) 기준 · 확정 기록한 날 + 월·목 자동 계산일(실제 반품이 있는 날만) · 지시 다음 날부터 14일. 회수로 만든 온라인 매출 = (그 SKU 온라인 판매 − 지시 때 창고 가용, 반품 수량까지) · 매장 포기 = 남긴 재고로 못 채운 매장 기대 판매. 재고CTRL 성과 탭 합계에도 들어가요.</p>
           {!perf ? <p className="mt-2 text-xs text-slate-400">불러오는 중…</p> : perf.ok === false ? <p className="mt-2 text-xs font-bold text-rose-600">{perf.error}</p> : !perf.summary ? (
             <p className="mt-2 text-xs font-semibold text-slate-500">아직 확정 기록한 반품지시가 없어요. 반품지시 → ERP 업로드 뒤 "✔ 반품지시 확정 기록"을 누르면 여기서 셉니다.</p>
           ) : (
@@ -323,9 +326,9 @@ export default function OnlineStockoutPanel() {
                 <Card label="순효과" value={man(perf.summary.net)} tone={perf.summary.net >= 0 ? "text-emerald-600" : "text-rose-600"} />
               </div>
               <table className="mt-3 w-full text-xs">
-                <thead className="text-[11px] text-slate-500"><tr className="text-left"><th className="py-1.5 pr-2">지시일</th><th className="pr-2 text-right">줄·SKU</th><th className="pr-2 text-right">반품</th><th className="pr-2 text-right">온라인 판매</th><th className="pr-2 text-right">회수 매출</th><th className="pr-2 text-right">매장 포기</th><th className="text-right">순효과</th></tr></thead>
+                <thead className="text-[11px] text-slate-500"><tr className="text-left"><th className="py-1.5 pr-2">지시일</th><th className="pr-2 text-right">줄·SKU</th><th className="pr-2 text-right">지시→실제 반품</th><th className="pr-2 text-right">온라인 판매</th><th className="pr-2 text-right">회수 매출</th><th className="pr-2 text-right">매장 포기</th><th className="text-right">순효과</th></tr></thead>
                 <tbody>{perf.rows.map((r: any) => (
-                  <tr key={r.date} className="border-t border-slate-100"><td className="py-1 pr-2">{md(r.date)}({dow(r.date)}){!r.done && <span className="ml-1 text-[10px] text-amber-600">{r.days}/14일</span>}</td><td className="pr-2 text-right">{r.lines}·{r.skus}</td><td className="pr-2 text-right">{num(r.retQty)}</td><td className="pr-2 text-right">{num(r.onlineQty)}</td><td className="pr-2 text-right font-black text-emerald-600">{man(r.gainAmt)}</td><td className="pr-2 text-right text-rose-600">{man(r.forgoneAmt)}</td><td className="text-right font-black">{man(r.net)}</td></tr>
+                  <tr key={r.date} className="border-t border-slate-100"><td className="py-1 pr-2">{md(r.date)}({dow(r.date)}){!r.done && <span className="ml-1 text-[10px] text-amber-600">{r.days}/14일</span>}</td><td className="pr-2 text-right">{r.lines}·{r.skus}</td><td className="pr-2 text-right">{r.instructed != null ? `${num(r.instructed)}→` : ""}{num(r.retQty)}{r.source === "자동" && <span className="ml-1 text-[10px] text-slate-400">자동</span>}</td><td className="pr-2 text-right">{num(r.onlineQty)}</td><td className="pr-2 text-right font-black text-emerald-600">{man(r.gainAmt)}</td><td className="pr-2 text-right text-rose-600">{man(r.forgoneAmt)}</td><td className="text-right font-black">{man(r.net)}</td></tr>
                 ))}</tbody>
               </table>
             </>

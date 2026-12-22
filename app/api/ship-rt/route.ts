@@ -14,6 +14,11 @@ export const maxDuration = 300;
 export async function GET(req: Request) {
   try {
     const sp = new URL(req.url).searchParams;
+    // 2026-12-22: 제안 vs ERP 실적(출고현황·이동지시) 대조
+    if (sp.get("exec")) {
+      const { shipRtExecution } = await import("@/lib/shipRtExec");
+      return NextResponse.json(await shipRtExecution(Number(sp.get("days") || 7), Number(sp.get("lag") || 2)), { headers: { "Cache-Control": "no-store" } });
+    }
     if (sp.get("markdownPerf")) {
       const r = await markdownPerformance({ from: sp.get("from") || undefined, to: sp.get("to") || undefined });
       return NextResponse.json({ ok: true, ...r }, { headers: { "Cache-Control": "no-store" } });
@@ -36,6 +41,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, ...r });
     }
     const result = await computeShipRt({ requests: Array.isArray(body?.requests) ? body.requests : [], outRequests: Array.isArray(body?.outRequests) ? body.outRequests : [], config: body?.config || undefined });
+    // 2026-12-22: 그날 제안을 저장(나중에 ERP 실적과 대조) — 실패해도 계산 결과는 그대로
+    await (await import("@/lib/shipRtExec")).saveShipRtSuggestion(result).catch((e: any) => console.error("제안 저장 실패", e));
     return NextResponse.json({ ok: true, ...result });
   } catch (e: any) {
     console.error("ship-rt failed:", e);

@@ -337,11 +337,71 @@ export async function readStockoutOrders() {
 /** 확정 지시일 D마다 D+1~D+14(어제까지):
  *  회수로 만든 온라인 매출 = clamp(온라인 판매 − 지시 때 창고 가용, 0, 그 SKU 반품 수량) × 단가  (창고에 있던 만큼은 반품 없이도 팔렸을 것)
  *  매장 포기 = clamp(매장 기대 판매(4주 판매/28 × 일수) − 남긴 재고, 0, 반품 수량) × 단가 */
+// ============================== ERP 반품 실적 대조(2026-12-22) ==============================
+// 반품지시 화면(FSSPRO0020)은 팀이 안 써서(90일 0건) — ERP 반품현황(매장 → 창고, PC fetch-ship-return.js)의 같은 매장·SKU 반품을
+// 지시일부터 RETURN_WINDOW일 안에서 찾아 "실제로 들어온 수량"(지시 수량까지)으로 셈. 반품 기록이 없는 오래된 날은 null(모름).
+export const RETURN_WINDOW = 10;
+export async function attachActualReturns<T extends { storeCode: string; style: string; color: string; size: string; qty: number }>(date: string, lines: T[]) {
+  const { readMoves } = await import("@/lib/shipReturn");
+  const end = addDays(date, RETURN_WINDOW);
+  const mv = await readMoves("반품", date, end).catch(() => ({ rows: [] as any[], dates: [] as string[], savedAt: "" }));
+  if (!mv.dates.length) return { lines: lines.map((l) => ({ ...l, returned: null as number | null })), covered: false, savedAt: "" };
+  const pool = new Map<string, number>();
+  for (const m of mv.rows) { const k = `${m.shopCd}|${m.style}|${m.color}|${m.size}`; pool.set(k, (pool.get(k) || 0) + m.qty); }
+  const out = lines.map((l) => {
+    const k = `${l.storeCode}|${l.style}|${l.color}|${normSize(l.size)}`;
+    const have = pool.get(k) || 0;
+    const take = Math.min(have, l.qty);
+    pool.set(k, have - take);
+    return { ...l, returned: take };
+  });
+  return { lines: out, covered: true, savedAt: mv.savedAt, lastDate: mv.dates[mv.dates.length - 1] };
+}
+
+/** 성과에 셀 반품: 확정 기록한 날 + (확정 기록이 없는) 월·목 자동 계산일. 반품 실적이 있으면 실제 들어온 수량으로 바꿈. */
+async function ordersWithActual(from?: string, to?: string) {
+  const confirmed = (await readStockoutOrders()).filter((o) => (!from || o.date >= from) && (!to || o.date <= to));
+  const byDate = new Map<string, any[]>();
+  for (const o of confirmed) (byDate.get(o.date) || byDate.set(o.date, []).get(o.date)!).push({ ...o, source: "확정" });
+  // 월·목 자동 계산 저장본(확정 기록 없는 날만)
+  const id = getDbSheetId();
+  const snapRows = ((await getSheetValuesById(id, SNAP_TAB, "A2:A400").catch(() => [])) || []) as any[][];
+  for (const r of snapRows) {
+    const d = t(r?.[0]);
+    if (!d || byDate.has(d) || (from && d < from) || (to && d > to)) continue;
+    const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+    if (dow !== 1 && dow !== 4) continue;
+    const snap = await readStockoutSnapshot(d).catch(() => null);
+    if (!snap) continue;
+    const meta: Record<string, { rate: number; wh: number }> = {};
+    for (const g of snap.groups || []) for (const z of g.sizes || []) meta[`${g.style}|${g.color}|${z.size}`] = { rate: z.rate, wh: z.wh };
+    byDate.set(d, (snap.lines || []).map((l: any) => ({ date: d, storeCode: l.storeCode, storeName: l.storeName, style: l.style, color: l.color, size: l.size, qty: l.qty, kind: l.kind, reason: l.reason, stock: l.stock, sales4w: l.sales4w, rate: meta[`${l.style}|${l.color}|${l.size}`]?.rate || 0, wh: meta[`${l.style}|${l.color}|${l.size}`]?.wh || 0, price: l.price, source: "자동" })));
+  }
+  const all: any[] = [];
+  const dateInfo: Record<string, { source: string; covered: boolean; instructed: number; returned: number | null }> = {};
+  for (const [d, os] of byDate) {
+    const a = await attachActualReturns(d, os);
+    const instructed = os.reduce((x: number, o: any) => x + o.qty, 0);
+    if (a.covered) {
+      const ret = a.lines.reduce((x: number, o: any) => x + (o.returned || 0), 0);
+      dateInfo[d] = { source: os[0].source, covered: true, instructed, returned: ret };
+      // 자동 계산일은 실제로 반품이 하나도 없으면 "안 낸 지시"로 보고 뺌
+      if (os[0].source === "자동" && ret === 0) continue;
+      for (const o of a.lines) if ((o.returned || 0) > 0) all.push({ ...o, instructed: o.qty, qty: o.returned });
+    } else {
+      dateInfo[d] = { source: os[0].source, covered: false, instructed, returned: null };
+      if (os[0].source === "확정") for (const o of os) all.push({ ...o, instructed: o.qty });
+    }
+  }
+  return { orders: all, dateInfo, total: confirmed.length };
+}
+
 export async function stockoutPerformance(from?: string, to?: string, evalDays = 14) {
-  const all = await readStockoutOrders();
-  const orders = all.filter((o) => (!from || o.date >= from) && (!to || o.date <= to));
+  const ow = await ordersWithActual(from, to);
+  const all = { length: ow.total };
+  const orders = ow.orders;
   const yesterday = addDays(kstToday(), -1);
-  if (!orders.length) return { ok: true, evalDays, orders: 0, rows: [], summary: null, totalOrders: all.length };
+  if (!orders.length) return { ok: true, evalDays, orders: 0, rows: [], summary: null, totalOrders: all.length, dateInfo: ow.dateInfo };
   const dset = new Set<string>();
   for (const d of new Set(orders.map((o) => o.date))) for (let i = 1; i <= evalDays; i++) { const x = addDays(d, i); if (x <= yesterday) dset.add(x); }
   const dates = [...dset].sort();
@@ -386,10 +446,10 @@ export async function stockoutPerformance(from?: string, to?: string, evalDays =
       dGain += g * price; dGainQty += g;
     }
     gain += dGain; gainQty += dGainQty; forgone += dForgone;
-    rows.push({ date: d, done, days: win.length, lines: os.length, skus: skuQty.size, retQty: os.reduce((a, o) => a + o.qty, 0), onlineQty: dOnline, gainQty: dGainQty, gainAmt: Math.round(dGain), forgoneAmt: Math.round(dForgone), net: Math.round(dGain - dForgone) });
+    rows.push({ date: d, source: ow.dateInfo[d]?.source || "", instructed: ow.dateInfo[d]?.instructed ?? null, actualReturned: ow.dateInfo[d]?.returned ?? null, done, days: win.length, lines: os.length, skus: skuQty.size, retQty: os.reduce((a, o) => a + o.qty, 0), onlineQty: dOnline, gainQty: dGainQty, gainAmt: Math.round(dGain), forgoneAmt: Math.round(dForgone), net: Math.round(dGain - dForgone) });
   }
   return {
-    ok: true, evalDays, orders: orders.length, totalOrders: all.length, rows,
+    ok: true, evalDays, orders: orders.length, totalOrders: all.length, rows, dateInfo: ow.dateInfo,
     summary: { dates: rows.length, inProgress, retQty, gainQty, gainAmt: Math.round(gain), forgoneAmt: Math.round(forgone), net: Math.round(gain - forgone), useRate: retQty ? gainQty / retQty : null },
   };
 }

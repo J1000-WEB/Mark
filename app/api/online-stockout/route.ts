@@ -38,7 +38,17 @@ export async function GET(req: Request) {
       return NextResponse.json(res);
     }
     const snap = await readStockoutSnapshot(sp.get("date") || undefined);
-    return NextResponse.json(snap ? snap : { ok: true, empty: true });
+    if (!snap) return NextResponse.json({ ok: true, empty: true });
+    // 2026-12-22: ERP 반품현황으로 실제 들어온 수량 붙임(지시일~10일, 같은 매장·SKU)
+    if (sp.get("actual") !== "0") {
+      const { attachActualReturns, RETURN_WINDOW } = await import("@/lib/onlineStockout");
+      const a = await attachActualReturns(snap.date, snap.lines || []).catch(() => null);
+      if (a?.covered) {
+        snap.lines = a.lines;
+        snap.actual = { returned: a.lines.reduce((x: number, l: any) => x + (l.returned || 0), 0), lastDate: a.lastDate, savedAt: a.savedAt, window: RETURN_WINDOW };
+      }
+    }
+    return NextResponse.json(snap);
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500 });
   }

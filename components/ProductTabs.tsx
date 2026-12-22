@@ -28,7 +28,7 @@ export default function ProductTabs() {
         items={
           [
             ["imc", "IMC 현황"],
-            ["weekly", "주간데이터"],
+            ["weekly", "판매"],
             ["mix", "구성비"],
             ["sow", "SOW"],
           ] as const

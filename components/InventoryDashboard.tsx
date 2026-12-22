@@ -2963,13 +2963,13 @@ function RtControlSection() {
 const INV_TABS = [
   ["rt", "출고·RT"],
   ["stockout", "온라인결품"], // 2026-12-22 소천님: 온라인 결품 위험 → 물류반품 지시(월·목)
-  ["outlet", "팩토리아울렛"],
+  ["outlet", "아울렛"],
   // 2026-12-07 소천님: ERP 물류 가용이 온·오프 통합 → 온라인 이관요청 탭 뺌(패널 코드는 남김)
-  ["slow", "저소진·프로모션"],
+  ["slow", "저소진"],
   ["sow", "SOW 계획"],
-  ["count", "재고조사"],
+  ["count", "실사"],
   ["perf", "성과"],
-  ["data", "데이터 관리"],
+  ["data", "데이터"],
 ] as const;
 type InvTabKey = (typeof INV_TABS)[number][0];
 

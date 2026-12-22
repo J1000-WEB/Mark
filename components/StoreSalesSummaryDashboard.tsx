@@ -983,9 +983,9 @@ export default function StoreSalesSummaryDashboard() {
           items={
             [
               ["store", "점포별"],
-              ["daily", "일별 매출달성"],
-              ["annual", "연간실적"],
-              ["annualStores", "연간실적(점포)"],
+              ["daily", "일별"],
+              ["annual", "연간"],
+              ["annualStores", "연간점포"],
             ] as const
           }
           active={reportTab}

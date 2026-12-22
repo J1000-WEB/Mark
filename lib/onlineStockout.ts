@@ -160,57 +160,63 @@ export async function computeOnlineStockout(opts: Partial<StockoutRules> = {}) {
     const st = stores[si];
     lines.push({ storeCode: st.code, storeName: st.name, short: st.short, style: s.style, color: s.color, size: s.size, qty, kind, reason, stock: s.stock[si], sales4w: s.sales[si], keep, price: priceOf(s), risk });
   };
-  const riskStyles = new Set([...riskByColor.keys()].map((k) => k.split("|")[0]));
   const recv = (si: number, st: string, co: string) => received.has(`${stores[si].code}|${st}|${co}`);
-  // B 부진 스타일(스타일 전체 4주 ≤ slowMax) → 그 매장 그 스타일 모든 컬러
-  const slowStyleStore = new Set<string>();
-  for (const st of riskStyles) {
-    const ss = styleSales.get(st) || [];
-    for (let si = 0; si < S; si++) {
-      if ((ss[si] || 0) > R.slowMax) continue;
-      const cols = [...(styleColors.get(st) || [])];
-      const has = cols.some((co) => (colorSkus.get(`${st}|${co}`) || []).some((x) => x.stock[si] > 0));
-      if (!has) continue;
-      if (cols.some((co) => vmdSet.has(`${st}|${co}`) || recv(si, st, co))) continue;
-      slowStyleStore.add(`${si}|${st}`);
-      for (const co of cols) for (const x of colorSkus.get(`${st}|${co}`) || []) if (x.stock[si] > 0) push(si, x, x.stock[si], "부진스타일", `스타일 4주 ${ss[si] || 0}장`, 0, riskByColor.get(`${st}|${co}`)?.some((r) => r.size === x.size) || false);
-    }
-  }
+  // 위험 SKU마다 남은 모자람 — 반품 줄이 들어갈 때마다 줄어듦(부진 회수도 모자람을 채운 만큼만 매장을 늘림)
+  const left = new Map<string, number>();
+  for (const r of risks) left.set(`${r.style}|${r.color}|${r.size}`, r.deficit);
+  const leftOf = (st: string, co: string) => [...(colorSkus.get(`${st}|${co}`) || [])].reduce((a, x) => a + Math.max(0, left.get(`${st}|${co}|${x.size}`) || 0), 0);
+  const push2 = (si: number, x: Sku, qty: number, kind: ReturnLine["kind"], reason: string, keep: number) => {
+    const k = `${x.style}|${x.color}|${x.size}`;
+    const isRisk = left.has(k);
+    const before = lines.length;
+    push(si, x, qty, kind, reason, keep, isRisk);
+    if (lines.length > before && isRisk) left.set(k, (left.get(k) || 0) - qty);
+  };
+  const doneStyleStore = new Set<string>();
   for (const [ck, rs] of riskByColor) {
     const [st, co] = ck.split("|");
     const cs = colorSales.get(ck) || new Array(S).fill(0);
+    const ss = styleSales.get(st) || new Array(S).fill(0);
     const all = colorSkus.get(ck) || [];
-    // B 부진 컬러
+    const riskSizes = new Set(rs.map((r) => r.size));
+    // B 부진 회수 후보 매장: 그 컬러 4주 ≤ slowMax(스타일 전체도 그러면 스타일째), 위험 사이즈 재고 많은 매장부터 — 모자람이 남아 있는 동안만
+    const slowStores = stores
+      .map((_, si) => ({ si, styleSlow: ss[si] <= R.slowMax, riskStock: all.filter((x) => riskSizes.has(x.size)).reduce((a, x) => a + Math.max(0, x.stock[si]), 0) }))
+      .filter((c) => cs[c.si] <= R.slowMax && c.riskStock > 0 && !recv(c.si, st, co) && !vmdSet.has(ck))
+      .sort((a, b) => b.riskStock - a.riskStock);
     const slowColor = new Set<number>();
-    for (let si = 0; si < S; si++) {
-      if (slowStyleStore.has(`${si}|${st}`)) continue;
-      if (cs[si] > R.slowMax) continue;
-      if (!all.some((x) => x.stock[si] > 0)) continue;
-      if (vmdSet.has(ck) || recv(si, st, co)) continue;
-      slowColor.add(si);
-      for (const x of all) if (x.stock[si] > 0) push(si, x, x.stock[si], "부진컬러", `컬러 4주 ${cs[si]}장`, 0, rs.some((r) => r.size === x.size));
+    for (const c of slowStores) {
+      if (leftOf(st, co) <= 0) break;
+      slowColor.add(c.si);
+      const styleCols = [...(styleColors.get(st) || [])];
+      const styleOk = c.styleSlow && !doneStyleStore.has(`${c.si}|${st}`) && styleCols.every((x) => !vmdSet.has(`${st}|${x}`) && !recv(c.si, st, x));
+      if (styleOk) {
+        doneStyleStore.add(`${c.si}|${st}`);
+        for (const x2 of styleCols) for (const x of colorSkus.get(`${st}|${x2}`) || []) if (x.stock[c.si] > 0) push2(c.si, x, x.stock[c.si], "부진스타일", `스타일 4주 ${ss[c.si]}장`, 0);
+      } else {
+        for (const x of all) if (x.stock[c.si] > 0) push2(c.si, x, x.stock[c.si], "부진컬러", `컬러 4주 ${cs[c.si]}장`, 0);
+      }
     }
-    // A 분할 반품(위험 SKU만, 모자란 만큼)
+    // A 분할 반품(위험 SKU만, 남은 모자람만큼)
     for (const r of rs) {
-      const gotB = lines.filter((l) => l.style === st && l.color === co && l.size === r.size).reduce((a, l) => a + l.qty, 0);
-      let left = r.deficit - gotB;
-      if (left <= 0) continue;
-      // 다른 매장이 0인데 그 컬러가 팔리는 중 → RT 먼저
+      let rem = left.get(`${st}|${co}|${r.size}`) || 0;
+      if (rem <= 0) continue;
+      // 다른 매장이 0인데 그 컬러가 팔리는 중 → RT 먼저 검토에도 올림
       const short = stores.map((_, si) => si).filter((si) => r.stock[si] <= 0 && cs[si] >= 2 && !slowColor.has(si));
       const cand = stores
         .map((_, si) => {
           const keep = Math.ceil((r.sales[si] / 4) * R.keepWeeks) + R.keepMin;
           return { si, keep, excess: r.stock[si] - keep };
         })
-        .filter((c) => c.excess > 0 && !slowColor.has(c.si) && !slowStyleStore.has(`${c.si}|${st}`) && !recv(c.si, st, co))
+        .filter((c) => c.excess > 0 && !slowColor.has(c.si) && !doneStyleStore.has(`${c.si}|${st}`) && !recv(c.si, st, co))
         .sort((a, b) => b.excess - a.excess);
       // 온라인 로스가 먼저라 반품은 그대로 내고, 다른 매장이 0인 SKU는 "RT 먼저 검토"에도 올려 둠(반품 대신 RT로 돌릴지 판단)
       if (short.length && cand.length) rtFirst.push({ style: st, color: co, size: r.size, short: short.map((si) => stores[si].short), excess: cand.slice(0, 5).map((c) => ({ short: stores[c.si].short, qty: c.excess })) });
       for (const c of cand) {
-        if (left <= 0) break;
-        const q = Math.min(c.excess, left);
-        push(c.si, r, q, "분할", `주판매 ${(r.sales[c.si] / 4).toFixed(1)} · ${R.keepWeeks}주+${R.keepMin}장 남김${short.length ? ` · ⚠ ${short.length}개 매장 0장` : ""}`, c.keep, true);
-        left -= q;
+        if (rem <= 0) break;
+        const q = Math.min(c.excess, rem);
+        push2(c.si, r, q, "분할", `주판매 ${(r.sales[c.si] / 4).toFixed(1)} · ${R.keepWeeks}주+${R.keepMin}장 남김${short.length ? ` · ⚠ ${short.length}개 매장 0장` : ""}`, c.keep);
+        rem -= q;
       }
     }
   }

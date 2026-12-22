@@ -447,6 +447,12 @@
   **월·목 크론 10:15 KST**(UTC 01:15, `?cron=1`, ONOFF 9:40 갱신 뒤) = 계산·저장 + 텔레그램 받을알림 "stockout"(소천님 1:1) PDF. PDF = `/api/online-stockout/pdf`(`renderPage` A4 가로 1장, 화면 `/online-stockout/shot`).
   **확정 기록**(MARK_DB `온라인반품_지시`)만 성과: 지시 다음 날 14일 — 회수 매출 = clamp(온라인 판매 − 지시 때 창고 가용, 0, 반품 수량) × 단가, 매장 포기 = clamp(매장 4주 판매/28 × 일수 − 남긴 재고, 0, 반품) × 단가. 재고CTRL 성과 탭 합계(RtMarkdownPerformance)에도 더함.
   12/22 첫 계산: 위험 682 SKU(지금 결품 359)·367 품번컬러, 14일 예상 로스 3.5억, 모자람 11,390장 중 반품으로 3,369장, 반품지시 5,961장·22개 매장(분할 1,332·부진 4,629).
+- **ERP 출고·반품 실적 → 이행 확인(2026-12-22 소천님, PC `erp-agent/fetch-ship-return.js`, `lib/shipReturn.ts`, `/api/ship-return`)**: 화면 정의는 ERP 캐시에서 풀어 찾음(`C:\Users\User\AppData\LocalLow\TOBESOFT\MiPlatform320U\Cache` — 연결 폴더, LZSS 0x46).
+  ① 출고현황 FSDSDV0030 `/fs/dsdv/Dsdv0030.do` mainList(wh 9001·rt_yn N(물류, 이동 제외)·search_tp 00·group_col = SKU·전표 열 전부) ② 반품현황 FSDSRN0030 `/fs/dsrn/Dsrn0030.do` mainList(opt R11·searchTp 01) ③ 반품지시 확정 및 현황 FSSPRO0020 `/fs/spro/Spro0020.do` getList→getSubList(outDs3) — **90일 0건(팀이 안 씀)**이라 반품은 ②로 대조. 읽기만(같은 화면에 delete·update 메서드 있으니 부르지 말 것).
+  PC 스케줄 **9:00·12:00·18:00**(소천님, `SHIP_RETURN_TIMES`, 최근 21일, run-now 허용) → 7일씩 나눠 POST(Vercel 4.5MB 한도). MARK_DB `출고반품_이력`(구분·날짜·줄수·수량·저장시각·조각 = gzip 줄 [일자·작업번호·구분코드·매장코드·매장명·스타일·칼라·사이즈·수량·전표·비고·등록시각], 90일), `반품지시_이력`.
+  12/1~22: 출고 53,492줄·95,392장(구분 O2·O7, 비고 "부족재고보충" 등), 반품 7,140줄·9,388장(R7, 온라인_반품 채널 포함). 12/15 출고 5,420·반품 411.
+  **출고·RT 이행 확인**(`lib/shipRtExec.ts`, GET `/api/ship-rt?exec=1&days&lag`, `components/ShipRtExecCard.tsx` 출고·RT 탭 맨 아래): 출고·RT 계산(POST run) 때마다 그날 제안(chulgoRows·rtUpload)을 MARK_DB `출고RT_제안`에 저장(같은 날 덮어씀, 30일) → 제안일~+2일 출고현황(매장·SKU, 오래된 제안부터 실적 차감)·RT_지시이력(보낼·받을·SKU, 이행량·확정일)과 대조.
+  **온라인결품**: `attachActualReturns`(지시일~10일 같은 매장·SKU 반품, 지시 수량까지) → 반품지시 화면 "실제 들어옴" 칸, 성과 = 실제 들어온 수량 기준(확정 기록 날 + 확정 없는 월·목 자동 계산일 중 실제 반품이 있는 날).
 - **📦 입고 알림(2026-12-07 소천님, `lib/inboundShipAlerts.ts`, GET/POST `/api/inbound-alerts`, `components/InboundAlertsCard.tsx`)**: 출고·RT 탭 🚚 출고 화면 맨 아래, 기본 접힘.
   `재고입고이력`(PIP 업로드 때마다 스타일+컬러 물류재고(PIP 25열), 업로드 날짜별·10일 보관 — 예전 "재고 대량입고 알림"과 같은 원본)의 최신 날짜 vs 그 전 날짜 → **200장↑ 늘어난 스타일·컬러 = 입고**(2026-12-08 소천님 10→200, 그 아래 대기 줄은 정리) → MARK_DB `입고알림_출고`(스타일·칼라·입고일·입고전·입고후·입고량·상태·처리시각)에 "대기".
   열 때마다 갱신: 다음 날 이후 물류재고가 입고 뒤 재고에서 **입고량의 30%↑·5장↑ 줄면 "출고됨"**으로 빠짐(물류재고엔 온라인 출고도 섞여서 조금 줄어든 건 무시), "출고X" 버튼 = 바로 낼 필요 없는 것(사은품 등) 빼기(최근 처리 내역에서 되돌리기), 14일 지난 대기는 만료.

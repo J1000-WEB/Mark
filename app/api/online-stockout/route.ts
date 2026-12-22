@@ -51,7 +51,8 @@ export async function POST(req: Request) {
     const snap = await readStockoutSnapshot(String(body.confirm));
     if (!snap) return NextResponse.json({ ok: false, error: "그 날짜 계산 결과가 없어요." }, { status: 404 });
     const only = Array.isArray(body.stores) && body.stores.length ? new Set(body.stores.map(String)) : null;
-    const lines = (snap.lines || []).filter((l: any) => !only || only.has(String(l.storeCode)));
+    const okStyles = Array.isArray(body.styles) ? new Set(body.styles.map((x: any) => String(x).toUpperCase())) : null; // 승인한 품번만
+    const lines = (snap.lines || []).filter((l: any) => (!only || only.has(String(l.storeCode))) && (!okStyles || okStyles.has(String(l.style))));
     const meta: Record<string, { rate: number; wh: number }> = {};
     for (const g of snap.groups || []) for (const z of g.sizes || []) meta[`${g.style}|${g.color}|${z.size}`] = { rate: z.rate, wh: z.wh };
     return NextResponse.json({ ok: true, ...(await saveStockoutOrders(snap.date, lines, meta)) });

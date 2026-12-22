@@ -144,8 +144,15 @@ function ChannelRankList({ rows }: { rows: any[] }) {
               <p className="mt-1 text-sm font-black text-slate-900">{won(row.dailyAmount || 0)}</p>
             </div>
           </div>
+          {row.receipts ? (
+            <p className="mt-2 text-[11px] font-bold text-slate-500">
+              영수 {fmtNum(row.receipts)}건 · 객단가 {won(Math.round((row.dailyAmount || 0) / row.receipts))}
+            </p>
+          ) : null}
           {row.baeminAmount || row.baeminSales ? (
-            <p className="mt-2 text-[11px] font-bold text-teal-700">🛵 배민 포함 {won(row.baeminAmount || 0)} · {fmtNum(row.baeminSales || 0)}개</p>
+            <p className="mt-1 text-[11px] font-bold text-teal-700">
+              🛵 배민 포함 {won(row.baeminAmount || 0)}{row.baeminReceipts ? ` · ${fmtNum(row.baeminReceipts)}건` : ""} · {fmtNum(row.baeminSales || 0)}개
+            </p>
           ) : null}
         </div>
       ))}

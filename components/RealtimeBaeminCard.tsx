@@ -3,9 +3,9 @@
 import ProductThumb from "@/components/ProductThumb";
 import { fmtNum, won } from "@/lib/mark";
 
-type Store = { storeName: string; parentName: string; qty: number; amount: number; returnQty: number; returnAmount: number; styles: number; parentTotal: number };
+type Store = { storeName: string; parentName: string; qty: number; amount: number; returnQty: number; returnAmount: number; styles: number; parentTotal: number; receipts?: number | null };
 type Item = { storeName: string; styleCode: string; productName: string; colorCode: string; colorName: string; size: string; qty: number; amount: number };
-type Baemin = { totalQty: number; totalAmount: number; returnQty: number; stores: Store[]; items: Item[]; hourly?: { hour: string; amount: number; qty: number }[] };
+type Baemin = { totalQty: number; totalAmount: number; returnQty: number; stores: Store[]; items: Item[]; hourly?: { hour: string; amount: number; qty: number }[]; totalReceipts?: number | null; receiptsAt?: string | null };
 
 const HOURS = ["11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"];
 const short = (n: string) => n.replace(/플래그십/, "").replace(/점$/, "").trim();
@@ -76,6 +76,7 @@ export default function RealtimeBaeminCard({ data }: { data: Baemin | null | und
         <div className="text-right">
           <p className="text-3xl font-black tabular-nums">{won(b?.totalAmount || 0)}</p>
           <p className="text-xs font-bold text-teal-100">
+            {b?.totalReceipts != null ? `주문 ${fmtNum(b.totalReceipts)}건 · ` : ""}
             {fmtNum(b?.totalQty || 0)}개 판매{b?.returnQty ? ` · 반품 ${fmtNum(b.returnQty)}개` : ""}
           </p>
         </div>
@@ -87,16 +88,19 @@ export default function RealtimeBaeminCard({ data }: { data: Baemin | null | und
         <div className="space-y-5 p-5">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div className="rounded-2xl bg-teal-50 p-3">
-              <p className="text-[11px] font-bold text-teal-700">주문 매장</p>
-              <p className="mt-1 text-xl font-black text-slate-900">{b!.stores.length}곳</p>
+              <p className="text-[11px] font-bold text-teal-700">주문 건수</p>
+              <p className="mt-1 text-xl font-black text-slate-900">{b!.totalReceipts != null ? `${fmtNum(b!.totalReceipts)}건` : "—"}</p>
+              <p className="text-[10px] text-slate-400">{b!.stores.length}개 매장{b!.receiptsAt ? ` · ${new Date(b!.receiptsAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 기준` : ""}</p>
             </div>
             <div className="rounded-2xl bg-teal-50 p-3">
               <p className="text-[11px] font-bold text-teal-700">판매 상품</p>
               <p className="mt-1 text-xl font-black text-slate-900">{products.length}종</p>
             </div>
             <div className="rounded-2xl bg-teal-50 p-3">
-              <p className="text-[11px] font-bold text-teal-700">개당 평균</p>
-              <p className="mt-1 text-xl font-black text-slate-900">{b!.totalQty > 0 ? won(Math.round(b!.totalAmount / b!.totalQty)) : "—"}</p>
+              <p className="text-[11px] font-bold text-teal-700">{b!.totalReceipts ? "객단가" : "개당 평균"}</p>
+              <p className="mt-1 text-xl font-black text-slate-900">
+                {b!.totalReceipts ? won(Math.round(b!.totalAmount / b!.totalReceipts)) : b!.totalQty > 0 ? won(Math.round(b!.totalAmount / b!.totalQty)) : "—"}
+              </p>
             </div>
             <div className="rounded-2xl bg-teal-50 p-3">
               <p className="text-[11px] font-bold text-teal-700">그 매장들 매출 중 배민</p>
@@ -113,7 +117,7 @@ export default function RealtimeBaeminCard({ data }: { data: Baemin | null | und
                     <div className="flex items-baseline justify-between text-sm">
                       <span className="font-black text-slate-800">{short(s.parentName)}</span>
                       <span className="font-black tabular-nums text-slate-900">
-                        {won(s.amount)} <span className="text-xs font-bold text-slate-400">· {fmtNum(s.qty)}개</span>
+                        {won(s.amount)} <span className="text-xs font-bold text-slate-400">· {s.receipts != null ? `${fmtNum(s.receipts)}건 · ` : ""}{fmtNum(s.qty)}개</span>
                       </span>
                     </div>
                     <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-100">

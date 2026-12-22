@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { readRealtimeOverview } from "@/lib/dailySales";
+import { readRealtimeReceipts } from "@/lib/realtimeReceipts";
+import { normalizeWhitelistStoreKey, isBaeminStoreName } from "@/lib/salesStoreWhitelist";
 import { readRealtimeHourlyTrend, recordRealtimeHourlySnapshot, readBaeminHourly, HOURLY_SNAPSHOT_SHEET } from "@/lib/realtimeHourlySnapshot";
 import { getSheetValuesById, getHistorySheetId } from "@/lib/googleSheets";
 import { readRealtimeStoreDailyTotals, readInshopStoreDailyTotals } from "@/lib/dataBuilder";
@@ -54,9 +56,37 @@ export async function GET(req: Request) {
       console.error("realtime trend failed:", e);
       return null;
     });
-    const baeminHourly = overview.baemin?.totalQty || overview.baemin?.totalAmount ? await readBaeminHourly(overview.today).catch(() => []) : [];
-    const baemin = overview.baemin ? { ...overview.baemin, hourly: baeminHourly } : null;
-    return NextResponse.json({ ok: true, data: { ...overview, baemin, trend } }, { headers: NO_STORE_HEADERS });
+    const [baeminHourly, receipts] = await Promise.all([
+      overview.baemin?.totalQty || overview.baemin?.totalAmount ? readBaeminHourly(overview.today).catch(() => []) : Promise.resolve([]),
+      readRealtimeReceipts(overview.today).catch(() => null),
+    ]);
+    // MARK 2026-12-22: 영수건수(ERP 객단가 현황, PC 10분마다) — 매장 순위엔 원래 매장(배민 포함) 합, 배민 카드엔 배민만
+    const rcByKey = new Map<string, { all: number; bm: number }>();
+    const rcByName = new Map<string, number>();
+    for (const r of receipts?.list || []) {
+      const k = normalizeWhitelistStoreKey(r.name);
+      const v = rcByKey.get(k) || { all: 0, bm: 0 };
+      v.all += r.receipts;
+      if (isBaeminStoreName(r.name)) v.bm += r.receipts;
+      rcByKey.set(k, v);
+      rcByName.set(r.name.trim(), (rcByName.get(r.name.trim()) || 0) + r.receipts);
+    }
+    const topChannels = receipts
+      ? (overview.topChannels || []).map((c: any) => {
+          const v = rcByKey.get(normalizeWhitelistStoreKey(c.channelName));
+          return v ? { ...c, receipts: v.all, baeminReceipts: v.bm } : c;
+        })
+      : overview.topChannels;
+    const baemin = overview.baemin
+      ? {
+          ...overview.baemin,
+          hourly: baeminHourly,
+          receiptsAt: receipts?.savedAt || null,
+          totalReceipts: receipts ? overview.baemin.stores.reduce((x: number, st: any) => x + (rcByName.get(st.storeName) || 0), 0) : null,
+          stores: overview.baemin.stores.map((st: any) => ({ ...st, receipts: receipts ? rcByName.get(st.storeName) || 0 : null })),
+        }
+      : null;
+    return NextResponse.json({ ok: true, data: { ...overview, topChannels, baemin, receiptsAt: receipts?.savedAt || null, trend } }, { headers: NO_STORE_HEADERS });
   } catch (error: any) {
     console.error("realtime failed:", error);
     return NextResponse.json({ ok: false, error: error?.message || "실시간 데이터를 불러오지 못했습니다." }, { status: 200, headers: NO_STORE_HEADERS });

@@ -186,12 +186,49 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
     .sort((p, q) => q.a - p.a);
 
   const totalTarget = target + inshopTarget;
+
+  // ---- 2026-12-22 소천님: 이번 달 누계·착지 예상(일간 리뷰와 같은 방식)
+  // 누계 = 1일~어제 매출탭(인샵 포함) + 오늘 지금까지 / 착지 = 1일~어제 + 오늘 예상 마감 + 내일~말일 × 매장별 최근 8주 같은 요일 평균
+  let month: { m: number; a: number; prev: number; today: number; t: number; ly: number } | null = null;
+  let landing: { m: number; a: number; t: number; ly: number } | null = null;
+  try {
+    const y0 = +d.slice(0, 4), m0 = +d.slice(5, 7);
+    const ms = `${d.slice(0, 8)}01`;
+    const monthEnd = new Date(Date.UTC(y0, m0, 0)).toISOString().slice(0, 10);
+    const yd = addDays(d, -1);
+    const refStart = addDays(d, -56);
+    let prev = 0, tToDay = 0, tFull = 0, lyToDay = 0, lyMonth = 0;
+    const lyMs = addDays(ms, -364), lyD = addDays(d, -364), lyMe = addDays(monthEnd, -364);
+    const per = new Map<string, { sum: number[]; cnt: number[] }>();
+    for (const r of sales) {
+      const amt = r.amount || 0;
+      if (r.date >= ms && r.date <= yd) prev += amt;
+      if (r.date >= ms && r.date <= d) tToDay += r.target || 0;
+      if (r.date >= ms && r.date <= monthEnd) tFull += r.target || 0;
+      if (r.date >= lyMs && r.date <= lyD) lyToDay += amt;
+      if (r.date >= lyMs && r.date <= lyMe) lyMonth += amt;
+      if (r.date < refStart || r.date > yd || !amt || isKoreanHoliday(r.date)) continue;
+      const w = new Date(`${r.date}T00:00:00Z`).getUTCDay();
+      const x = per.get(r.storeName) || { sum: [0, 0, 0, 0, 0, 0, 0], cnt: [0, 0, 0, 0, 0, 0, 0] };
+      x.sum[w] += amt; x.cnt[w] += 1;
+      per.set(r.storeName, x);
+    }
+    let remain = 0;
+    for (let dd = addDays(d, 1); dd <= monthEnd; dd = addDays(dd, 1)) {
+      const w = isKoreanHoliday(dd) ? 0 : new Date(`${dd}T00:00:00Z`).getUTCDay();
+      for (const x of per.values()) if (x.cnt[w]) remain += x.sum[w] / x.cnt[w];
+    }
+    month = { m: m0, a: prev + soFar, prev, today: soFar, t: tToDay, ly: lyToDay };
+    landing = { m: m0, a: Math.round(prev + (pred || soFar) + remain), t: tFull, ly: lyMonth };
+  } catch {}
+
   const data = {
     v: 1, kind: "midday", day: d, dow: dw(d), asOf, basis,
     now: { a: soFar, q: qty },
     lw: { date: lw, a: lwSoFar, final: lwFinal, finalRt: lwFinalRt, inshop: lwInshop || null, src: lwSrc, finalSrc: lwFinalSrc },
     pred, predRt, inshopPred, momentum: Math.round(momentum * 1000) / 1000,
     share, avg: avg ? Math.round(avg) : null, target: totalTarget || null, targetRt: target || null,
+    month, landing,
     stores: storeRows,
     // 다음 주 같은 요일 비교용 원본(정규화 전 이름)
     raw: stores.map((s) => ({ n: s.n, a: s.a })),
@@ -203,6 +240,8 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
   lines.push(`[MARK] 15시 리뷰 ${md(d)}(${dw(d)}) ${asOfH}시 ${asOfM ? `${asOfM}분 ` : ""}기준`);
   lines.push(`💰 지금까지 ${eok(soFar)}${lwSoFar ? ` · 지난주 같은 시각 ${eok(lwSoFar)} 대비 ${pct(rate(soFar, lwSoFar))}` : ""}`);
   if (pred) lines.push(`🎯 오늘 예상 마감 ${eok(pred)}${inshopPred ? `(실시간 매장 ${eok(predRt || 0)} + 위탁·용인 ${man(inshopPred)})` : ""}${lwFinal ? ` · 지난주 마감 ${eok(lwFinal)} 대비 ${pct(rate(pred, lwFinal))}` : ""}${totalTarget ? ` · 목표 ${eok(totalTarget)}의 ${Math.round((pred / totalTarget) * 100)}%` : ""}`);
+  if (month) lines.push(`📅 ${month.m}월 누계 ${eok(month.a)}(어제까지 ${eok(month.prev)} + 오늘 지금까지)${month.t ? ` · 목표 ${Math.round((month.a / month.t) * 100)}%` : ""}${month.ly ? ` · 전년 ${pct(rate(month.a, month.ly))}` : ""}`);
+  if (landing) lines.push(`🗓 ${landing.m}월 착지 예상 ${eok(landing.a)}${landing.t ? ` · 월 목표 ${eok(landing.t)}의 ${Math.round((landing.a / landing.t) * 100)}%` : ""}${landing.ly ? ` · 전년 ${landing.m}월 ${pct(rate(landing.a, landing.ly))}` : ""}`);
   const withLw = storeRows.filter((s) => s.lw != null && s.lw > 0);
   const good = [...withLw].sort((p, q) => (q.a - (q.lw || 0)) - (p.a - (p.lw || 0))).filter((s) => s.a > (s.lw || 0)).slice(0, 3);
   const bad = [...withLw].sort((p, q) => (p.a - (p.lw || 0)) - (q.a - (q.lw || 0))).filter((s) => s.a < (s.lw || 0)).slice(0, 3);
@@ -213,6 +252,7 @@ export async function buildMiddayReview(day?: string, opts: { hour?: number; pre
     `[MARK] 15시 리뷰 ${md(d)}(${dw(d)}) ${asOf} 기준`,
     `지금까지 ${eok(soFar)}${lwSoFar ? ` (지난주 같은 시각 ${pct(rate(soFar, lwSoFar))})` : ""}`,
     ...(pred ? [`예상 마감 ${eok(pred)}${lwFinal ? ` (지난주 ${pct(rate(pred, lwFinal))})` : ""}${totalTarget ? ` · 목표 ${Math.round((pred / totalTarget) * 100)}%` : ""}`] : []),
+    ...(landing ? [`${landing.m}월 누계 ${eok(month?.a || 0)} · 착지 예상 ${eok(landing.a)}${landing.t ? ` (목표 ${Math.round((landing.a / landing.t) * 100)}%)` : ""}`] : []),
     ...(good[0] || bad[0] ? [`📈 ${good[0] ? `${good[0].n} ${pct(rate(good[0].a, good[0].lw || 0))}` : "-"} · 📉 ${bad[0] ? `${bad[0].n} ${pct(rate(bad[0].a, bad[0].lw || 0))}` : "-"}`] : []),
   ];
   return { day: d, lines, summary, data };

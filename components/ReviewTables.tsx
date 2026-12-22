@@ -281,6 +281,27 @@ export function MiddayTables({ d }: { d: any }) {
         <KpiCard label="전주 동시각" value={lw.a ? eok(lw.a) : "-"} sub={<Pct v={lw.a ? rate(d.now.a, lw.a) : null} />} />
         <KpiCard label={lw.inshop ? "지난주 마감(인샵 포함)" : "지난주 마감"} value={lw.final ? eok(lw.final) : "-"} sub={<>예상 <Pct v={lw.final && d.pred ? rate(d.pred, lw.final) : null} /></>} />
       </div>
+      {(d.month || d.landing) && (
+        <Section title={`${d.month?.m || d.landing?.m || ""}월 누계 · 착지 예상`} note="누계 = 어제까지 + 오늘 지금까지 · 착지 = 오늘 예상 마감 + 남은 날 같은 요일 평균">
+          <table className="w-full">
+            <thead><tr><th className={`${TH} text-left`}></th><th className={`${TH} text-right`}>금액</th><th className={`${TH} text-right`}>목표</th><th className={`${TH} w-20 text-right`}>달성</th><th className={`${TH} text-right`}>전년비</th></tr></thead>
+            <tbody>
+              {d.month && (
+                <tr className="border-t border-slate-100">
+                  <td className={`${TD} font-bold`}>누계</td><td className={`${TD} text-right font-black`}>{eok(d.month.a)}</td><td className={`${TD} text-right text-slate-400`}>{d.month.t ? eok(d.month.t) : "-"}</td>
+                  <td className={`${TD} text-right`}>{d.month.t ? <><b>{Math.round((d.month.a / d.month.t) * 100)}%</b><Bar v={d.month.a / d.month.t} /></> : "-"}</td><td className={`${TD} text-right`}><Pct v={d.month.ly ? rate(d.month.a, d.month.ly) : null} /></td>
+                </tr>
+              )}
+              {d.landing && (
+                <tr className="border-t border-slate-100">
+                  <td className={`${TD} font-bold`}>착지예상</td><td className={`${TD} text-right font-black`}>{eok(d.landing.a)}</td><td className={`${TD} text-right text-slate-400`}>{d.landing.t ? eok(d.landing.t) : "-"}</td>
+                  <td className={`${TD} text-right`}>{d.landing.t ? <><b>{Math.round((d.landing.a / d.landing.t) * 100)}%</b><Bar v={d.landing.a / d.landing.t} /></> : "-"}</td><td className={`${TD} text-right`}><Pct v={d.landing.ly ? rate(d.landing.a, d.landing.ly) : null} /></td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </Section>
+      )}
       {lw.src && <div className="text-[11px] text-slate-400">전주 비교: {lw.src}{/정시/.test(lw.src) ? " — 다음 주부터는 15시 리뷰끼리 같은 시각으로 비교해요" : ""}</div>}
 
       {stores.length > 0 && (

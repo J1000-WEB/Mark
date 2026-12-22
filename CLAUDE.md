@@ -76,6 +76,8 @@
   **2026-12-16 소천님**: 가끔 실패하는 건(12/15·11/11 "Runtime.callFunctionOn timed out") **본인인증 화면이 가끔 떠서** — 자동 재시도 추가 안 함, **알림만**(아침 카톡 점검 ③ 롯데면세 매출 없음/② 검증 기록 없음 🚨).
   빠진 날은 소천님이 ERP에 올린 뒤 PC `sync-personal-sales-sheet.js --inshop-only YYYYMMDD`(run-now) → 매출탭 가져오기로 채움.
 - **2026-12-18 소천님: 롯데면세 자동 조회 끔** — 로그인에 메일 인증이 생겼는데 그 메일이 소천님 메일이 아님 → 당분간 소천님이 ERP에 직접 업로드. PC `schedule-lotte.js`는 원래 코드를 주석으로 남기고 떠 있기만 함(다시 켜려면 주석 풀기). 아침 카톡 점검에 "롯데면세 매출 없음 🚨"은 업로드 전이면 계속 뜸.
+  **2026-12-22 소천님: 인증메일 자동 읽기 준비** — 롯데 인증메일을 받을 전용 **Gmail**을 새로 만듦(롯데 쪽 인증메일 주소는 아직 안 바꿈). PC `lotte-otp-mail.js`(패키지 없이 tls IMAP imap.gmail.com:993, EXAMINE 읽기 전용, `waitForLotteCode({since})` = 요청 시각 이후 롯데/인증 메일에서 4~8자리 번호, 15초마다 최대 4분) + 시험 `test-lotte-mail.js`(run-now 허용, logs/lotte-mail.log).
+  계정 .env `LOTTE_OTP_MAIL_USER`·`LOTTE_OTP_MAIL_PASS`(Gmail 앱 비밀번호, 소천님 입력). 남은 일: 주소 바꾼 뒤 인증 화면 캡처 → fetchLotteOnce에 "이메일인증대상자" 감지·번호 입력 넣고 schedule-lotte.js 주석 풀기.
   **2026-12-21**: `sync-personal-sales-sheet.js`가 예전엔 argv[2]만 날짜로 봐서 `--inshop-only 20261218`(옵션 먼저)이면 **어제 날짜로 돌았음** → 날짜를 아무 위치에서나 읽게 고침. 또 --inshop-only는 ERP 매출이 0이면 시트를 안 건드림(수동 입력 값 보호).
   12/18·19·20 롯데 3일치(4,709,563·4,150,348·4,119,599) 개인시트 = ERP, 9:20 PIP 보관도 반영 확인.
   9:17 개인시트 동기화 뒤에 올렸으면 PC run-now `sync-personal-sales-sheet.js --inshop-only YYYYMMDD` → POST `/api/sales-summary-drive-import`로 매출탭에 넣음(12/18 이렇게 12/17 3,688,818원 반영).

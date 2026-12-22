@@ -33,6 +33,12 @@ export async function POST(req: Request) {
       await updateValuesById(getDbSheetId(), `'텔레그램_수신'!D${c.row}`, [[body.kinds]]);
       return NextResponse.json({ ok: true, name: c.name, kinds: body.kinds });
     }
+    // 2026-12-22: PC 알림 {notify:"rtnconfirm", text, link} → 그 알림을 받기로 한 방에만
+    if (body.notify && body.text) {
+      const { sendTgAll } = await import("@/lib/telegram");
+      const r: any = await sendTgAll(String(body.notify), String(body.text), body.link ? String(body.link) : undefined);
+      return NextResponse.json({ ok: Array.isArray(r) && r.length > 0 && r.every((x: any) => x.ok), result: r });
+    }
     // 리뷰 이미지 시험 {id, review:{kind,key}}
     const png = body.review ? await (await import("@/lib/reviewPngFetch")).fetchReviewPng(body.review.kind, body.review.key) : null;
     const out: any[] = [];

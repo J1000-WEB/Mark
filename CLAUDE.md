@@ -656,7 +656,9 @@
 - **배달의민족 매장(2026-12-22 소천님)**: 2026-12-20 오픈 ERP 채널 21035 신사·21036 한남·21037 서울숲 플래그십_배달의민족, 42006 현대아울렛 송도점_배달의민족, 52035 스타필드 고양점_배달의민족.
   ① 개인 매출시트: PC `sync-personal-sales-sheet.js` LATE_SHOPS에 5개 추가 → 최근 7일 ERP 다시 조회, 매출 있으면 **따로 줄을 만들어** 넣음(구분 = SHOP_GB). 조회 결과는 `logs/personal-sync.log`(12/22 저녁 기준 12/15~21 ERP 매출 전부 0).
   ② 매출탭·리포트: `readSalesSummarySnapshot`이 `foldBaeminRows`로 배민 줄을 원래 매장(같은 날짜 줄)에 더함(수량·금액·영수건수, 목표는 그대로) — 코드표 `BAEMIN_PARENT_BY_CODE` 1순위, 없으면 이름 끝 "_배달의민족"을 뗀 이름. 합치기 전 줄은 `baeminRows`.
-  ③ 매출탭(점포별) 맨 아래 `BaeminSalesCard`(GET `/api/sales-summary?baemin=1[&date=]`, `lib/baeminSales.ts`): 어제·이번주·이번달·오픈 이후, 매장별 건수·객단가·매장 중 배민 비중, 최근 14일 일별. 실시간 탭(Daily_Sales_History)엔 아직 안 합침.
+  ③ 매출탭(점포별) 맨 아래 `BaeminSalesCard`(GET `/api/sales-summary?baemin=1[&date=]`, `lib/baeminSales.ts`): 어제·이번주·이번달·오픈 이후, 매장별 건수·객단가·매장 중 배민 비중, 최근 14일 일별. ④ 실시간 탭(같은 날): `salesStoreWhitelist.normalizeWhitelistStoreKey`가 "_배달의민족"을 떼서 원래 매장 키로 맞춤(15시 리뷰·예측도 같이), `readRealtimeOverview` 매장 순위는 원래 매장 줄에 합침(baeminAmount·baeminSales — 화면 "🛵 배민 포함"), 매출 미발생 매장도 배민 판매를 원래 매장 판매로 봄.
+  맨 아래 `RealtimeBaeminCard`(응답 data.baemin: 매장별·팔린 상품(품번+컬러, 사진)·반품·그 매장 중 배민 비중 + hourly = Realtime_Hourly_Snapshot 점포별JSON에서 배민만, `readBaeminHourly`). 배민 주문 건수는 Daily_Sales_History에 없어 수량으로 보여줌.
+  12/22 실시간 첫 배민 매출은 19시대(PC run-all이 19:08 재시작하며 매장 목록을 새로 받은 뒤로 보임 — 매장 목록은 시작할 때 받는 것으로 추정).
 
 ## 매출탭 리포트 3종 (2026-11-17, `lib/salesReports.ts`, `components/SalesReportsPanel.tsx`, `/api/sales-reports`)
 

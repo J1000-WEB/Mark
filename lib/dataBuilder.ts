@@ -4800,7 +4800,7 @@ export async function getSalesSummaryMeta() {
   };
 }
 
-export async function readSalesSummarySnapshot(): Promise<{ rows: SalesSummaryDailyRow[]; meta: Awaited<ReturnType<typeof getSalesSummaryMeta>> }> {
+export async function readSalesSummarySnapshot(): Promise<{ rows: SalesSummaryDailyRow[]; meta: Awaited<ReturnType<typeof getSalesSummaryMeta>>; baeminRows: BaeminRow[] }> {
   const dbId = getDbSheetId();
   // MARK: 원본 파일은 38개 매장 × (2025-01-02 ~ 오늘)치라 지금 기준 약 2만6천 행 정도입니다.
   // 매일 하루씩만 늘어나므로 6만 행이면 앞으로 몇 년치 여유가 있습니다(오늘 겪은 OOM 교훈으로
@@ -4821,7 +4821,62 @@ export async function readSalesSummarySnapshot(): Promise<{ rows: SalesSummaryDa
       receiptCount: num(r[6]),
       target: num(r[7]),
     }));
-  return { rows, meta };
+  const { rows: merged, baeminRows } = foldBaeminRows(rows);
+  return { rows: merged, meta, baeminRows };
+}
+
+// MARK 2026-12-22 소천님: 배달의민족 매장(2026-12-20 오픈, ERP 채널 따로) — 개인 매출시트엔 따로 줄로 올라오고,
+// 매출탭·리포트에선 원래 매장(신사·한남·서울숲·현대아울렛 송도·스타필드 고양)에 합침. 배민만 따로는 baeminRows(매출탭 맨 아래 카드).
+// 매칭 = 코드표 1순위, 없으면 이름의 "_배달의민족"을 뗀 이름(앞으로 생기는 배민 매장도 같은 규칙이면 자동으로 합쳐짐).
+export const BAEMIN_PARENT_BY_CODE: Record<string, string> = {
+  "21035": "신사 플래그십",
+  "21036": "한남 플래그십",
+  "21037": "서울숲 플래그십",
+  "42006": "현대아울렛 송도점",
+  "52035": "스타필드 고양점",
+};
+const BAEMIN_NAME_RE = /[\s_\-]*(배달의\s*민족|배민)\s*$/;
+export function isBaeminStore(storeName: string, channelCode = "") {
+  return Boolean(BAEMIN_PARENT_BY_CODE[text(channelCode)]) || BAEMIN_NAME_RE.test(text(storeName));
+}
+export function baeminParentName(storeName: string, channelCode = "") {
+  return BAEMIN_PARENT_BY_CODE[text(channelCode)] || text(storeName).replace(BAEMIN_NAME_RE, "").trim();
+}
+export type BaeminRow = SalesSummaryDailyRow & { parentName: string; parentCode: string };
+function foldBaeminRows(rows: SalesSummaryDailyRow[]): { rows: SalesSummaryDailyRow[]; baeminRows: BaeminRow[] } {
+  const base: SalesSummaryDailyRow[] = [];
+  const bm: SalesSummaryDailyRow[] = [];
+  for (const r of rows) (isBaeminStore(r.storeName, r.channelCode) ? bm : base).push(r);
+  if (!bm.length) return { rows, baeminRows: [] };
+  // 원래 매장의 실제 표기(이름·코드·구분)는 그 매장의 가장 최근 줄에서
+  const parentInfo = new Map<string, SalesSummaryDailyRow>();
+  for (const r of base) {
+    const k = normalizeStoreKey(r.storeName);
+    const cur = parentInfo.get(k);
+    if (!cur || r.date > cur.date) parentInfo.set(k, r);
+  }
+  const out = base.map((r) => ({ ...r }));
+  const outByDateKey = new Map<string, SalesSummaryDailyRow>();
+  for (const r of out) outByDateKey.set(`${r.date}|${normalizeStoreKey(r.storeName)}`, r);
+  const baeminRows: BaeminRow[] = [];
+  for (const b of bm) {
+    const pName = baeminParentName(b.storeName, b.channelCode);
+    const k = normalizeStoreKey(pName);
+    const info = parentInfo.get(k);
+    baeminRows.push({ ...b, parentName: info?.storeName || pName, parentCode: info?.channelCode || "" });
+    if (!info) { out.push({ ...b, storeName: pName }); continue; } // 원래 매장을 못 찾으면 이름만 바꿔 따로 둠
+    const target = outByDateKey.get(`${b.date}|${k}`);
+    if (target) {
+      target.qty += b.qty;
+      target.amount += b.amount;
+      target.receiptCount += b.receiptCount;
+    } else {
+      const row = { date: b.date, channelGroup: info.channelGroup, channelCode: info.channelCode, storeName: info.storeName, qty: b.qty, amount: b.amount, receiptCount: b.receiptCount, target: 0 };
+      out.push(row);
+      outByDateKey.set(`${b.date}|${k}`, row);
+    }
+  }
+  return { rows: out, baeminRows };
 }
 
 function daysInMonth(year: number, month1to12: number) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { REALTIME_STORE_KEYS, normalizeWhitelistStoreKey } from "@/lib/salesStoreWhitelist";
+import { buildBaeminSales } from "@/lib/baeminSales";
 import { buildStoreSalesSummary, readSalesSummarySnapshot, fixCopiedClosedDaysInSalesSummary } from "@/lib/dataBuilder";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,10 @@ export const maxDuration = 60;
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
+    // MARK 2026-12-22: 배달의민족 매출 따로(매출탭 맨 아래 카드) — ?baemin=1[&date=YYYY-MM-DD]
+    if (searchParams.get("baemin") === "1") {
+      return NextResponse.json(await buildBaeminSales(searchParams.get("date") || undefined), { headers: { "Cache-Control": "no-store, max-age=0" } });
+    }
     // MARK 2026-10-20: 점검용 — ?rawDate=YYYY-MM-DD 이면 그 날짜의 원본 스냅샷 행을 그대로 돌려줍니다(중복 확인용).
     // ?checkCopied=1 — 영수건수 1건 이하인데 금액이 바로 앞/뒤 날짜와 "정확히 같은" 행(다른 날 값이 복사된 것으로 의심)
     if (searchParams.get("checkCopied") === "1") {

@@ -6,6 +6,7 @@ import Link from "next/link";
 import NavTabs from "@/components/NavTabs";
 import SideSubTabs from "@/components/SideSubTabs";
 import SalesRefreshBanner from "@/components/SalesRefreshBanner";
+import BaeminSalesCard from "@/components/BaeminSalesCard";
 
 // MARK 2026-09-24: "글씨가 너무많아서 한판에 안보여서" 요청 — 표 안 금액이 다 9자리라
 // 한 화면에 다 안 들어와서, 원 단위 대신 천원 단위로 줄여서 표시합니다(234,555,000원 →
@@ -1289,6 +1290,7 @@ export default function StoreSalesSummaryDashboard() {
             </div>
           </>
         )}
+        <BaeminSalesCard />
         </>
         )}
       </div>

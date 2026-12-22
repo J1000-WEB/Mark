@@ -34,30 +34,39 @@ export default function RtMarkdownPerformance() {
       setMd(j);
     } catch (e: any) { setMdErr(e?.message || "가격조정 성과 계산 실패"); }
   }
-  useEffect(() => { loadMd(); }, []);
+  useEffect(() => { loadMd(); loadOs(); }, []);
+  // 2026-12-22 소천님: 온라인결품 물류반품(확정 기록분)도 성과에 같이 셈
+  const [os, setOs] = useState<any>(null);
+  async function loadOs(from?: string, to?: string) {
+    const q = new URLSearchParams({ perf: "1", ...(from ? { from } : {}), ...(to ? { to } : {}) });
+    const j = await fetch(`/api/online-stockout?${q}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+    setOs(j?.ok ? j : null);
+  }
   // RT 분석 기간을 바꾸면 가격조정도 같은 기간(조정일 기준)으로
-  useEffect(() => { if (rt) loadMd(rt.from, rt.to); }, [rt?.from, rt?.to]);
+  useEffect(() => { if (rt) { loadMd(rt.from, rt.to); loadOs(rt.from, rt.to); } }, [rt?.from, rt?.to]);
 
   const s = md?.summary;
   const r = rt?.summary;
+  const o = os?.summary;
   const combined = useMemo(() => {
-    if (!r && !s) return null;
-    const sales = (r?.gainAmt || 0) + (s?.soldAmt || 0);
-    const cost = (r?.forgoneAmt || 0) + (s?.discountCost || 0);
+    if (!r && !s && !o) return null;
+    const sales = (r?.gainAmt || 0) + (s?.soldAmt || 0) + (o?.gainAmt || 0);
+    const cost = (r?.forgoneAmt || 0) + (s?.discountCost || 0) + (o?.forgoneAmt || 0);
     return { sales, cost, net: sales - cost };
-  }, [r, s]);
+  }, [r, s, o]);
 
   return (
     <div className="space-y-4">
       <section className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
-        <h2 className="text-base font-black text-slate-900">📊 재고 액션 성과 = RT + 가격조정 {rt ? <span className="text-xs font-semibold text-slate-500">({rt.from} ~ {rt.to} 지시·조정분)</span> : null}</h2>
+        <h2 className="text-base font-black text-slate-900">📊 재고 액션 성과 = RT + 가격조정 + 온라인결품 반품 {rt ? <span className="text-xs font-semibold text-slate-500">({rt.from} ~ {rt.to} 지시·조정분)</span> : null}</h2>
         <p className="mt-1 text-[11px] font-semibold text-slate-500">
           RT = 안 옮겼으면 놓쳤을 매출을 얼마나 되찾았나(받은 매장 18일) · 가격조정 = RT로 옮길 데 없는 잔여상품을 그 매장에서 소화(조정 뒤 {md?.evalDays || 14}일).
+          온라인결품 = 매장에서 창고로 돌린 재고로 온라인이 판 매출(반품 뒤 14일, 확정 기록분 — 온라인결품 탭).
           RT 숫자는 아래 RT 성과에서 "분석"을 누르면 들어와요.
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-          <Card label="액션으로 만든 매출" value={combined ? man(combined.sales) : "-"} sub={`RT ${man(r?.gainAmt)} + 가격조정 ${man(s?.soldAmt)}`} />
-          <Card label="비용" value={combined ? man(combined.cost) : "-"} sub={`RT 보낸 매장 포기 ${man(r?.forgoneAmt)} + 할인 ${man(s?.discountCost)}`} tone="text-rose-600" />
+          <Card label="액션으로 만든 매출" value={combined ? man(combined.sales) : "-"} sub={`RT ${man(r?.gainAmt)} + 가격조정 ${man(s?.soldAmt)} + 온라인 회수 ${man(o?.gainAmt)}`} />
+          <Card label="비용" value={combined ? man(combined.cost) : "-"} sub={`RT 포기 ${man(r?.forgoneAmt)} + 할인 ${man(s?.discountCost)} + 반품 매장 포기 ${man(o?.forgoneAmt)}`} tone="text-rose-600" />
           <Card label="순효과" value={combined ? man(combined.net) : "-"} tone={combined && combined.net >= 0 ? "text-emerald-600" : "text-rose-600"} />
           <Card label="RT 회수율 · 가격조정 소진율" value={`${pct(r?.recovery)} · ${pct(s?.sellThrough)}`} sub={`RT ${num(r?.rtQty)}장 · 가격조정 ${num(s?.soldQty)}/${num(s?.stock)}장 판매`} />
         </div>

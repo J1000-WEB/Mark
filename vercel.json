@@ -134,6 +134,14 @@
     "app/api/review/route.ts": {
       "memory": 1024,
       "maxDuration": 300
+    },
+    "app/api/online-stockout/route.ts": {
+      "memory": 2048,
+      "maxDuration": 300
+    },
+    "app/api/online-stockout/pdf/route.ts": {
+      "memory": 2048,
+      "maxDuration": 120
     }
   },
   "crons": [
@@ -222,12 +230,8 @@
       "schedule": "20 6 * * *"
     },
     {
-      "path": "/api/kakao/review?kind=wedding",
-      "schedule": "1 23 18 12 *"
-    },
-    {
-      "path": "/api/kakao/review?kind=wedding",
-      "schedule": "11 23 18 12 *"
+      "path": "/api/online-stockout?cron=1",
+      "schedule": "15 1 * * 1,4"
     }
   ]
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import OnlineStockoutPanel from "@/components/OnlineStockoutPanel";
 import RtMarkdownPerformance from "@/components/RtMarkdownPerformance";
 import SideSubTabs from "@/components/SideSubTabs";
 import ShipRtPanel from "@/components/ShipRtPanel";
@@ -2961,6 +2962,7 @@ function RtControlSection() {
 
 const INV_TABS = [
   ["rt", "출고·RT"],
+  ["stockout", "온라인결품"], // 2026-12-22 소천님: 온라인 결품 위험 → 물류반품 지시(월·목)
   ["outlet", "팩토리아울렛"],
   // 2026-12-07 소천님: ERP 물류 가용이 온·오프 통합 → 온라인 이관요청 탭 뺌(패널 코드는 남김)
   ["slow", "저소진·프로모션"],
@@ -3009,7 +3011,8 @@ export default function InventoryDashboard() {
   const [invTab, setInvTab] = useState<InvTabKey>("rt");
   useEffect(() => {
     try {
-      const v = localStorage.getItem("invTab") as InvTabKey | null;
+      const q = new URLSearchParams(window.location.search).get("tab") as InvTabKey | null; // 텔레그램 링크(/inventory?tab=stockout)
+      const v = (q && INV_TABS.some(([k]) => k === q) ? q : localStorage.getItem("invTab")) as InvTabKey | null;
       if (v && INV_TABS.some(([k]) => k === v)) setInvTab(v);
     } catch {}
   }, []);
@@ -3291,6 +3294,7 @@ export default function InventoryDashboard() {
           </>
         )}
 
+        {invTab === "stockout" && <OnlineStockoutPanel />}
         {invTab === "sow" && <SowPlanPanel />}
         {invTab === "count" && <StockCountPanel />}
 

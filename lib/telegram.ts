@@ -6,7 +6,7 @@ import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, updateValuesBy
 
 const TAB = "텔레그램_수신";
 const HEADER = ["대화ID", "이름", "종류", "받을알림", "연결시각", "마지막결과"];
-const DEFAULT_KINDS = "daily,weekly,midday,digest";
+const DEFAULT_KINDS = "daily,weekly,midday,digest"; // stockout(월·목 온라인결품 PDF)은 골라서
 const stamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
 
 export const telegramReady = () => !!process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -103,6 +103,32 @@ export async function sendTgAll(kind: string, text: string, link?: string, png?:
         const tall = png.length > 0 && (() => { try { const h = png.readUInt32BE(20), w = png.readUInt32BE(16); return h / Math.max(1, w) > 10; } catch { return false; } })();
         await sendTgPhoto(c.id, png, text, link, tall);
       } else await sendTgText(c.id, text, link);
+      out.push({ name: c.name, ok: true });
+      await setLast(c, `${kind} ok`);
+    } catch (e: any) {
+      out.push({ name: c.name, ok: false, error: String(e?.message || e).slice(0, 160) });
+      await setLast(c, `${kind} 실패 ${String(e?.message || e).slice(0, 120)}`);
+    }
+  }
+  return out;
+}
+
+/** 파일(PDF 등) + 설명 — 이 종류를 받는 대화방 모두에. 파일이 없으면 글만. */
+export async function sendTgFileAll(kind: string, file: Buffer | null, filename: string, caption: string, link?: string) {
+  if (!telegramReady()) return [{ name: "-", ok: false, error: "TELEGRAM_BOT_TOKEN 없음" }];
+  let chats: TgChat[] = [];
+  try { chats = (await readTgChats()).filter((c) => wants(c, kind)); } catch (e: any) { return [{ name: "목록", ok: false, error: String(e?.message || e) }]; }
+  const out: { name: string; ok: boolean; error?: string }[] = [];
+  for (const c of chats) {
+    try {
+      if (file) {
+        const fd = new FormData();
+        fd.set("chat_id", c.id);
+        fd.set("caption", caption.slice(0, 1000));
+        if (link) fd.set("reply_markup", JSON.stringify({ inline_keyboard: [[{ text: "대시보드에서 보기", url: link }]] }));
+        fd.set("document", new Blob([new Uint8Array(file)], { type: filename.endsWith(".pdf") ? "application/pdf" : "application/octet-stream" }), filename);
+        await tg("sendDocument", fd);
+      } else await sendTgText(c.id, `${caption}\n(보고서 파일 만들기 실패 — 대시보드에서 확인)`, link);
       out.push({ name: c.name, ok: true });
       await setLast(c, `${kind} ok`);
     } catch (e: any) {

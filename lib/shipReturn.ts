@@ -32,7 +32,7 @@ async function readAllRows(): Promise<any[][]> {
 }
 
 /** PC가 보낸 기간 [from,to]의 출고·반품을 날짜별로 통째로 바꿈 + 반품지시 [ordFrom,to] 교체. 90일 지난 날은 지움. */
-export async function saveShipReturn(body: { from: string; to: string; ordFrom?: string; outRows: any[][]; rtnRows: any[][]; ordRows: any[][] }) {
+export async function saveShipReturn(body: { from: string; to: string; ordFrom?: string; ordTo?: string; outRows: any[][]; rtnRows: any[][]; ordRows: any[][] }) {
   const from = ymdDash(body.from), to = ymdDash(body.to);
   if (!from || !to) throw new Error("기간(from/to)이 없어요.");
   const id = getDbSheetId();
@@ -56,11 +56,13 @@ export async function saveShipReturn(body: { from: string; to: string; ordFrom?:
   const all = [...keep, ...fresh].sort((a, b) => t(a[1]).localeCompare(t(b[1])) || t(a[0]).localeCompare(t(b[0])));
   await safeReplaceSheetValuesById(id, SHEET, [HEAD, ...all]);
 
-  // 반품지시
+  // 반품지시(보낸 때만 — 7일씩 나눠 보낼 때 첫 번에만 옴)
+  if (!Array.isArray(body.ordRows)) return { saved, days: fresh.length, total: all.length };
   const oFrom = ymdDash(body.ordFrom || body.from);
+  const oTo = ymdDash(body.ordTo || body.to);
   await ensureSheetExistsById(id, ORD_SHEET, ORD_HEAD);
   const oc = ((await getSheetValuesById(id, ORD_SHEET, "A2:M50000").catch(() => [])) || []) as any[][];
-  const oKeep = oc.filter((r) => { const d = ymdDash(r?.[0]); return d && (d < oFrom || d > to); });
+  const oKeep = oc.filter((r) => { const d = ymdDash(r?.[0]); return d && (d < oFrom || d > oTo); });
   const oFresh = (body.ordRows || []).map((r) => [ymdDash(r[0]), t(r[1]), t(r[2]), t(r[3]), t(r[4]).toUpperCase(), t(r[5]).toUpperCase(), normSize(r[6]), n(r[7]), n(r[8]), n(r[9]), t(r[10]), t(r[11]), s]).filter((r) => r[0] && r[4]);
   await safeReplaceSheetValuesById(id, ORD_SHEET, [ORD_HEAD, ...[...oKeep, ...oFresh].sort((a, b) => t(a[0]).localeCompare(t(b[0])))]);
   saved["반품지시"] = oFresh.length;

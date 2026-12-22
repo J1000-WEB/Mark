@@ -653,6 +653,11 @@
   전체 전년比가 부풀려지는 것(예: 11/18 일간 전체 +47% vs 동일 −4.7%) 보정용.
 - ⚠️ PC의 `sync-personal-sales-sheet.js`를 편집기로 열어둔 채 저장하면 원격으로 고친 내용이 덮어써짐(2026-10-29·11-02 두 번 겪음).
 
+- **배달의민족 매장(2026-12-22 소천님)**: 2026-12-20 오픈 ERP 채널 21035 신사·21036 한남·21037 서울숲 플래그십_배달의민족, 42006 현대아울렛 송도점_배달의민족, 52035 스타필드 고양점_배달의민족.
+  ① 개인 매출시트: PC `sync-personal-sales-sheet.js` LATE_SHOPS에 5개 추가 → 최근 7일 ERP 다시 조회, 매출 있으면 **따로 줄을 만들어** 넣음(구분 = SHOP_GB). 조회 결과는 `logs/personal-sync.log`(12/22 저녁 기준 12/15~21 ERP 매출 전부 0).
+  ② 매출탭·리포트: `readSalesSummarySnapshot`이 `foldBaeminRows`로 배민 줄을 원래 매장(같은 날짜 줄)에 더함(수량·금액·영수건수, 목표는 그대로) — 코드표 `BAEMIN_PARENT_BY_CODE` 1순위, 없으면 이름 끝 "_배달의민족"을 뗀 이름. 합치기 전 줄은 `baeminRows`.
+  ③ 매출탭(점포별) 맨 아래 `BaeminSalesCard`(GET `/api/sales-summary?baemin=1[&date=]`, `lib/baeminSales.ts`): 어제·이번주·이번달·오픈 이후, 매장별 건수·객단가·매장 중 배민 비중, 최근 14일 일별. 실시간 탭(Daily_Sales_History)엔 아직 안 합침.
+
 ## 매출탭 리포트 3종 (2026-11-17, `lib/salesReports.ts`, `components/SalesReportsPanel.tsx`, `/api/sales-reports`)
 
 - 팀 시트 "📊 매출 통합 대시보드 2026 (NEW)"의 "일별 매출달성"·"연간실적"·"연간실적(점포)"를 매출탭 안 탭으로(점포별/일별/연간/연간(점포)).

@@ -36,7 +36,9 @@ export async function POST(req: Request) {
     // 2026-12-22: PC 알림 {notify:"rtnconfirm", text, link} → 그 알림을 받기로 한 방에만
     if (body.notify && body.text) {
       const { sendTgAll } = await import("@/lib/telegram");
-      const r: any = await sendTgAll(String(body.notify), String(body.text), body.link ? String(body.link) : undefined);
+      const base = (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://mark-khaki.vercel.app").replace(/\/$/, "");
+      const link = body.link ? (String(body.link).startsWith("/") ? base + String(body.link) : String(body.link)) : undefined; // 텔레그램 버튼은 전체 주소만 받음
+      const r: any = await sendTgAll(String(body.notify), String(body.text), link);
       return NextResponse.json({ ok: Array.isArray(r) && r.length > 0 && r.every((x: any) => x.ok), result: r });
     }
     // 리뷰 이미지 시험 {id, review:{kind,key}}

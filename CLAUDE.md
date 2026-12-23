@@ -78,6 +78,11 @@
 - **2026-12-18 소천님: 롯데면세 자동 조회 끔** — 로그인에 메일 인증이 생겼는데 그 메일이 소천님 메일이 아님 → 당분간 소천님이 ERP에 직접 업로드. PC `schedule-lotte.js`는 원래 코드를 주석으로 남기고 떠 있기만 함(다시 켜려면 주석 풀기). 아침 카톡 점검에 "롯데면세 매출 없음 🚨"은 업로드 전이면 계속 뜸.
   **2026-12-22 소천님: 인증메일 자동 읽기 준비** — 롯데 인증메일을 받을 전용 메일 = **네이버**(Gmail은 2단계 인증 없이는 앱 비밀번호를 못 만들어 포기, 네이버도 일반 비번은 IMAP 거절 → 2단계 인증 + 애플리케이션 비밀번호 "MARK", 12/22 18:45 연결 성공). 롯데 쪽 인증메일 주소는 아직 안 바꿈. PC `lotte-otp-mail.js`(패키지 없이 tls IMAP, .env LOTTE_OTP_MAIL_HOST=imap.naver.com:993, EXAMINE 읽기 전용, `waitForLotteCode({since})` = 요청 시각 이후 롯데/인증 메일에서 4~8자리 번호, 15초마다 최대 4분) + 시험 `test-lotte-mail.js`(run-now 허용, logs/lotte-mail.log).
   계정 .env `LOTTE_OTP_MAIL_HOST`·`LOTTE_OTP_MAIL_USER`(아이디만)·`LOTTE_OTP_MAIL_PASS`(앱 비밀번호, 소천님 입력). 남은 일: 주소 바꾼 뒤 인증 화면 캡처 → fetchLotteOnce에 "이메일인증대상자" 감지·번호 입력 넣고 schedule-lotte.js 주석 풀기.
+  **2026-12-23 소천님: 롯데 자동 조회 다시 켬(새벽 2시)** — 인증메일은 롯데 → Gmail(generalideadfs) → **네이버로 전달**(Gmail 설정 "수신 메일 사본 전달", 배너 "7일 후 알림 중지"는 안내 배너일 뿐 전달은 계속됨).
+  PC `build-inshop-upload.js` fetchLotte: 로그인 Enter 직후 **브라우저 확인창(alert)** "Email 인증 대상자입니다. 인증을 진행합니다." → `page.on("dialog")`를 페이지 만들자마자 걸어 바로 확인(열려 있으면 페이지 조작이 전부 멈춤 = 12/15 "Runtime.callFunctionOn timed out"과 같은 증상)
+  → 인증 창 `CO010101P08_EmailAthnt`(칸 `edt_athntNo`, 버튼 `btn_save` "인증하기") → `waitForLotteCode`(확인창 30초 전 이후 메일, 이미 쓴 번호는 logs/lotte-used-codes.json으로 건너뜀, 최대 8분 — 실제론 메일 15초~1분 뒤 도착) → 입력·인증하기.
+  **메뉴 이름이 "매출재고현황조회"로 바뀜**: 검색어는 그대로 "매출재고조회"(소천님), 검색 결과 줄(frameTop grd_searchMenu gridrow, 글자 "MD(상품) > 매출재고현황조회 >")을 눌러 진입(Enter 두 번은 상품재고기준관리가 열렸음). 나머지(날짜·SKU·원화·조회·inqrySrmSalesStck 응답)는 예전 그대로.
+  12/22 시험: 155줄·127장·4,927,218원 = ERP 수동 업로드와 원 단위 일치. 단계 기록 `logs/lotte-run.log`, 인증·메뉴 화면 `logs/lotte-auth-*`, 시험 1회만 `node test-lotte.js YYYYMMDD --once`(다시 시도할 때마다 인증메일이 와서).
   **2026-12-21**: `sync-personal-sales-sheet.js`가 예전엔 argv[2]만 날짜로 봐서 `--inshop-only 20261218`(옵션 먼저)이면 **어제 날짜로 돌았음** → 날짜를 아무 위치에서나 읽게 고침. 또 --inshop-only는 ERP 매출이 0이면 시트를 안 건드림(수동 입력 값 보호).
   12/18·19·20 롯데 3일치(4,709,563·4,150,348·4,119,599) 개인시트 = ERP, 9:20 PIP 보관도 반영 확인.
   9:17 개인시트 동기화 뒤에 올렸으면 PC run-now `sync-personal-sales-sheet.js --inshop-only YYYYMMDD` → POST `/api/sales-summary-drive-import`로 매출탭에 넣음(12/18 이렇게 12/17 3,688,818원 반영).

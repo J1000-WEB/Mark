@@ -465,6 +465,11 @@
   **같은 날 소천님: 자동 확정 OK** — **평일(토·일·공휴일 제외) 8:30**, 오늘 의뢰는 빼고 **전날까지** 미확정 의뢰를 확정(재고MD님이 출근해서 확인·필요하면 확정취소). 판매일자 있는 줄·RFID는 남기고 알림.
   `fetch-rtn-confirm.js --confirm [--live]`(스케줄 `schedule-style-channel-upload.js` RTN_CONFIRM_TIME, isWorkday): mainList → getMaxWrkNo(오늘) → 반품유형 = CommonDs getRtnWrkGbList(opt R11) 첫 줄 → mainSave(체크 줄 chk=1·loc_cd 11-11-11-11A, 추가 변수 p_wrk_dt·p_wrk_no·p_wrk_gb·p_loc_use_yn Y·p_rmrk(화면 버그로 loc_use_yn 값)) → 다시 조회해 전표 확인.
   **실제 확정은 erp-agent\rtn-confirm-live.txt 파일이 있을 때만**(없으면 미리보기 — 보낼 요청을 logs/rtn-confirm-request-YYYYMMDD.json에 남김). 행 상태(rowType)는 erp-mi.js에 옵션 추가(기본 1 그대로, 확정은 env ERP_RTN_ROWTYPE 기본 4=수정) — 소천님 결정으로 Fiddler 대조 없이 **12/23부터 실제 확정 켬**(rtn-confirm-live.txt 만듦). 확정 뒤 다시 조회해 전표 생긴 건수를 알림, 안 된 건 🚨. 첫날 결과로 rowType 등 형식 확인할 것.
+  **2026-12-23 첫 실확정 실패 → Fiddler로 고침**: 8:30 mainSave가 ErrorCode 0인데 확정 0건(의뢰별 줄·확정수량 0·상태 4로 보냈음). 소천님 화면 확정 캡처(erp-agent\rtn-confirm.saz, 송도 12/22 65장)로 본 실제 순서 =
+  ① subList(의뢰 한 건 SKU 줄) → ② **subSave**(vars p_wh_cd·p_box_no "전체", SKU 줄 **전부 상태 4**: chk 1·conf_qty = rqst_qty·diff_qty 0, 각 줄 뒤에 **u16 행번호 + 원래 값**) → ③ mainList(그 매장·의뢰일) 박스 줄(확정수량·로케이션 채워져 옴)
+  → ④ mainSave(**박스 줄**(outDs2 22열) chk 1·**상태 1**, p_wrk_dt·p_wrk_no·p_wrk_gb(R1)·p_loc_use_yn Y·p_rmrk Y) → 박스마다 전표(261223-42002-00003~6). getMaxWrkNo는 wh_cd 비워서.
+  erp-mi.js: 행에 `__st`·`__orig`·`__idx`가 있으면 수정 행 형식으로 씀, erp-mi-client.js `colDefs`(응답 열 정의 그대로) — 캡처 요청 3개(subSave·mainSave·subList)를 다시 만들어 **바이트까지 같음** 확인.
+  fetch-rtn-confirm.js가 위 순서대로(저장 뒤 박스 확정수량 ≠ 의뢰면 그 건은 확정 안 함). 12/24 8:30 첫 적용.
   알림 = 대시보드 POST `/api/telegram` {notify:"rtnconfirm", text, link}(받을알림 rtnconfirm = 소천님 1:1, 버튼 주소는 전체 주소로 바꿔 보냄).
   PC `fetch-rtn-confirm.js`(조회 모드는 mainList·subList·getMaxWrkNo 외 호출 막음, run-now 허용). 12/8~22 실측: 60건·5,589장 전부 확정, 확정수량 = 의뢰수량(차이 0, 박스 356개도 0), 로케이션 11-11-11-11A·작업차수 1·RFID N·정상 — 그대로 확정하는 패턴, 의뢰→확정 0~5일(당일 20·다음 날 28).
 - **📦 입고 알림(2026-12-07 소천님, `lib/inboundShipAlerts.ts`, GET/POST `/api/inbound-alerts`, `components/InboundAlertsCard.tsx`)**: 출고·RT 탭 🚚 출고 화면 맨 아래, 기본 접힘.

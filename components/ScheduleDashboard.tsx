@@ -462,9 +462,15 @@ export default function ScheduleDashboard() {
     setIndSel(null);
     loadIndustry().catch(() => {});
   }
+  // 2026-12-23 소천님: 업계는 기본 무신사·29CM만, 나머지(지그재그·에이블리·브랜드)는 펼쳐서
+  const [indAll, setIndAll] = useState(false);
+  useEffect(() => { try { setIndAll(localStorage.getItem("schedIndAll") === "1"); } catch {} }, []);
+  const toggleIndAll = () => setIndAll((v) => { try { localStorage.setItem("schedIndAll", v ? "0" : "1"); } catch {} return !v; });
+  const IND_MAIN = ["무신사", "29CM"];
+  const indHidden = industry.filter((e: any) => !IND_MAIN.includes(e.target)).length;
   const industryEvents = useMemo(
-    () => industry.map((e: any) => ({ ...e, id: `ind-${e.id}`, rawId: e.id, category: "industry", rowKey: "industry", startDate: e.start, endDate: e.end, displayTitle: e.title, raw: { target: e.target, place: e.place, memo: e.memo } })),
-    [industry],
+    () => industry.filter((e: any) => indAll || IND_MAIN.includes(e.target)).map((e: any) => ({ ...e, id: `ind-${e.id}`, rawId: e.id, category: "industry", rowKey: "industry", startDate: e.start, endDate: e.end, displayTitle: e.title, raw: { target: e.target, place: e.place, memo: e.memo } })),
+    [industry, indAll],
   );
   const imcEvents = useMemo(
     () => (imc?.events || []).map((e: any) => ({ ...e, imc: true, category: "vmd", rowKey: "vmd", displayTitle: e.title, raw: { desc: e.desc } })),
@@ -591,6 +597,11 @@ export default function ScheduleDashboard() {
                         <p className="mt-0.5 text-[10px] font-bold opacity-70">
                           {categoryEvents.length}건
                         </p>
+                        {row.key === "industry" && indHidden > 0 ? (
+                          <button onClick={toggleIndAll} title="지그재그·에이블리·비교 브랜드" className="mt-0.5 rounded border border-teal-300 bg-white px-1.5 py-0.5 text-[10px] font-black text-teal-700">
+                            {indAll ? "접기 ▲" : `+ 나머지 ${indHidden}건 ▼`}
+                          </button>
+                        ) : null}
                       </div>
                     </div>
 

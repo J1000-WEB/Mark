@@ -130,6 +130,7 @@ function manwon(v: number) {
 }
 
 function categorySoftClass(category: string) {
+  if (category === "industry") return "border-teal-100 bg-teal-50 text-teal-800";
   if (category === "promotion")
     return "border-rose-100 bg-rose-50 text-rose-700";
   if (category === "special_offer_week")
@@ -160,7 +161,20 @@ const CATEGORY_ROWS_TOP = [
   { key: "promotion", label: "프로모션" },
   { key: "vmd", label: "IMC" }, // 2026-12-17 소천님: VMD 칸 → IMC, 스페셜오퍼위크 위로
   { key: "special_offer_week", label: "스페셜오퍼위크" },
+  { key: "industry", label: "업계", category: "industry" }, // 2026-12-23 소천님: 플랫폼 프로모션·비교 브랜드 오픈(매일 아침 자동 조사)
 ];
+
+// 2026-12-23: 업계 줄 색 — 플랫폼별, 브랜드는 한 색
+const INDUSTRY_COLOR: Record<string, string> = {
+  무신사: "border-slate-800 bg-slate-900 text-white",
+  "29CM": "border-zinc-400 bg-white text-zinc-900",
+  지그재그: "border-pink-200 bg-pink-100 text-pink-800",
+  에이블리: "border-rose-200 bg-rose-50 text-rose-700",
+};
+function industryClass(ev: any) {
+  const base = ev.kind === "브랜드" ? "border-teal-200 bg-teal-50 text-teal-800" : INDUSTRY_COLOR[ev.target] || "border-slate-200 bg-slate-100 text-slate-700";
+  return `${base} border ${ev.status === "확인필요" ? "border-dashed" : ""} cursor-pointer`;
+}
 
 // 2026-12-17 소천님: 팀원 일정·기타 일정 줄은 빼고, 그 자리에 구글캘린더 "일정" 한 줄(세일즈·VMD·팀공통·전사 캘린더를 이름표로 구분)
 const CATEGORY_ROWS_BOTTOM = [
@@ -209,15 +223,16 @@ function EventBar({
 
   return (
     <div
-      className={`absolute overflow-hidden rounded-xl font-black shadow-sm ${isSow ? sowClass(sow.status) : event.category === "gcal" ? gcalClass(event.calendarName) : categoryClass(event.category)} ${isSow ? "top-0.5 h-[32px] px-2.5 py-0.5 text-xs" : event.category === "gcal" ? "top-0.5 h-[42px] px-2 py-0.5" : compact ? "top-0.5 h-6 px-2 py-1 text-[10px]" : `top-0.5 h-7 px-3 py-1.5 text-xs`}`}
+      className={`absolute overflow-hidden rounded-xl font-black shadow-sm ${isSow ? sowClass(sow.status) : event.category === "gcal" ? gcalClass(event.calendarName) : event.category === "industry" ? industryClass(event) : categoryClass(event.category)} ${isSow ? "top-0.5 h-[32px] px-2.5 py-0.5 text-xs" : event.category === "gcal" ? "top-0.5 h-[42px] px-2 py-0.5" : compact ? "top-0.5 h-6 px-2 py-1 text-[10px]" : `top-0.5 h-7 px-3 py-1.5 text-xs`}`}
       style={{
         left: `${left + 4}px`,
         width: `${Math.max(compact ? 76 : 90, width)}px`,
       }}
+      onClick={event.category === "industry" && onHover ? (m) => onHover({ ...event, __click: true }, m) : undefined}
       onMouseEnter={event.imc && onHover ? (m) => onHover(event, m) : undefined}
       onMouseMove={event.imc && onHover ? (m) => onHover(event, m) : undefined}
       onMouseLeave={event.imc && onHover ? () => onHover(null, null) : undefined}
-      title={event.imc ? undefined : event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${isSow ? `\n상태: ${sow.status}\n실적: ${Math.round(sow.sales).toLocaleString("ko-KR")}원${sow.target ? `\n목표: ${Math.round(sow.target).toLocaleString("ko-KR")}원 (달성 ${sow.rate.toFixed(1)}%)` : ""}` : ""}`}
+      title={event.imc ? undefined : event.category === "industry" ? `[${event.target}] ${event.title}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.place ? `\n📍 ${event.place}` : ""}\n${event.status}${event.memo ? ` · ${event.memo}` : ""}\n(누르면 기사·확정)` : event.category === "gcal" ? `${event.calendarName}\n${event.startDate}${event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""}${event.time ? ` ${event.time}` : ""}\n${event.title}${event.location ? `\n📍 ${event.location}` : ""}${event.description ? `\n${event.description}` : ""}` : `${event.startDate}${event.endDate && event.endDate !== event.startDate ? ` ~ ${event.endDate}` : ""} / ${event.person || ""} / ${event.group || ""} / ${event.content || event.title}${isSow ? `\n상태: ${sow.status}\n실적: ${Math.round(sow.sales).toLocaleString("ko-KR")}원${sow.target ? `\n목표: ${Math.round(sow.target).toLocaleString("ko-KR")}원 (달성 ${sow.rate.toFixed(1)}%)` : ""}` : ""}`}
     >
       {isSow ? (
         // 2026-12-17 소천님: 스페셜오퍼위크 — 상태별 색(완료·진행·준비) + 실적/목표·달성률, 달성률만큼 막대를 칠함
@@ -236,6 +251,12 @@ function EventBar({
             </div>
           </div>
         </>
+      ) : event.category === "industry" ? (
+        <div className="truncate leading-4">
+          <span className="mr-1 rounded bg-black/10 px-1 text-[9px]">{event.target}</span>
+          {event.kind === "브랜드" ? `${event.type} · ` : ""}
+          {event.title}
+        </div>
       ) : event.category === "gcal" ? (
         // 구글캘린더: 윗줄 작은 이름표(세일즈 등), 아랫줄 제목
         <div className="flex h-full flex-col justify-center leading-tight">
@@ -320,7 +341,11 @@ export default function ScheduleDashboard() {
   useEffect(() => {
     loadImc().catch(() => {});
   }, []);
-  const onImcHover = (ev: any, m: React.MouseEvent | null) => setImcTip(ev && m ? { ev, x: m.clientX, y: m.clientY } : null); // 2026-12-17 소천님: 팀원 일정은 기본 접힘
+  const [indSel, setIndSel] = useState<any>(null);
+  const onImcHover = (ev: any, m: React.MouseEvent | null) => {
+    if (ev?.__click) { setIndSel(ev); return; }
+    setImcTip(ev && m ? { ev, x: m.clientX, y: m.clientY } : null);
+  }; // 2026-12-17 소천님: 팀원 일정은 기본 접힘
   const [seasons, setSeasons] = useState<string[]>(["26FW", "27SS"]);
   async function loadExtra(fresh = false) {
     const s = ymd(monthStart(currentMonth));
@@ -420,11 +445,32 @@ export default function ScheduleDashboard() {
     }
     return { main, re };
   }, [extra, seasons, query]);
+  // 2026-12-23 소천님: 업계 줄(플랫폼 프로모션·브랜드 오픈) — MARK_DB 업계동향
+  const [industry, setIndustry] = useState<any[]>([]);
+  async function loadIndustry() {
+    const s = ymd(monthStart(currentMonth));
+    const e = ymd(monthEnd(currentMonth));
+    const r = await fetch(`/api/industry-events?from=${s}&to=${e}`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+    setIndustry(r?.events || []);
+  }
+  useEffect(() => {
+    loadIndustry().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentMonth]);
+  async function editIndustry(id: string, patch: any) {
+    await fetch("/api/industry-events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...patch }) }).catch(() => null);
+    setIndSel(null);
+    loadIndustry().catch(() => {});
+  }
+  const industryEvents = useMemo(
+    () => industry.map((e: any) => ({ ...e, id: `ind-${e.id}`, rawId: e.id, category: "industry", rowKey: "industry", startDate: e.start, endDate: e.end, displayTitle: e.title, raw: { target: e.target, place: e.place, memo: e.memo } })),
+    [industry],
+  );
   const imcEvents = useMemo(
     () => (imc?.events || []).map((e: any) => ({ ...e, imc: true, category: "vmd", rowKey: "vmd", displayTitle: e.title, raw: { desc: e.desc } })),
     [imc],
   );
-  const events = [...(data?.events || []), ...gcalEvents, ...imcEvents];
+  const events = [...(data?.events || []), ...gcalEvents, ...imcEvents, ...industryEvents];
   const dailyRevenue = data?.dailyRevenue || [];
   const monthStartDate = monthStart(currentMonth);
   const monthEndDate = monthEnd(currentMonth);
@@ -911,6 +957,24 @@ export default function ScheduleDashboard() {
           </div>
         </section>
       </div>
+      {indSel ? (
+        <div className="fixed bottom-6 right-6 z-[60] w-[340px] rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-black text-slate-500">{indSel.kind} · {indSel.target} · {indSel.type}</p>
+              <p className="mt-0.5 text-sm font-black text-slate-900">{indSel.title}</p>
+            </div>
+            <button onClick={() => setIndSel(null)} className="text-slate-400 hover:text-slate-700">✕</button>
+          </div>
+          <p className="mt-1 text-xs font-bold text-slate-600">{indSel.startDate}{indSel.endDate !== indSel.startDate ? ` ~ ${indSel.endDate}` : ""}{indSel.place ? ` · ${indSel.place}` : ""}</p>
+          <p className={`mt-1 text-[11px] font-black ${indSel.status === "확정" ? "text-emerald-600" : "text-amber-600"}`}>{indSel.status}{indSel.memo ? <span className="ml-1 font-semibold text-slate-500">{indSel.memo}</span> : null}</p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs font-black">
+            {indSel.url ? <a href={indSel.url} target="_blank" rel="noreferrer" className="rounded-lg bg-slate-900 px-3 py-1.5 text-white">기사·공지 열기</a> : null}
+            {indSel.status !== "확정" ? <button onClick={() => editIndustry(indSel.rawId, { status: "확정" })} className="rounded-lg border border-emerald-300 px-3 py-1.5 text-emerald-700">확정</button> : <button onClick={() => editIndustry(indSel.rawId, { status: "확인필요" })} className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-600">확인필요로</button>}
+            <button onClick={() => editIndustry(indSel.rawId, { status: "숨김" })} className="rounded-lg border border-rose-200 px-3 py-1.5 text-rose-600">숨김</button>
+          </div>
+        </div>
+      ) : null}
       {imcTip ? (
         <div
           className="pointer-events-none fixed z-[100] w-[300px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl"

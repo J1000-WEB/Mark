@@ -58,3 +58,65 @@ export async function buildBaeminSales(asOfParam?: string) {
     dailyTotal,
   };
 }
+
+// MARK 2026-12-23 소천님: 배민 카드 펼치면 "기준일에 뭐가 잘 팔렸는지 / 오픈 이후 누적으로 뭐가 잘 팔렸는지"
+// 원본 = PIP 보관 시트 판매_일별(배민 채널 21035·21036·21037·42006·52035), 상품명·컬러명 = PIP 시트(readPipInfo, 실패해도 품번만으로)
+export const BAEMIN_OPEN_DATE = "2026-12-20";
+type ItemAgg = { styleCode: string; colorCode: string; name: string; colorName: string; qty: number; amt: number; returnQty: number; stores: Record<string, number>; sizes: Record<string, number> };
+
+export async function buildBaeminItems(asOfParam?: string) {
+  const { readArchivedSales } = await import("@/lib/pipArchive");
+  const { BAEMIN_PARENT_BY_CODE } = await import("@/lib/dataBuilder");
+  const asOf = asOfParam && /^\d{4}-\d{2}-\d{2}$/.test(asOfParam) ? asOfParam : kstYesterday();
+  const from = BAEMIN_OPEN_DATE;
+  const dates: string[] = [];
+  for (let d = from; d <= asOf; d = addDays(d, 1)) dates.push(d);
+  if (!dates.length) return { ok: true, asOf, from, to: asOf, foundDates: [], missingDates: [], day: [], cum: [], dayTotal: { qty: 0, amt: 0 }, cumTotal: { qty: 0, amt: 0 } };
+  const { rows, foundDates } = await readArchivedSales(dates, { maxGap: 40 });
+  let info: Map<string, { name: string; colorName: string }> | null = null;
+  try {
+    const { readPipInfo } = await import("@/lib/sow");
+    info = (await readPipInfo()) as any;
+  } catch {
+    info = null;
+  }
+  const day = new Map<string, ItemAgg>();
+  const cum = new Map<string, ItemAgg>();
+  const put = (m: Map<string, ItemAgg>, r: (typeof rows)[number], parent: string) => {
+    const k = `${r.styleCode}|${r.colorCode}`;
+    let a = m.get(k);
+    if (!a) {
+      const i = info?.get(`${r.styleCode}|${r.colorCode}|`) || info?.get(`${r.styleCode}||`);
+      a = { styleCode: r.styleCode, colorCode: r.colorCode, name: i?.name || "", colorName: i?.colorName || "", qty: 0, amt: 0, returnQty: 0, stores: {}, sizes: {} };
+      m.set(k, a);
+    }
+    a.qty += r.qty;
+    a.amt += r.amount;
+    if (r.qty < 0) a.returnQty += -r.qty;
+    a.stores[parent] = (a.stores[parent] || 0) + r.qty;
+    if (r.size) a.sizes[r.size] = (a.sizes[r.size] || 0) + r.qty;
+  };
+  for (const r of rows) {
+    const parent = BAEMIN_PARENT_BY_CODE[String(r.channelCode || "").trim()];
+    if (!parent || !(r.qty || r.amount)) continue;
+    put(cum, r, parent);
+    if (r.date === asOf) put(day, r, parent);
+  }
+  const sort = (m: Map<string, ItemAgg>) => [...m.values()].filter((a) => a.qty || a.amt).sort((a, b) => b.qty - a.qty || b.amt - a.amt);
+  const tot = (l: ItemAgg[]) => l.reduce((x, a) => ({ qty: x.qty + a.qty, amt: x.amt + a.amt }), { qty: 0, amt: 0 });
+  const dayList = sort(day);
+  const cumList = sort(cum);
+  const found = new Set(foundDates);
+  return {
+    ok: true,
+    asOf,
+    from,
+    to: asOf,
+    foundDates,
+    missingDates: dates.filter((d) => !found.has(d)),
+    day: dayList,
+    cum: cumList,
+    dayTotal: tot(dayList),
+    cumTotal: tot(cumList),
+  };
+}

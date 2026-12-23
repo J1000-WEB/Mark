@@ -158,10 +158,10 @@ const TEAM_MEMBERS = [
 ]; // 2026-12-17 소천님: 이용훈·조지현 빼고 이주은
 
 const CATEGORY_ROWS_TOP = [
+  { key: "industry", label: "업계", category: "industry" }, // 2026-12-23 소천님: 플랫폼 프로모션·비교 브랜드 오픈(매일 아침 자동 조사), 맨 위
   { key: "promotion", label: "프로모션" },
   { key: "vmd", label: "IMC" }, // 2026-12-17 소천님: VMD 칸 → IMC, 스페셜오퍼위크 위로
   { key: "special_offer_week", label: "스페셜오퍼위크" },
-  { key: "industry", label: "업계", category: "industry" }, // 2026-12-23 소천님: 플랫폼 프로모션·비교 브랜드 오픈(매일 아침 자동 조사)
 ];
 
 // 2026-12-23: 업계 줄 색 — 플랫폼별, 브랜드는 한 색

@@ -381,7 +381,19 @@ async function sendTelegramReview(kind: string, key: string, text: string, link:
   const png = await (await import("@/lib/reviewPngFetch")).fetchReviewPng(kind, key);
   const r = await sendTgAll(kind, text, link, png);
   if (r.length) await logSent(tk, key, r.every((x) => x.ok), `${png ? "이미지" : "글만(이미지 실패)"} ${r.map((x) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | ")}`);
-  return { png: !!png, out: r };
+  // 2026-12-24 소천님: 15시·전일 리뷰엔 배민 한 장 더(배민 매출 없으면 안 보냄)
+  let baemin: any = null;
+  if ((kind === "midday" || kind === "daily") && r.some((x) => x.ok)) {
+    const bpng = await (await import("@/lib/reviewPngFetch")).fetchReviewPng(kind, key, true);
+    if (bpng) {
+      const md = `${+key.slice(5, 7)}/${+key.slice(8, 10)}`;
+      const cap = kind === "midday" ? `🛵 배민 · ${md} 15시 기준` : `🛵 배민 · ${md} 전일`;
+      const link2 = `${SITE}${kind === "midday" ? "/realtime" : "/store-sales"}`;
+      baemin = await sendTgAll(kind, cap, link2, bpng);
+      await logSent(`${kind}-telegram-baemin`, key, baemin.every((x: any) => x.ok), baemin.map((x: any) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | "));
+    } else baemin = { skipped: "배민 이미지 없음(매출 없음/실패)" };
+  }
+  return { png: !!png, out: r, baemin };
 }
 
 async function sendSummary(kind: string, key: string, summary: string[]) {

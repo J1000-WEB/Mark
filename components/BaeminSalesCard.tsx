@@ -17,7 +17,7 @@ const sizeSort = (a: string, b: string) => {
 };
 const shortStore = (s: string) => s.replace(/플래그십|점$/g, "").replace(/현대아울렛\s*/, "현대 ").trim();
 
-function ItemList({ title, sub, items, total, max }: { title: string; sub: string; items: Item[]; total: { qty: number; amt: number }; max: number }) {
+export function ItemList({ title, sub, items, total, max }: { title: string; sub: string; items: Item[]; total: { qty: number; amt: number }; max: number }) {
   const [all, setAll] = useState(false);
   const list = all ? items : items.slice(0, max);
   return (

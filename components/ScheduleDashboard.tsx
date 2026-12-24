@@ -691,7 +691,7 @@ export default function ScheduleDashboard() {
 
         <section className="overflow-hidden rounded-[18px] border border-[#F3E2DC] bg-white">
           {/* 2026-12-17: 날짜 머리 고정 — 표 영역 안에서 세로로도 스크롤(창 높이에 맞춤) */}
-          <div ref={scrollRef} className="overflow-auto" style={{ maxHeight: "calc(100vh - 90px)" }}>
+          <div ref={scrollRef} className="h-[calc(100dvh-var(--mnav-h,0px)-150px)] min-h-[360px] overflow-auto overscroll-contain lg:h-[calc(100dvh-92px)]">
             {/* 2026-12-17: 옆으로 넘길 때 왼쪽 구분 칸이 같이 사라지던 것 — 안쪽 폭을 타임라인 전체로(sticky가 붙어 있게) */}
             <div className="w-max min-w-full">
             <div className="sticky top-0 z-40 flex border-b border-slate-200 bg-slate-50 shadow-sm">

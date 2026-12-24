@@ -660,135 +660,38 @@ export default function ScheduleDashboard() {
   }
 
   return (
-    <main className="min-h-screen p-6">
-      <div className="mx-auto max-w-[1800px] space-y-6">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">판매전체상 · 캘린더</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Schedule_Simple 기준 전체 판매 운영 로드맵입니다.
-            </p>
-            <p className="mt-1 text-xs font-semibold text-blue-600">
-              {data?.sheetName
-                ? `${data.sheetName} · 메인 스프레드시트 실시간 데이터`
-                : "Schedule_Simple"}
-            </p>
+    <main className="min-h-screen p-4" style={{ background: "#FFF4F1" }}>
+      <div className="mx-auto max-w-[1800px] space-y-3">
+        <NavTabs active="schedule" />
+        {/* 2026-12-24 소천님: 위쪽 큰 제목·검은 카드·도구 카드를 한 줄로(팀장님 보드처럼) — 캘린더가 화면을 더 쓰게 */}
+        <section className="flex flex-wrap items-center gap-2 rounded-[18px] border border-[#F3E2DC] bg-white px-3 py-2">
+          <button type="button" onClick={() => moveMonth(-1)} className="h-8 w-8 rounded-full border border-[#F3E2DC] text-sm font-black text-slate-600 hover:bg-[#FFF4F1]" title="이전달">‹</button>
+          <h1 className="min-w-[7.5rem] text-center text-lg font-black text-slate-900">{monthTitle(currentMonth)}</h1>
+          <button type="button" onClick={() => moveMonth(1)} className="h-8 w-8 rounded-full border border-[#F3E2DC] text-sm font-black text-slate-600 hover:bg-[#FFF4F1]" title="다음달">›</button>
+          <button type="button" onClick={() => { setCurrentMonth(new Date()); setCenterReq((n) => n + 1); }} className="h-8 rounded-full border border-[#F3E2DC] px-3 text-xs font-black text-slate-700 hover:bg-[#FFF4F1]">오늘</button>
+          <button type="button" onClick={() => { load(); loadExtra(true); loadImc(true); }} className="h-8 rounded-full bg-[#F26A21] px-3 text-xs font-black text-white">새로고침</button>
+          <span className="ml-1 text-[11px] font-black text-slate-400">입고</span>
+          {["26FW", "27SS"].map((ss) => (
+            <button key={ss} type="button" onClick={() => setSeasons((v) => (v.includes(ss) ? v.filter((x) => x !== ss) : [...v, ss]))}
+              className={`h-7 rounded-full px-2.5 text-[11px] font-black ${seasons.includes(ss) ? "bg-[#1E7B55] text-white" : "bg-slate-100 text-slate-400"}`}>{ss}</button>
+          ))}
+          <div className="ml-1 hidden items-center gap-1 text-[11px] font-bold text-slate-500 md:flex">
+            <span className="rounded-full bg-slate-100 px-2 py-0.5">전체 {filteredEvents.length}</span>
+            {(counts.promotion || 0) > 0 && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">프로모션 {counts.promotion}</span>}
+            {(counts.vmd || 0) > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">IMC {counts.vmd}</span>}
+            {(counts.marketing || 0) > 0 && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700">마케팅 {counts.marketing}</span>}
           </div>
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <NavTabs active="schedule" />
-            {/* MARK 2026-09-25: 판매전체상이 독립 탭에서 빠지고 매출 탭 안으로 들어가서, 돌아가는 길을 남겨둡니다. */}
-            <a href="/store-sales" className="text-xs font-black text-slate-400 hover:text-slate-600">
-              ← 매출로 돌아가기
-            </a>
-          </div>
-        </header>
-
-        <section className="rounded-[2rem] bg-slate-950 p-6 text-white shadow-sm">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="text-xs font-black text-slate-400">
-                MARK 4.80 SCHEDULE ROADMAP
-              </p>
-              <h2 className="mt-2 text-3xl font-black">
-                {monthTitle(currentMonth)}
-              </h2>
-              <p className="mt-2 text-sm font-semibold text-slate-300">
-                가로는 날짜, 세로는 운영 구분입니다. 기간 일정은 막대로
-                연결됩니다.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-6 gap-2 text-center">
-              <div className="rounded-2xl bg-white/10 px-4 py-3">
-                <p className="text-2xl font-black">{filteredEvents.length}</p>
-                <p className="text-[11px] font-bold text-slate-400">전체</p>
-              </div>
-              <div className="rounded-2xl bg-rose-500/20 px-4 py-3">
-                <p className="text-2xl font-black">{counts.promotion || 0}</p>
-                <p className="text-[11px] font-bold text-rose-200">프로모션</p>
-              </div>
-              <div className="rounded-2xl bg-emerald-500/20 px-4 py-3">
-                <p className="text-2xl font-black">{counts.vmd || 0}</p>
-                <p className="text-[11px] font-bold text-emerald-200">IMC</p>
-              </div>
-              <div className="rounded-2xl bg-violet-500/20 px-4 py-3">
-                <p className="text-2xl font-black">{counts.marketing || 0}</p>
-                <p className="text-[11px] font-bold text-violet-200">마케팅</p>
-              </div>
-              <div className="rounded-2xl bg-cyan-500/20 px-4 py-3">
-                <p className="text-2xl font-black">{counts.product || 0}</p>
-                <p className="text-[11px] font-bold text-cyan-200">상품</p>
-              </div>
-              <div className="rounded-2xl bg-blue-500/20 px-4 py-3">
-                <p className="text-2xl font-black">{counts.schedule || 0}</p>
-                <p className="text-[11px] font-bold text-blue-200">스케줄</p>
-              </div>
-            </div>
-          </div>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="행사·구분·내용 검색"
+            className="ml-auto h-8 w-full rounded-full border border-[#F3E2DC] px-3 text-xs font-bold outline-none focus:border-[#F26A21] sm:w-64" />
         </section>
 
         {data && !data.ok ? (
-          <section className="rounded-3xl border border-rose-200 bg-rose-50 p-5 text-sm font-black text-rose-700">
-            {data.error}
-          </section>
+          <section className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-black text-rose-700">{data.error}</section>
         ) : null}
 
-        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => moveMonth(-1)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-black text-slate-700 hover:bg-slate-50"
-              >
-                이전달
-              </button>
-              <button
-                type="button"
-                onClick={() => { setCurrentMonth(new Date()); setCenterReq((n) => n + 1); }}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-black text-slate-700 hover:bg-slate-50"
-              >
-                오늘
-              </button>
-              <button
-                type="button"
-                onClick={() => moveMonth(1)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-black text-slate-700 hover:bg-slate-50"
-              >
-                다음달
-              </button>
-              <button
-                type="button"
-                onClick={() => { load(); loadExtra(true); loadImc(true); }}
-                className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white"
-              >
-                새로고침
-              </button>
-              <span className="ml-1 text-xs font-black text-slate-400">입고</span>
-              {["26FW", "27SS"].map((ss) => (
-                <button
-                  key={ss}
-                  type="button"
-                  onClick={() => setSeasons((v) => (v.includes(ss) ? v.filter((x) => x !== ss) : [...v, ss]))}
-                  className={`rounded-xl px-3 py-2 text-xs font-black ${seasons.includes(ss) ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-400"}`}
-                >
-                  {ss}
-                </button>
-              ))}
-            </div>
-
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="행사/구분/내용 검색"
-              className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm font-bold outline-none focus:border-slate-400 lg:w-[360px]"
-            />
-          </div>
-        </section>
-
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <section className="overflow-hidden rounded-[18px] border border-[#F3E2DC] bg-white">
           {/* 2026-12-17: 날짜 머리 고정 — 표 영역 안에서 세로로도 스크롤(창 높이에 맞춤) */}
-          <div ref={scrollRef} className="overflow-auto" style={{ maxHeight: "calc(100vh - 96px)" }}>
+          <div ref={scrollRef} className="overflow-auto" style={{ maxHeight: "calc(100vh - 90px)" }}>
             {/* 2026-12-17: 옆으로 넘길 때 왼쪽 구분 칸이 같이 사라지던 것 — 안쪽 폭을 타임라인 전체로(sticky가 붙어 있게) */}
             <div className="w-max min-w-full">
             <div className="sticky top-0 z-40 flex border-b border-slate-200 bg-slate-50 shadow-sm">
@@ -952,21 +855,6 @@ export default function ScheduleDashboard() {
 
         <CalendarSettings serviceEmail={extra?.serviceEmail || ""} calendars={extra?.gcal?.calendars || []} onSaved={() => loadExtra()} />
 
-        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-xl font-black">4.80 운영 메모</h2>
-          <div className="mt-3 grid gap-3 text-sm font-semibold leading-6 text-slate-600 md:grid-cols-3">
-            <div className="rounded-2xl bg-slate-50 p-4">
-              자동 Snapshot: 매일 12:00 Daily_Sales_History 저장
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4">
-              주간 Snapshot: 매주 월요일 12:10 Product/Store/RT Performance 저장
-              예정
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4">
-              Agent Growth Loop: Logic_Master → 성과검산 → 개선제안 로드맵 반영
-            </div>
-          </div>
-        </section>
       </div>
       {indSel ? (
         <div className="fixed bottom-6 right-6 z-[60] w-[340px] rounded-xl border border-slate-200 bg-white p-4 shadow-xl">

@@ -2,7 +2,7 @@
 // 준비: 카카오 개발자 앱에 받는 사람을 팀원으로 등록(심사 전엔 팀원만 연결 가능). 연결 링크 = /api/kakao/login?r=<이름>
 // 저장: MARK_DB "카카오_수신자" — A 이름 · B 토큰(JSON) · C 연결시각 · D 받을 알림(daily,weekly,midday,digest / all, 비우면 daily,weekly,midday) · E 마지막 결과
 import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, updateValuesById, appendValuesById } from "@/lib/googleSheets";
-import { kakaoKey, KAKAO_REDIRECT, refreshVerified, tokenWorks } from "@/lib/kakao";
+import { kakaoKey, kakaoEnabled, KAKAO_REDIRECT, refreshVerified, tokenWorks } from "@/lib/kakao";
 
 const TAB = "카카오_수신자";
 const HEADER = ["이름", "토큰(JSON)", "연결시각", "받을알림", "마지막결과"];
@@ -88,6 +88,7 @@ async function memo(access: string, text: string, link: string, button: string |
 /** kind(daily·weekly·midday·digest·test)를 받기로 한 사람들에게 보냄. only = 이름 하나만 */
 export async function sendToRecipients(kind: string, text: string, link = SITE, opts: { button?: string | false; only?: string; onlyMissing?: boolean } = {}) {
   if (!kakaoKey()) return [];
+  if (!kakaoEnabled() && kind !== "test") return []; // 2026-12-24 카톡 끔(연결 시험만 허용)
   const all = await readAll();
   const out: { name: string; ok: boolean; error?: string }[] = [];
   const today = stamp().slice(0, 10);

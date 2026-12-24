@@ -125,6 +125,13 @@
   업로드 뒤 ERP 재조회로 확인 → 기록 저장 + `/api/inshop-verify`(name 무신사). 9:15 이후면 개인시트 동기화 → 매출탭 가져오기 → PIP 다시 받기 → 보관(그 날짜들), 9:15~10:00은 10:00까지 기다림.
   화면 알림은 AutoIt 한 줄 MsgBox. 처음 켤 때 다운로드 폴더에 있던 무신사 파일은 전부 건너뜀(`logs/musinsa-seen.json`). 수동: `node watch-musinsa.js --file 경로 [--dry]`.
 
+- **무신사 정산 파일 자동 받기(2026-12-24 소천님, 담당 MD 확인 받음 — 8/30 OTP 자동화 금지를 이 방식으로 대체)**: PC `erp-agent/fetch-musinsa.js` — 보통 크롬 창(봇 감지 숨기기 설정 안 씀),
+  로그인 `partner-sso.one.musinsa.com/oauth/login?clientId=MUSINSA_PARTNER…` → 2차 인증 **이메일** 탭 → [인증번호 받기] → "전송되었습니다" 확인창 닫기 → 네이버 메일함(LOTTE_OTP_MAIL_*, `lotte-otp-mail.js` `waitForMailCode` match /musinsa|무신사/, 쓴 번호 logs/musinsa-used-codes.json)에서 번호 → `input[name=code]` → [인증하기]
+  → "새로운 보안 기능 공지" 확인창 닫기(안 닫으면 그 뒤 마우스 입력이 멈춤 — 메뉴는 화면 조작 대신 주소로) → **`partner.musinsa.com/account/offline-daily`**(정산 > 오프라인 판매분매입 일일 정산 내역, 안은 bizest `stt01` 프레임) → 정산일자 `S_SDATE`·`S_EDATE` = 그날 → [검색] → [자료 다운로드] = `pos_purchase_settlement_*.xlsx`
+  → **다운로드 폴더** → 기존 `watch-musinsa.js`가 변환·중복 확인·ERP 업로드(이미 올린 줄은 빠짐). 스케줄(`schedule-style-channel-upload.js`) **매일 23:30 그날 정산**, 성공 표시 `logs/musinsa-auto-ok-YYYYMMDD.txt` 없으면 **다음 날 7:00 `--retry`**. 실패·재시도 성공은 텔레그램(notify "digest" = 소천님 1:1).
+  `.env` MUSINSA_USER_ID(또는 MUSINSA_USER)·MUSINSA_PASSWORD. 수동: `node fetch-musinsa.js YYYYMMDD [--test(시험 폴더 cache/musinsa-download-test, ERP 안 감)] [--inspect]`(run-now 허용), 단계 기록 `logs/musinsa-run.log`·`logs/musinsa-*.png/json`.
+  12/24 시험: 12/23 8건 = 소천님 전날 업로드 기록(송도 2장 116,000·홍대 1장 62,000·대구 3장 227,000)과 같음, 약 50초.
+
 ## 새벽 자동화 파이프라인 (`erp-agent/run-all.js`, 로컬 PC 전용, 대시보드 코드 아님)
 
 한 CMD 창에서 아래 작업들이 동시에 돌아갑니다 (`run-all.bat`로 실행). **PC 설정 필수**:
@@ -548,6 +555,7 @@
   **2026-12-15 15시 리뷰가 팀장님·한선아님께 안 감**(소천님은 받음): 두 분 기록이 아침 8:00 daily ok에서 멈춰 있었음 — 받는 사람 목록(`카카오_수신자`) 읽기가 시트 읽기 한도(429, 그 시간 재고조사 화면·매출 가져오기 등과 겹침)로 실패하면 `.catch(() => [])`로 빈 목록이 돼 아무에게도 안 보내고 기록도 없이 끝났음.
   → `readAll`이 10·20·30초 뒤 다시 읽고 그래도 안 되면 오류(로그 E열에 "받는분 실패 …"), **재시도 크론(15:20·8:10·8:30)이 "이미 보냄"으로 건너뛸 때 오늘 이 리뷰를 못 받은 분께 저장본 요약을 다시 보냄**(`resendMissingOthers`, `onlyMissing` = 그분 마지막 기록이 "오늘 … 종류 ok"면 건너뜀, 로그 종류 "midday-받는분" 등).
   받는 분 토큰 점검·복구: GET `/api/kakao/recipients?diag=이름`(저장 토큰 확인 → 새로 받아 되는 걸 저장). 그분께만 다시 보내기 = POST `/api/kakao/recipients` {name, test:글, link:"/review?..."}. 점검: GET `/api/kakao/test?diag=1`(저장 토큰 카카오 확인), `?diag=refresh`(새로 받고 바로 확인).
+- **2026-12-24 소천님: 카톡 알림 끔 → 텔레그램만**: `lib/kakao.ts` `kakaoEnabled()`(Vercel `KAKAO_ENABLED=1`일 때만 켜짐) — 꺼져 있으면 `sendKakaoMemo`는 보낸 걸로(ok, skipped) 처리해 재시도 크론이 같은 리뷰를 또 만들거나 텔레그램을 겹쳐 보내지 않음, `sendToRecipients`(팀장님 등)도 안 보냄(연결 시험 "test"만). 토큰 연장 크론은 그대로(다시 켜기 쉽게).
 - **텔레그램(2026-12-21 소천님, `lib/telegram.ts`, `/api/telegram`)**: 카톡 "나에게 보내기"는 알림이 안 울려서 같이 보냄. 봇 **@general_so_bot**(토큰 Vercel `TELEGRAM_BOT_TOKEN`, 숫자:문자 46자 — 처음엔 콜론 앞이 빠져 "Not Found"였음).
   받는 곳 MARK_DB `텔레그램_수신`(대화ID·이름·종류·받을알림·연결시각·마지막결과): 팀 채널 **TEAM AEDI**(채널 — 봇이 관리자여야 게시됨) = daily,weekly,midday / 소천님 1:1 = digest(아침 점검).
   새 방 찾기 = 봇 초대 후 `/start@general_so_bot` → GET `/api/telegram?setup=1`(getUpdates). 받을 알림 POST {id, kinds}, 시험 POST {id, test, link, review:{kind,key}}. 토큰 모양 점검 `?diag=1`.

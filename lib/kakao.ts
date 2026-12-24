@@ -112,8 +112,13 @@ export async function kakaoStatus() {
   };
 }
 
+/** 2026-12-24 소천님: 카톡 알림 끔(텔레그램으로 대신 받음). 다시 켜려면 Vercel 환경변수 KAKAO_ENABLED=1.
+ *  꺼져 있으면 보낸 걸로 처리(ok + skipped) — 재시도 크론이 같은 리뷰를 다시 만들거나 텔레그램을 또 보내지 않게. */
+export function kakaoEnabled() { return (process.env.KAKAO_ENABLED || "").trim() === "1"; }
+
 /** 카톡 "나와의 채팅"으로 텍스트(200자까지) + 대시보드 버튼 */
-export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: string | false } = {}): Promise<{ ok: boolean; error?: string; tries?: string[]; retried?: string[] }> {
+export async function sendKakaoMemo(text: string, link = SITE, opts: { button?: string | false } = {}): Promise<{ ok: boolean; error?: string; tries?: string[]; retried?: string[]; skipped?: string }> {
+  if (!kakaoEnabled()) return { ok: true, skipped: "카톡 끔(KAKAO_ENABLED 아님)" };
   if (!kakaoKey()) return { ok: false, error: "KAKAO_REST_KEY 환경변수가 없어요." };
   try {
     let access = await kakaoAccess();

@@ -99,7 +99,7 @@ function Shot() {
   }, [kind, key]);
   useEffect(() => {
     if (!d && !err) return;
-    const t = setTimeout(() => document.body.setAttribute("data-shot-ready", err ? "error" : "1"), 300);
+    const t = setTimeout(() => document.body.setAttribute("data-shot-ready", err ? "error" : "1"), err ? 300 : 3500); // 상품 사진(ProductThumb가 주소를 따로 받아옴) 들어올 시간
     return () => clearTimeout(t);
   }, [d, err]);
   const lab = key ? `${md(key)}(${DOW[new Date(`${key}T00:00:00Z`).getUTCDay()]})` : "";

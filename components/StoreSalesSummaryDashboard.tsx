@@ -6,6 +6,7 @@ import Link from "next/link";
 import NavTabs from "@/components/NavTabs";
 import SideSubTabs from "@/components/SideSubTabs";
 import SalesRefreshBanner from "@/components/SalesRefreshBanner";
+import SalesBoard from "@/components/SalesBoard";
 import BaeminSalesCard from "@/components/BaeminSalesCard";
 
 // MARK 2026-09-24: "글씨가 너무많아서 한판에 안보여서" 요청 — 표 안 금액이 다 9자리라
@@ -432,7 +433,7 @@ export default function StoreSalesSummaryDashboard() {
 
   // MARK 2026-11-10: 주간 전주比 — 눌러서 전주比(%)·전주금액·금액차이 3열을 펼쳐봄(같은 요일까지끼리 비교)
   const [showWowDetail, setShowWowDetail] = useState(false);
-  const [reportTab, setReportTab] = useState<"store" | ReportTab>("store");
+  const [reportTab, setReportTab] = useState<"board" | "store" | ReportTab>("board");
   // 기간비교를 직접 골랐는지(날짜를 바꿀 때 직접 고른 기간만 유지하고, 기본값이면 새 날짜의 주로 바뀌게)
   const [rangeIsCustom, setRangeIsCustom] = useState(false);
 
@@ -983,6 +984,7 @@ export default function StoreSalesSummaryDashboard() {
         <SideSubTabs
           items={
             [
+              ["board", "보드"],
               ["store", "점포별"],
               ["daily", "일별"],
               ["annual", "연간"],
@@ -993,7 +995,9 @@ export default function StoreSalesSummaryDashboard() {
           onPick={(k) => setReportTab(k as typeof reportTab)}
         />
 
-        {reportTab !== "store" ? (
+        {reportTab === "board" ? (
+          <SalesBoard stores={stores} asOfDate={asOfDate} />
+        ) : reportTab !== "store" ? (
           <SalesReportsPanel tab={reportTab} />
         ) : (
         <>

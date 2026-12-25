@@ -131,6 +131,7 @@
   → **다운로드 폴더** → 기존 `watch-musinsa.js`가 변환·중복 확인·ERP 업로드(이미 올린 줄은 빠짐). 스케줄(`schedule-style-channel-upload.js`) **매일 23:30 그날 정산**, 성공 표시 `logs/musinsa-auto-ok-YYYYMMDD.txt` 없으면 **다음 날 7:00 `--retry`**. 실패·재시도 성공은 텔레그램(notify "digest" = 소천님 1:1).
   `.env` MUSINSA_USER_ID(또는 MUSINSA_USER)·MUSINSA_PASSWORD. 수동: `node fetch-musinsa.js YYYYMMDD [--test(시험 폴더 cache/musinsa-download-test, ERP 안 감)] [--inspect]`(run-now 허용), 단계 기록 `logs/musinsa-run.log`·`logs/musinsa-*.png/json`.
   12/24 시험: 12/23 8건 = 소천님 전날 업로드 기록(송도 2장 116,000·홍대 1장 62,000·대구 3장 227,000)과 같음, 약 50초.
+  **2026-12-25 23:30 실패 → 고침**: [검색] 뒤 정산 화면 안쪽 프레임이 새로 떠서 예전 프레임으로 [자료 다운로드]를 누르다 "Attempted to use detached Frame". → 누르기 직전에 프레임을 다시 찾고, 정산일자가 기본값(최근 7일)으로 풀려 있으면 다시 넣고 검색, 최대 3번. 같은 날 23:46 `--test` 성공(20건, 소천님 수동 업로드 7개 매장 수량·금액과 같음).
 
 ## 새벽 자동화 파이프라인 (`erp-agent/run-all.js`, 로컬 PC 전용, 대시보드 코드 아님)
 

@@ -480,6 +480,8 @@
   fetch-rtn-confirm.js가 위 순서대로(저장 뒤 박스 확정수량 ≠ 의뢰면 그 건은 확정 안 함). 12/24 8:30 첫 적용.
   알림 = 대시보드 POST `/api/telegram` {notify:"rtnconfirm", text, link}(받을알림 rtnconfirm = 소천님 1:1, 버튼 주소는 전체 주소로 바꿔 보냄).
   PC `fetch-rtn-confirm.js`(조회 모드는 mainList·subList·getMaxWrkNo 외 호출 막음, run-now 허용). 12/8~22 실측: 60건·5,589장 전부 확정, 확정수량 = 의뢰수량(차이 0, 박스 356개도 0), 로케이션 11-11-11-11A·작업차수 1·RFID N·정상 — 그대로 확정하는 패턴, 의뢰→확정 0~5일(당일 20·다음 날 28).
+- **물류재고 지금 갱신 버튼(2026-12-26 소천님)**: 재고MD님이 ERP로 출고·RT를 낸 직후엔 30분 주기 갱신 전이라 창고 가용이 안 맞음 → 출고·RT 화면 "창고 가용 ○ 기준" 옆 "🔄 물류재고 지금 갱신".
+  POST `/api/onoff-stock-refresh` {request:true} → MARK_DB `물류재고_갱신요청`(A2 한 줄: 요청시각·상태 대기/처리중/완료/실패·처리시작·처리끝·결과, 대기·처리중이 3분 안이면 새로 안 만듦) → PC `schedule-style-channel-upload.js` `checkWarehouseRefresh`가 15초마다 `?pending=1` 확인 → fetch-onoff-stock.js(조회 약 10초 + 저장 약 6~14초) + fetch-rt-orders.js → POST {status, result}. 화면은 5초마다 GET으로 확인(4분 넘으면 PC 꺼짐 안내). 예상 40초~1분.
 - **📦 입고 알림(2026-12-07 소천님, `lib/inboundShipAlerts.ts`, GET/POST `/api/inbound-alerts`, `components/InboundAlertsCard.tsx`)**: 출고·RT 탭 🚚 출고 화면 맨 아래, 기본 접힘.
   `재고입고이력`(PIP 업로드 때마다 스타일+컬러 물류재고(PIP 25열), 업로드 날짜별·10일 보관 — 예전 "재고 대량입고 알림"과 같은 원본)의 최신 날짜 vs 그 전 날짜 → **200장↑ 늘어난 스타일·컬러 = 입고**(2026-12-08 소천님 10→200, 그 아래 대기 줄은 정리) → MARK_DB `입고알림_출고`(스타일·칼라·입고일·입고전·입고후·입고량·상태·처리시각)에 "대기".
   열 때마다 갱신: 다음 날 이후 물류재고가 입고 뒤 재고에서 **입고량의 30%↑·5장↑ 줄면 "출고됨"**으로 빠짐(물류재고엔 온라인 출고도 섞여서 조금 줄어든 건 무시), "출고X" 버튼 = 바로 낼 필요 없는 것(사은품 등) 빼기(최근 처리 내역에서 되돌리기), 14일 지난 대기는 만료.

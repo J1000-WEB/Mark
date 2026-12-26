@@ -92,6 +92,30 @@ export default function ShipRtPanel() {
   const [rtPick, setRtPick] = useState<string[]>([]);
   const [rtDir, setRtDir] = useState<"both" | "in" | "out">("both");
   const [whAt, setWhAt] = useState(""); // 2026-12-08: 창고 가용 받은 시각(ERP 조회 7:00 + 9:40~18:10 30분마다)
+  // 2026-12-26 소천님: ERP로 출고·RT 낸 직후 수동 갱신 — PC가 15초마다 요청을 보고 ERP에서 다시 받음(보통 40초~1분)
+  const [whReq, setWhReq] = useState<{ phase: "" | "wait" | "run" | "done" | "fail"; t0: number; msg: string }>({ phase: "", t0: 0, msg: "" });
+  const [whSec, setWhSec] = useState(0);
+  useEffect(() => {
+    if (whReq.phase !== "wait" && whReq.phase !== "run") return;
+    const tick = setInterval(() => setWhSec(Math.round((Date.now() - whReq.t0) / 1000)), 1000);
+    const poll = setInterval(async () => {
+      const j = await fetch("/api/onoff-stock-refresh", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      if (!j?.ok) return;
+      const st = j.req?.status;
+      if (st === "처리중" && whReq.phase === "wait") setWhReq((v) => ({ ...v, phase: "run" }));
+      if (st === "완료") { setWhAt(j.warehouse?.uploadedAt || ""); setWhReq((v) => ({ ...v, phase: "done", msg: j.req?.result || "" })); }
+      if (st === "실패") setWhReq((v) => ({ ...v, phase: "fail", msg: j.req?.result || "" }));
+      if (Date.now() - whReq.t0 > 4 * 60 * 1000) setWhReq((v) => ({ ...v, phase: "fail", msg: "4분 안에 PC가 응답하지 않았어요 — PC(run-all)가 켜져 있는지 확인해 주세요" }));
+    }, 5000);
+    return () => { clearInterval(tick); clearInterval(poll); };
+  }, [whReq.phase, whReq.t0]);
+  async function refreshWarehouse() {
+    setWhSec(0);
+    const j = await fetch("/api/onoff-stock-refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request: true }) }).then((r) => r.json()).catch((e) => ({ ok: false, error: String(e) }));
+    if (!j.ok) { setWhReq({ phase: "fail", t0: Date.now(), msg: j.error || "요청 실패" }); return; }
+    const t0 = j.already && j.req?.requestedAt ? Date.parse(j.req.requestedAt.replace(" ", "T") + "+09:00") || Date.now() : Date.now();
+    setWhReq({ phase: j.req?.status === "처리중" ? "run" : "wait", t0, msg: "" });
+  }
 
   useEffect(() => {
     fetch("/api/ship-rt", { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -247,6 +271,13 @@ export default function ShipRtPanel() {
               창고 가용 <span className="text-slate-800">{whAt.slice(5).replace("-", "/")}</span> 기준
             </span>
           )}
+          <button type="button" onClick={refreshWarehouse} disabled={whReq.phase === "wait" || whReq.phase === "run"}
+            title="ERP에서 출고·RT를 낸 뒤 눌러 주세요 — 창고 가용재고와 RT 지시이력을 지금 다시 받아요(보통 40초~1분)"
+            className="h-8 rounded-full border border-slate-300 bg-white px-3 text-[11px] font-black text-slate-700 disabled:opacity-60">
+            {whReq.phase === "wait" ? `⏳ PC에 요청 중… ${whSec}초` : whReq.phase === "run" ? `⏳ ERP에서 받는 중… ${whSec}초` : "🔄 물류재고 지금 갱신"}
+          </button>
+          {whReq.phase === "done" && <span className="text-[11px] font-black text-emerald-700">✔ 갱신됨({whSec}초) — 분석 다시 실행하세요</span>}
+          {whReq.phase === "fail" && <span className="text-[11px] font-black text-rose-600">⚠ {whReq.msg}</span>}
           <button type="button" onClick={run} disabled={running || !cfg} className="h-9 rounded-full bg-slate-900 px-5 text-sm font-black text-white disabled:opacity-50">
             {running ? `계산 중... ${sec}초` : "▶ 분석 실행"}
           </button>

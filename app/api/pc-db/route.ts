@@ -23,5 +23,17 @@ export async function GET(req: Request) {
     const snap = await readSalesSummarySnapshot();
     out.bench = { pcMs, pcRows: pc?.data?.rows?.length || 0, sheetMs, sheetRows: sheet.length, sameAsSheet: same, readSnapshotMs: Date.now() - t2, readSource: salesSummaryLastSource, snapshotRows: snap.rows.length };
   }
+  // ?benchArchive=YYYY-MM-DD&days=7 : 판매 보관을 PC·시트로 각각 읽어 시간·합계 비교
+  if (sp.get("benchArchive")) {
+    const end = sp.get("benchArchive")!;
+    const n = Math.min(60, Number(sp.get("days")) || 7);
+    const dates: string[] = [];
+    for (let i = n - 1; i >= 0; i--) { const d = new Date(end + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - i); dates.push(d.toISOString().slice(0, 10)); }
+    const { readArchivedSales, readArchivedSalesFromSheet } = await import("@/lib/pipArchive");
+    const sum = (rows: any[]) => rows.reduce((a, r) => ({ q: a.q + r.qty, a: a.a + r.amount, n: a.n + 1 }), { q: 0, a: 0, n: 0 });
+    const t0 = Date.now(); const pc = await readArchivedSales(dates); const pcMs = Date.now() - t0;
+    const t1 = Date.now(); const sh = await readArchivedSalesFromSheet(dates); const shMs = Date.now() - t1;
+    out.benchArchive = { dates: `${dates[0]}~${end}`, pc: { ms: pcMs, found: pc.foundDates.length, ...sum(pc.rows) }, sheet: { ms: shMs, found: sh.foundDates.length, ...sum(sh.rows) }, status: pcDbStatus.lastGet };
+  }
   return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });
 }

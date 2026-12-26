@@ -113,3 +113,54 @@ export async function pcDbHealth() {
     return { ok: false, error: e?.message || String(e) };
   }
 }
+
+// ── 날짜별 보관 파일(2026-12-26): PC pip-archive.js가 시트와 같이 씀 → 대시보드는 PC 먼저, 없는 날짜만 시트 ──
+export type PcDayKind = "sales-day" | "stock-day" | "stock-week";
+const dayListCache = new Map<PcDayKind, { at: number; set: Set<string> }>();
+export async function pcDbDayList(kind: PcDayKind): Promise<Set<string> | null> {
+  const c = dayListCache.get(kind);
+  if (c && Date.now() - c.at < 2 * 60 * 1000) return c.set;
+  if (Date.now() < downUntil) return null;
+  try {
+    const r = await pcFetch(`/days/${kind}/list`, { timeoutMs: 4000 });
+    const j: any = await r.json();
+    if (!j?.ok) return null;
+    const set = new Set<string>(j.dates || []);
+    dayListCache.set(kind, { at: Date.now(), set });
+    return set;
+  } catch {
+    downUntil = Date.now() + 60 * 1000;
+    return null;
+  }
+}
+/** 그 날짜들의 gzip(JSON) 원본. PC가 안 되면 null, 없는 날짜는 Map에서 빠짐 */
+export async function pcDbDays(kind: PcDayKind, dates: string[]): Promise<Map<string, Buffer> | null> {
+  const list = await pcDbDayList(kind);
+  if (!list) return null;
+  const want = [...new Set(dates)].filter((d) => list.has(d)).sort();
+  const out = new Map<string, Buffer>();
+  if (!want.length) return out;
+  const t0 = Date.now();
+  const perDayMs = kind === "sales-day" ? 150 : 800;
+  try {
+    for (let i = 0; i < want.length; i += 120) {
+      const part = want.slice(i, i + 120);
+      const r = await pcFetch(`/days/${kind}?dates=${part.join(",")}`, { timeoutMs: 8000 + part.length * perDayMs });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const buf = Buffer.from(await r.arrayBuffer());
+      for (let p = 0; p < buf.length; ) {
+        const dl = buf.readUInt8(p);
+        const d = buf.toString("ascii", p + 1, p + 1 + dl);
+        const len = buf.readUInt32BE(p + 1 + dl);
+        out.set(d, buf.subarray(p + 5 + dl, p + 5 + dl + len));
+        p += 5 + dl + len;
+      }
+    }
+    pcDbStatus.lastGet = { name: `${kind}×${want.length}`, ok: true, ms: Date.now() - t0, at: new Date().toISOString() };
+    return out;
+  } catch (e: any) {
+    pcDbStatus.lastGet = { name: `${kind}×${want.length}`, ok: false, ms: Date.now() - t0, why: e?.message || String(e), at: new Date().toISOString() };
+    downUntil = Date.now() + 60 * 1000;
+    return null;
+  }
+}

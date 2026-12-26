@@ -3,6 +3,7 @@
 // 조각 = base64(gzip(JSON {v,d,sh:[[채널코드,채널명,팀명]],sk:["스타일|칼라|사이즈"],s:[[채널i,품목i,수량,금액]]}))
 import { gunzipSync } from "zlib";
 import { getSheetValuesById } from "@/lib/googleSheets";
+import { pcDbDays } from "@/lib/pcDb";
 
 export const PIP_ARCHIVE_SHEET_ID = process.env.GOOGLE_SHEET_ID_PIP_ARCHIVE || "1P3gzejuFCnGd8nXR946_ttXY9VcqropnS5wokCmWLwA";
 const SALES_TAB = "판매_일별";
@@ -55,7 +56,10 @@ function decodeRow(row: any[]): ArchivedSaleRow[] {
   const n = Number(row?.[7]) || 0;
   if (!n) return [];
   const b64 = row.slice(8, 8 + n).map((c: any) => String(c ?? "")).join("");
-  const rec = JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf8"));
+  return decodeSalesGz(Buffer.from(b64, "base64"));
+}
+function decodeSalesGz(gz: Buffer): ArchivedSaleRow[] {
+  const rec = JSON.parse(gunzipSync(gz).toString("utf8"));
   const out: ArchivedSaleRow[] = [];
   for (const [si, ki, q, a] of rec.s as number[][]) {
     const sh = rec.sh[si] || [];
@@ -68,6 +72,28 @@ function decodeRow(row: any[]): ArchivedSaleRow[] {
 /** 지정한 날짜들의 판매 줄(채널×품목). 보관 안 된 날짜는 빠짐. */
 // maxGap: 줄 번호가 이만큼 떨어져 있어도 한 번에 읽음(읽기 횟수 줄이기 — 구글 1분당 읽기 한도). 누계처럼 많이 읽을 땐 크게.
 export async function readArchivedSales(dates: string[], opts: { maxGap?: number } = {}): Promise<{ rows: ArchivedSaleRow[]; foundDates: string[] }> {
+  // 2026-12-26: PC 데이터 서버 먼저(pip-archive.js가 시트와 같이 씀), PC에 없는 날짜만 시트에서
+  const pcRows: ArchivedSaleRow[] = [];
+  const pcFound = new Set<string>();
+  const pc = await pcDbDays("sales-day", dates).catch(() => null);
+  if (pc) {
+    for (const [d, gz] of pc) {
+      try {
+        const rs = decodeSalesGz(gz);
+        for (const r of rs) pcRows.push(r);
+        pcFound.add(d);
+      } catch (e) {
+        console.error("pc sales decode failed", d, e);
+      }
+    }
+  }
+  const rest = dates.filter((d) => !pcFound.has(d));
+  if (!rest.length) return { rows: pcRows, foundDates: [...pcFound].sort() };
+  const sheet = await readArchivedSalesFromSheet(rest, opts);
+  for (const r of sheet.rows) pcRows.push(r);
+  return { rows: pcRows, foundDates: [...new Set([...pcFound, ...sheet.foundDates])].sort() };
+}
+export async function readArchivedSalesFromSheet(dates: string[], opts: { maxGap?: number } = {}): Promise<{ rows: ArchivedSaleRow[]; foundDates: string[] }> {
   const idx = await readDateIndex();
   const rowsNo = dates.map((d) => idx.get(d)).filter((x): x is number => !!x).sort((a, b) => a - b);
   if (!rowsNo.length) return { rows: [], foundDates: [] };
@@ -151,6 +177,17 @@ function prevSunday(ymd: string) {
   return d.toISOString().slice(0, 10);
 }
 
+function decodeStockGz(gz: Buffer, src: string): ArchivedStockRow[] {
+  const rec = JSON.parse(gunzipSync(gz).toString("utf8"));
+  const out: ArchivedStockRow[] = [];
+  for (const [si, ki, q] of rec.s as number[][]) {
+    const sh = rec.sh[si] || [];
+    const [style, color, size] = String(rec.sk[ki] || "").split("|");
+    out.push({ date: src, channelCode: String(sh[0] ?? ""), storeName: String(sh[1] ?? ""), team: String(sh[2] ?? ""), styleCode: style || "", colorCode: color || "", size: size || "", stock: Number(q) || 0 });
+  }
+  return out;
+}
+
 /** 날짜별 재고. 9/1 이후는 그날, 그 전은 직전 일요일(없으면 빈 값). 결과 키는 요청한 날짜, usedDate에 실제로 쓴 날짜. */
 export async function readArchivedStock(dates: string[]): Promise<Map<string, { usedDate: string; rows: ArchivedStockRow[] }>> {
   const want = new Map<string, { sheet: string; tab: string; src: string }>(); // 요청 날짜 → 원본 위치
@@ -161,7 +198,22 @@ export async function readArchivedStock(dates: string[]): Promise<Map<string, { 
   const bySrc = new Map<string, ArchivedStockRow[]>();
   const groups = new Map<string, Set<string>>(); // sheet|tab → src dates
   for (const w of want.values()) (groups.get(`${w.sheet}|${w.tab}`) || groups.set(`${w.sheet}|${w.tab}`, new Set()).get(`${w.sheet}|${w.tab}`)!).add(w.src);
+  // 2026-12-26: PC 데이터 서버 먼저(재고_일별 = stock-day, 재고_주별 = stock-week), PC에 없는 날짜만 시트에서
   for (const [gk, srcs] of groups) {
+    const kind = gk.endsWith("|재고_일별") ? "stock-day" : "stock-week";
+    const pc = await pcDbDays(kind, [...srcs]).catch(() => null);
+    if (!pc) continue;
+    for (const [d, gz] of pc) {
+      try {
+        bySrc.set(d, decodeStockGz(gz, d));
+        srcs.delete(d);
+      } catch (e) {
+        console.error("pc stock decode failed", d, e);
+      }
+    }
+  }
+  for (const [gk, srcs] of groups) {
+    if (!srcs.size) continue;
     const [sheet, tab] = gk.split("|");
     const idx = await readTabDateIndex(sheet, tab);
     const rowNos = [...srcs].map((d) => idx.get(d)).filter((x): x is number => !!x).sort((a, b) => a - b);
@@ -188,14 +240,7 @@ export async function readArchivedStock(dates: string[]): Promise<Map<string, { 
         if (!srcs.has(src)) continue;
         const n = Number(row[7]) || 0;
         if (!n) continue;
-        const rec = JSON.parse(gunzipSync(Buffer.from(row.slice(8, 8 + n).map((c: any) => String(c ?? "")).join(""), "base64")).toString("utf8"));
-        const out: ArchivedStockRow[] = [];
-        for (const [si, ki, q] of rec.s as number[][]) {
-          const sh = rec.sh[si] || [];
-          const [style, color, size] = String(rec.sk[ki] || "").split("|");
-          out.push({ date: src, channelCode: String(sh[0] ?? ""), storeName: String(sh[1] ?? ""), team: String(sh[2] ?? ""), styleCode: style || "", colorCode: color || "", size: size || "", stock: Number(q) || 0 });
-        }
-        bySrc.set(src, out);
+        bySrc.set(src, decodeStockGz(Buffer.from(row.slice(8, 8 + n).map((c: any) => String(c ?? "")).join(""), "base64"), src));
       }
     }
   }

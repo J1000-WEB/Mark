@@ -2,6 +2,9 @@
   "framework": "nextjs",
   "buildCommand": "npm run build",
   "installCommand": "npm install",
+  "regions": [
+    "icn1"
+  ],
   "functions": {
     "app/api/rounding/report/route.ts": {
       "memory": 1024,

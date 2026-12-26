@@ -292,6 +292,7 @@
   `schedule-style-channel-upload.js` `ensurePcDb` 1분마다: 안 떠 있으면 **따로(detached)** 띄움(run-all 재시작과 무관), server.js 파일 시각이 바뀌면 다시 띄움, 30분마다 POST `/api/pc-db/sync`(시트 → PC).
 - **1단계 데이터 = 매출탭 일별 매출**(`매출_일별_스냅샷` + 메타, 이름 sales_summary): `readSalesSummarySnapshot`이 PC 먼저(3.5초, 실패 1분간 건너뜀) → 안 되면 시트. 시트 저장(saveSalesSummarySnapshot·휴점일 정정) 뒤 `pushSalesSummaryToPc`(시트 다시 읽어 PUT).
   점검 GET `/api/pc-db[?bench=1]`(PC·시트 읽기 시간 비교, 내용 같은지).
+- **2026-12-26 대시보드 함수 지역 미국(iad1) → 서울(icn1)**(vercel.json `regions`, 소천님): 미국에선 PC 왕복이 시트보다 느렸음(PC 0.30~0.54초 vs 시트 0.23~0.36초). 되돌리려면 regions 줄 삭제. 응답 헤더 x-vercel-id 두 번째 칸이 실행 지역.
 
 ## PIP 과거 보관 (MARK_PIP_ARCHIVE, 2026-11-17)
 

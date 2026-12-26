@@ -297,6 +297,9 @@
   대시보드 `lib/pipArchive.ts` `readArchivedSales`·`readArchivedStock`이 `pcDbDays` 먼저 → PC에 없는 날짜만 시트. 점검 GET `/api/pc-db?benchArchive=YYYY-MM-DD&days=7`(PC·시트 시간·합계 비교).
 - **3단계 = 창고 가용·매장 재고(2026-12-26)**: `saveWarehouseStockSnapshot`(PC ONOFF 30분마다·물류재고 지금 갱신)·`finishStoreStockSnapshot`/`saveStoreStockSnapshot`(PIP 업로드)이 시트에 쓴 뒤 PC에 PUT(`warehouse_stock`·`store_stock`, 매장 재고는 다 쓴 시트를 다시 읽어 보냄 — 일별합계도 그 값),
   `readWarehouseStockSnapshot`·`readStoreStockSnapshot`(strict 포함)은 PC 먼저 → 안 되면 시트(`readWarehouseStockFromSheet`·`readStoreStockFromSheet`). PC 30분 sync가 세 가지(매출·창고·매장재고) 다 다시 보냄(못 보낸 저장분 자가 복구). 점검 GET `/api/pc-db?benchStock=1`.
+- **4단계 = 실시간 매출·RT 지시이력(2026-12-27)**: `backfillFlatRows`(Daily_Sales_History 쓰기 — PC sales-refresh 10분마다·새벽 스냅샷 모두 여기로)가 시트에 쓴 뒤 그날 전체 줄을 PC `dsh-YYYY-MM-DD`로 PUT(`pushDshDayToPc`),
+  `readRealtimeOverview`·`readTodayDailyHistoryRows`(15시 리뷰·정시 기록)는 날짜별 PC 먼저(`readDshDaysPcFirst`, A열 스캔은 시트가 필요할 때만) → 없으면 시트. `saveRtOrders` 뒤 PC `rt_orders`(시트 A2:R 그대로) PUT, `readRtOrders` PC 먼저(100줄↑).
+  30분 sync가 rt_orders + 오늘·어제 dsh를 시트에서 다시 보냄. 점검 GET `/api/pc-db?benchRt=1`·`?benchDsh=YYYY-MM-DD`, 지금 보내기 `?pushRt=1`·`?pushDsh=날짜,날짜`. PC 쪽 수정 없음(server.js `/data/:name` 그대로).
 - **2026-12-26 대시보드 함수 지역 미국(iad1) → 서울(icn1)**(vercel.json `regions`, 소천님): 미국에선 PC 왕복이 시트보다 느렸음(PC 0.30~0.54초 vs 시트 0.23~0.36초). 되돌리려면 regions 줄 삭제. 응답 헤더 x-vercel-id 두 번째 칸이 실행 지역.
 
 ## PIP 과거 보관 (MARK_PIP_ARCHIVE, 2026-11-17)

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { pcVerify } from "@/lib/pcDb";
 import { pushSalesSummaryToPc, pushWarehouseStockToPc, pushStoreStockToPc } from "@/lib/dataBuilder";
+import { pushRtOrdersToPc } from "@/lib/rtOrders";
+import { resyncDshDayToPc } from "@/lib/dailySales";
+
+const kst = (off = 0) => new Date(Date.now() + 9 * 3600 * 1000 + off * 86400000).toISOString().slice(0, 10);
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,7 +19,10 @@ export async function POST(req: Request) {
     const r = await pushSalesSummaryToPc().catch(err);
     const w = await pushWarehouseStockToPc().catch(err);
     const st = await pushStoreStockToPc().catch(err);
-    return NextResponse.json({ ok: r.ok && w.ok && st.ok, sales_summary: r, warehouse_stock: w, store_stock: st });
+    const rt = await pushRtOrdersToPc().catch(err);
+    const dsh: Record<string, any> = {};
+    for (const d of [kst(0), kst(-1)]) dsh[d] = await resyncDshDayToPc(d).catch(err);
+    return NextResponse.json({ ok: r.ok && w.ok && st.ok && rt.ok, sales_summary: r, warehouse_stock: w, store_stock: st, rt_orders: rt, dsh });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500 });
   }

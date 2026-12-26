@@ -56,5 +56,26 @@ export async function GET(req: Request) {
     }
     out.benchArchive = { dates: `${dates[0]}~${end}`, pc: { ms: pcMs, found: pc.foundDates.length, ...sum(pc.rows) }, sheet: { ms: shMs, found: sh.foundDates.length, ...sum(sh.rows) }, status: pcDbStatus.lastGet };
   }
+  // MARK 2026-12-27: ?pushRt=1 / ?pushDsh=YYYY-MM-DD,… = 시트 → PC 지금 보내기, ?benchRt=1 / ?benchDsh=YYYY-MM-DD = PC·시트 비교
+  if (sp.get("pushRt")) out.pushRt = await (await import("@/lib/rtOrders")).pushRtOrdersToPc().catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
+  if (sp.get("pushDsh")) {
+    const ds = await import("@/lib/dailySales");
+    out.pushDsh = {};
+    for (const d of sp.get("pushDsh")!.split(",").slice(0, 10)) out.pushDsh[d] = await ds.resyncDshDayToPc(d).catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
+  }
+  if (sp.get("benchRt")) {
+    const { getDbSheetId, getSheetValuesById } = await import("@/lib/googleSheets");
+    const t0 = Date.now(); const pc = await pcDbGet<any[][]>("rt_orders"); const pcMs = Date.now() - t0;
+    const t1 = Date.now(); const sh = (await getSheetValuesById(getDbSheetId(), "RT_지시이력", "A2:R200000").catch(() => [])) || []; const shMs = Date.now() - t1;
+    out.benchRt = { pcMs, pcRows: pc?.data?.length || 0, sheetMs: shMs, sheetRows: sh.length, same: pc ? JSON.stringify(pc.data) === JSON.stringify(sh) : false };
+  }
+  if (sp.get("benchDsh")) {
+    const d = sp.get("benchDsh")!;
+    const sum = (rows: any[]) => rows.reduce((a, r) => ({ n: a.n + 1, q: a.q + (Number(r.qty) || 0), a: a.a + (Number(r.amount) || 0) }), { n: 0, q: 0, a: 0 });
+    const t0 = Date.now(); const pc = await pcDbGet<any[]>(`dsh-${d}`); const pcMs = Date.now() - t0;
+    const ds = await import("@/lib/dailySales");
+    const t1 = Date.now(); const sh = await ds.readDailyHistoryRowsForExactDates([d]); const shMs = Date.now() - t1;
+    out.benchDsh = { date: d, pc: { ms: pcMs, ...sum(pc?.data || []), savedAt: pc?.savedAt }, sheet: { ms: shMs, ...sum(sh.filter((r: any) => String(r.date).slice(0, 10) === d)) } };
+  }
   return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });
 }

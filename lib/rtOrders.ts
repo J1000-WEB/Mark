@@ -2,6 +2,22 @@
 // 저장 위치: MARK_DB "RT_지시이력". RT 성과(lib/rtRecovery.ts)는 여기를 1순위로 읽음 — 예전 MARK 메인 시트 RT_Result는
 // 대시보드에서 승인한 것만 들어가서 재고MD님이 ERP에 직접 올린 RT가 빠졌음.
 import { ensureSheetExistsById, getDbSheetId, getSheetValuesById, safeReplaceSheetValuesById } from "./googleSheets";
+import { pcDbGet, pcDbPut } from "./pcDb";
+
+// MARK 2026-12-27 소천님: 시트 + PC 데이터 서버("rt_orders") 두 군데 쓰기, 읽을 땐 PC 먼저(없으면 시트)
+const PC_NAME = "rt_orders";
+export async function pushRtOrdersToPc(rows?: any[][]) {
+  const vals = rows || ((await getSheetValuesById(getDbSheetId(), RT_ORDERS_SHEET, "A2:R200000")) || []);
+  if (!vals.length) return { ok: false as const, error: "시트 비어 있음" };
+  return pcDbPut(PC_NAME, vals, { rows: vals.length });
+}
+export let rtOrdersLastSource: "pc" | "sheet" | "" = "";
+async function readRtOrderValues(): Promise<any[][]> {
+  const pc = await pcDbGet<any[][]>(PC_NAME).catch(() => null);
+  if (pc && Array.isArray(pc.data) && pc.data.length > 100) { rtOrdersLastSource = "pc"; return pc.data; }
+  rtOrdersLastSource = "sheet";
+  return (await getSheetValuesById(getDbSheetId(), RT_ORDERS_SHEET, "A2:R200000").catch(() => [] as any[][])) || [];
+}
 
 export const RT_ORDERS_SHEET = "RT_지시이력";
 export const RT_ORDERS_HEADER = [
@@ -45,12 +61,12 @@ export async function saveRtOrders(fromRaw: string, toRaw: string, rows: any[][]
     .filter((r) => r[0] && r[0] >= from && r[0] <= to && r[6]);
   const all = [...keep, ...fresh].sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0));
   await safeReplaceSheetValuesById(dbId, RT_ORDERS_SHEET, [RT_ORDERS_HEADER, ...all]);
-  return { saved: fresh.length, replaced: existing.length - keep.length, total: all.length };
+  const pcPush = await pushRtOrdersToPc(all).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+  return { saved: fresh.length, replaced: existing.length - keep.length, total: all.length, pcPush };
 }
 
 export async function readRtOrders(fromDate: string, toDate: string): Promise<{ rows: RtOrder[]; coverFrom: string; coverTo: string }> {
-  const dbId = getDbSheetId();
-  const vals = (await getSheetValuesById(dbId, RT_ORDERS_SHEET, "A2:R200000").catch(() => [] as any[][])) || [];
+  const vals = await readRtOrderValues();
   let coverFrom = "", coverTo = "";
   const rows: RtOrder[] = [];
   for (const r of vals) {

@@ -14,6 +14,7 @@ import { getStylePriceMap } from "@/lib/stylePriceHistory";
 import { loadChannelMaster, isOnlineType, seedUnknownChannels, type ChannelType } from "@/lib/channelMaster";
 import { expandStyleChannelRows } from "@/lib/styleChannelCompact";
 import { normalizeDateKey } from "@/lib/storeDailyAmount";
+import { pcDbGet, pcDbPut } from "@/lib/pcDb";
 import { REALTIME_STORE_KEYS, normalizeWhitelistStoreKey, isBaeminStoreName, baeminParentStoreName } from "@/lib/salesStoreWhitelist";
 
 function text(v: any) {
@@ -537,14 +538,57 @@ async function readDailyHistoryBlock(historyId: string, ranges: { start: number;
   return chunks.flat();
 }
 
+// MARK 2026-12-27 소천님: 실시간 매출(Daily_Sales_History 하루치)도 PC 데이터 서버에 같이 둠 —
+// 시트에 쓸 때(backfillFlatRows) 그날 전체 줄을 PC "dsh-YYYY-MM-DD"로 보내고, 읽을 땐 PC 먼저(없으면 시트).
+// PC 30분 sync(/api/pc-db/sync)가 오늘·어제를 시트에서 다시 보내서 못 보낸 저장분을 맞춤.
+export const dshPcName = (dateKey: string) => `dsh-${dateKey}`;
+export async function pushDshDayToPc(dateKey: string, rows: FlatDailyHistoryRow[]) {
+  const d = normalizeDateKey(dateKey);
+  const dayRows = rows.filter((r) => normalizeDateKey(r.date) === d);
+  if (!d || !dayRows.length) return { ok: false as const, error: "줄 없음" };
+  const amount = dayRows.reduce((s, r) => s + num(r.amount), 0);
+  return pcDbPut(dshPcName(d), dayRows, { date: d, rows: dayRows.length, amount }, 10000);
+}
+async function readDshDayFromPc(dateKey: string): Promise<FlatDailyHistoryRow[] | null> {
+  const got = await pcDbGet<FlatDailyHistoryRow[]>(dshPcName(dateKey));
+  return got && Array.isArray(got.data) && got.data.length ? got.data : null;
+}
+/** 시트에서 하루치를 다시 읽어 PC로 보냄(sync용) */
+export async function resyncDshDayToPc(dateKey: string) {
+  const historyId = getHistorySheetId();
+  const ranges = await findDailyHistoryRowRangesForDates(historyId, [dateKey]);
+  const rows = (await readDailyHistoryBlock(historyId, ranges.get(dateKey))).filter((r) => normalizeDateKey(r.date) === dateKey);
+  if (!rows.length) return { ok: true as const, skipped: "시트에 없음" };
+  return pushDshDayToPc(dateKey, rows);
+}
+export const dshReadSource: { last?: Record<string, "pc" | "sheet"> } = {};
+/** 날짜별로 PC 먼저, 없는 날짜만 시트(A열 스캔은 필요할 때 한 번만) */
+async function readDshDaysPcFirst(historyId: string, dateKeys: string[], lazyRanges?: () => Promise<Map<string, { start: number; end: number }[]>>) {
+  const out = new Map<string, FlatDailyHistoryRow[]>();
+  const src: Record<string, "pc" | "sheet"> = {};
+  const pc = await Promise.all(dateKeys.map((d) => readDshDayFromPc(d).catch(() => null)));
+  const missing = dateKeys.filter((d, i) => {
+    if (pc[i]) { out.set(d, pc[i]!); src[d] = "pc"; return false; }
+    return true;
+  });
+  if (missing.length) {
+    const ranges = lazyRanges ? await lazyRanges() : await findDailyHistoryRowRangesForDates(historyId, missing);
+    await Promise.all(missing.map(async (d) => {
+      out.set(d, (await readDailyHistoryBlock(historyId, ranges.get(d))).filter((r) => normalizeDateKey(r.date) === d));
+      src[d] = "sheet";
+    }));
+  }
+  dshReadSource.last = { ...(dshReadSource.last || {}), ...src };
+  return out;
+}
+
 // MARK 2026-09: 시간별 매출 기록(realtimeHourlySnapshot.ts)에서도 "오늘 누적" 데이터가
 // 필요해서, readRealtimeOverview에 있던 "오늘자만 targeted로 읽기" 로직을 재사용 가능한
 // 함수로 뽑아냈습니다.
 export async function readTodayDailyHistoryRows(): Promise<{ today: string; rows: FlatDailyHistoryRow[] }> {
   const historyId = getHistorySheetId();
   const today = ymdKST();
-  const ranges = await findDailyHistoryRowRangesForDates(historyId, [today]);
-  const rows = (await readDailyHistoryBlock(historyId, ranges.get(today))).filter((r) => normalizeDateKey(r.date) === today);
+  const rows = (await readDshDaysPcFirst(historyId, [today])).get(today) || [];
   return { today, rows };
 }
 
@@ -689,16 +733,16 @@ export async function readRealtimeOverview() {
   // 최대 7일 전까지 거슬러 올라가며 재고 스냅샷이 있는 가장 최근 날짜를 찾습니다
   // (평소엔 "어제" 날짜에 있음 — daily-snapshot.js가 새벽에 전일자로 저장하기 때문).
   const lookbackDates = Array.from({ length: 7 }, (_, i) => kstDateKeyOffset(-(i + 1)));
-  const ranges = await findDailyHistoryRowRangesForDates(historyId, [today, ...lookbackDates]);
-
-  const todayRows = (await readDailyHistoryBlock(historyId, ranges.get(today))).filter((r) => normalizeDateKey(r.date) === today);
+  // MARK 2026-12-27: PC 먼저(오늘·어제), 없는 날짜만 시트 — A열 스캔은 시트가 필요할 때 한 번만
+  let rangesP: Promise<Map<string, { start: number; end: number }[]>> | null = null;
+  const lazyRanges = () => (rangesP ||= findDailyHistoryRowRangesForDates(historyId, [today, ...lookbackDates]));
+  const first = await readDshDaysPcFirst(historyId, [today, lookbackDates[0]], lazyRanges);
+  const todayRows = first.get(today) || [];
 
   let baselineDate = "";
   let baselineRows: FlatDailyHistoryRow[] = [];
   for (const dateKey of lookbackDates) {
-    const range = ranges.get(dateKey);
-    if (!range) continue;
-    const rows = (await readDailyHistoryBlock(historyId, range)).filter((r) => normalizeDateKey(r.date) === dateKey);
+    const rows = first.get(dateKey) || (await readDshDaysPcFirst(historyId, [dateKey], lazyRanges)).get(dateKey) || [];
     if (rows.length && rows.some((r) => num(r.stock) > 0)) {
       baselineDate = dateKey;
       baselineRows = rows;
@@ -1267,8 +1311,11 @@ export async function backfillFlatRows(
   }
 
   const writeResult = await safeWriteCompactDailyHistory(spreadsheetId, mergedFlatRows);
+  const pcPush: Record<string, any> = {};
+  for (const d of targetDates) pcPush[d] = await pushDshDayToPc(d, mergedFlatRows).catch((e) => ({ ok: false, error: String(e?.message || e) }));
 
   return {
+    pcPush,
     targetDates: Array.from(targetDates),
     replacedRows,
     newRows: newRowsCount,
@@ -1382,7 +1429,10 @@ async function upsertFlatRowsForSingleDate(
     }
   }
 
+  const pcPush = await pushDshDayToPc(targetDate, mergedForDate).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+
   return {
+    pcPush,
     targetDates: [targetDate],
     replacedRows: mode === "replace" ? matchingRowNumbers.length : 0,
     newRows: newRowsCount,

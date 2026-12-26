@@ -66,7 +66,7 @@ async function pcFetch(pathname: string, init: RequestInit & { timeoutMs?: numbe
   if (!reg?.url) throw new Error("PC 주소 없음");
   if (Date.now() - reg.at > STALE_MS) throw new Error("PC 등록이 오래됨(PC 꺼짐?)");
   const { timeoutMs = 3500, ...rest } = init;
-  return fetch(reg.url + pathname, { ...rest, headers: { ...(rest.headers || {}), "x-mark-auth": authHeader(String(rest.method || "GET"), pathname) }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  return fetch(reg.url + pathname, { ...rest, headers: { ...(rest.headers || {}), "x-mark-auth": authHeader(String(rest.method || "GET"), pathname.split("?")[0]) }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
 }
 
 export async function pcDbGet<T = any>(name: string, timeoutMs = 3500): Promise<{ data: T; meta: any; savedAt: string } | null> {

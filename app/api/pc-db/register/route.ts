@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { pcDbKeyDiag, verifyPcSig, writePcRegistration, pcDbFingerprint, readPcRegistration, pcDbGet } from "@/lib/pcDb";
+import { pcVerify, writePcRegistration, readPcRegistration, pcDbGet } from "@/lib/pcDb";
 import { pushSalesSummaryToPc } from "@/lib/dataBuilder";
 
 export const dynamic = "force-dynamic";
@@ -13,9 +13,9 @@ export async function POST(req: Request) {
     const at = Number(b.at) || 0;
     if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) return NextResponse.json({ ok: false, error: "주소 형식" }, { status: 400 });
     if (Math.abs(Date.now() - at) > 10 * 60 * 1000) return NextResponse.json({ ok: false, error: "시각이 너무 다름" }, { status: 400 });
-    if (!verifyPcSig(url, at, String(b.sig || ""))) return NextResponse.json({ ok: false, error: "서명 불일치", fp: pcDbFingerprint(), got: String(b.fp || ""), diag: pcDbKeyDiag(), gotDiag: b.diag || null }, { status: 401 });
+    if (!(await pcVerify(`register|${url}|${at}`, String(b.sig || "")))) return NextResponse.json({ ok: false, error: "서명 불일치" }, { status: 401 });
     const prev = await readPcRegistration(true).catch(() => null);
-    await writePcRegistration({ url, at, fp: String(b.fp || ""), version: String(b.version || "") });
+    await writePcRegistration({ url, at, fp: String(b.kid || ""), version: String(b.version || "") });
     // 새로 켠 PC에 매출 데이터가 없으면 바로 보내 둠
     let synced = "";
     if (!prev || prev.url !== url) {

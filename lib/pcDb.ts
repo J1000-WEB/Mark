@@ -1,6 +1,5 @@
 // MARK 2026-12-26 소천님: PC 데이터 서버(erp-agent 옆 mark-db\server.js, Cloudflare 임시 터널로 밖에서 들어옴)
 // 구글 시트 대신 PC에서 읽어 빠르게 + 시트 읽기 한도(서비스 계정 하나를 모두가 같이 씀) 피하기. PC가 안 되면 늘 구글 시트로(플랜 B).
-// 잠금 비밀값 = 서비스 계정 키에서 계산(PC .env와 Vercel 환경변수에 이미 있는 같은 키) — 따로 주고받지 않음, server.js KEY와 같은 식.
 // 주소: 임시 터널이라 PC가 켤 때마다 바뀜 → PC가 서명해서 POST /api/pc-db/register → MARK_DB `PC_DB_연결` A2(주소·등록시각·저장시각·지문·버전).
 import crypto from "crypto";
 import zlib from "zlib";
@@ -9,35 +8,33 @@ import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, safeReplaceShe
 const REG_TAB = "PC_DB_연결";
 const REG_HEAD = ["주소", "등록시각(ms)", "저장시각", "지문", "버전"];
 
-function keyParts() {
-  const email = (process.env.GOOGLE_CLIENT_EMAIL || "").trim().toLowerCase();
-  const pk = (process.env.GOOGLE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim().replace(/^["']|["']$/g, "");
-  if (!email || !pk) return null;
-  // 키 글자 모양(줄바꿈·따옴표)이 PC .env와 Vercel에서 달라도 같은 값이 나오게 실제 키 데이터(DER)로 바꿔서 씀
-  let der = pk;
-  try { der = crypto.createPrivateKey(pk).export({ type: "pkcs8", format: "der" }).toString("base64"); } catch {}
-  return { email, der, parsed: der !== pk };
+// 잠금(2026-12-26 바꿈): PC .env와 Vercel의 서비스 계정 키가 같은 계정의 **다른 키**라 공유 비밀을 못 만듦 →
+// 각자 자기 개인키로 서명, 상대는 구글이 공개하는 그 서비스 계정의 공개 인증서(x509)로 확인. 비밀을 주고받지 않음.
+function privKey() {
+  return (process.env.GOOGLE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim().replace(/^["']|["']$/g, "");
 }
-const h = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
-export function pcDbKey(): string {
-  const k = keyParts();
-  return k ? h(`mark-pc-db-v2|${k.email}|${k.der}`) : "";
+const SA_EMAIL = () => (process.env.GOOGLE_CLIENT_EMAIL || "").trim();
+export function pcSign(msg: string) {
+  return crypto.sign("RSA-SHA256", Buffer.from(msg), privKey()).toString("base64url");
 }
-export function pcDbKeyDiag() {
-  const k = keyParts();
-  return k ? { email: h(k.email).slice(0, 8), pk: h(k.der).slice(0, 8), parsed: k.parsed } : {};
+let certCache: { at: number; pems: string[] } | null = null;
+async function googleCerts(force = false) {
+  if (!force && certCache && Date.now() - certCache.at < 60 * 60 * 1000) return certCache.pems;
+  const r = await fetch(`https://www.googleapis.com/robot/v1/metadata/x509/${encodeURIComponent(SA_EMAIL())}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+  const j = (await r.json()) as Record<string, string>;
+  certCache = { at: Date.now(), pems: Object.values(j || {}) };
+  return certCache.pems;
 }
-export function pcDbFingerprint() {
-  const k = pcDbKey();
-  return k ? crypto.createHash("sha256").update(k).digest("hex").slice(0, 8) : "";
+export async function pcVerify(msg: string, sig: string) {
+  if (!sig) return false;
+  const check = (pems: string[]) => pems.some((pem) => { try { return crypto.verify("RSA-SHA256", Buffer.from(msg), pem, Buffer.from(sig, "base64url")); } catch { return false; } });
+  if (check(await googleCerts())) return true;
+  if (certCache && Date.now() - certCache.at > 5 * 60 * 1000) return check(await googleCerts(true));
+  return false;
 }
-function hmac(s: string) {
-  return crypto.createHmac("sha256", pcDbKey()).update(s).digest("hex");
-}
-export function verifyPcSig(url: string, at: number, sig: string) {
-  if (!pcDbKey() || !sig) return false;
-  const want = hmac(`${url}|${at}`);
-  return want.length === sig.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(sig));
+function authHeader(method: string, pathname: string) {
+  const at = Date.now();
+  return `${at}.${pcSign(`${method} ${pathname} ${at}`)}`;
 }
 
 type Reg = { url: string; at: number; savedAt: string; fp: string; version: string };
@@ -69,7 +66,7 @@ async function pcFetch(pathname: string, init: RequestInit & { timeoutMs?: numbe
   if (!reg?.url) throw new Error("PC 주소 없음");
   if (Date.now() - reg.at > STALE_MS) throw new Error("PC 등록이 오래됨(PC 꺼짐?)");
   const { timeoutMs = 3500, ...rest } = init;
-  return fetch(reg.url + pathname, { ...rest, headers: { ...(rest.headers || {}), "x-mark-key": pcDbKey() }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  return fetch(reg.url + pathname, { ...rest, headers: { ...(rest.headers || {}), "x-mark-auth": authHeader(String(rest.method || "GET"), pathname) }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
 }
 
 export async function pcDbGet<T = any>(name: string, timeoutMs = 3500): Promise<{ data: T; meta: any; savedAt: string } | null> {

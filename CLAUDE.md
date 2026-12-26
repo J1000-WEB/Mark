@@ -286,7 +286,8 @@
 - **왜**: 시트 한 번 읽기 0.5~3초 + 서비스 계정 하나를 모두가 같이 써서 1분 읽기 한도(429). PC는 6개월간 안 꺼졌음(소천님) → PC에 데이터를 두고 읽음.
 - **길**: Cloudflare **임시 터널**(trycloudflare, 계정·도메인 없음 — 소천님이 도메인 안 사기로, 2번 선택). 12/26 시험: 회사 망 QUIC 열림, 밖에서 다시 들어오기 22~32ms.
   주소가 켤 때마다 바뀜 → PC가 서명해서 POST `/api/pc-db/register` → MARK_DB `PC_DB_연결` A2(주소·등록시각ms·저장시각·지문·버전), 10분마다 다시 등록. 25분 넘게 등록 없으면 대시보드는 바로 시트.
-- **잠금**: x-mark-key = sha256("mark-pc-db-v1|" + GOOGLE_CLIENT_EMAIL + "|" + GOOGLE_PRIVATE_KEY) — PC .env·Vercel에 이미 있는 같은 키로 양쪽이 계산(주고받지 않음), 등록·sync는 HMAC 서명. 지문(sha256 앞 8자)으로 양쪽 같은지 확인(GET `/api/pc-db` fp).
+- **잠금**: PC .env와 Vercel의 서비스 계정 키는 **같은 계정(general-so@…)의 다른 키**(12/26 확인 — 메일 해시 같고 키 해시 다름)라 공유 비밀 불가 →
+  각자 자기 개인키로 RSA-SHA256 서명, 상대는 구글 공개 인증서 `https://www.googleapis.com/robot/v1/metadata/x509/<서비스 계정>`(1시간 캐시)로 확인. 대시보드 → PC는 헤더 x-mark-auth = "시각ms.서명(METHOD 경로 시각)", 5분 안만. 등록 서명 = "register|주소|시각", sync = "sync|시각".
 - **PC**: `mark-db\server.js`(127.0.0.1:18090, /ping 공개·/health·/data/:name GET/PUT 잠금, 데이터 = mark-db\data\<이름>.json.gz, 기록 mark-db\logs\server.log, cloudflared = erp-agent\tools\cloudflared.exe).
   `schedule-style-channel-upload.js` `ensurePcDb` 1분마다: 안 떠 있으면 **따로(detached)** 띄움(run-all 재시작과 무관), server.js 파일 시각이 바뀌면 다시 띄움, 30분마다 POST `/api/pc-db/sync`(시트 → PC).
 - **1단계 데이터 = 매출탭 일별 매출**(`매출_일별_스냅샷` + 메타, 이름 sales_summary): `readSalesSummarySnapshot`이 PC 먼저(3.5초, 실패 1분간 건너뜀) → 안 되면 시트. 시트 저장(saveSalesSummarySnapshot·휴점일 정정) 뒤 `pushSalesSummaryToPc`(시트 다시 읽어 PUT).

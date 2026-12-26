@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyPcSig } from "@/lib/pcDb";
+import { pcVerify } from "@/lib/pcDb";
 import { pushSalesSummaryToPc } from "@/lib/dataBuilder";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   try {
     const b = await req.json().catch(() => ({}));
     const at = Number(b.at) || 0;
-    if (Math.abs(Date.now() - at) > 10 * 60 * 1000 || !verifyPcSig("sync", at, String(b.sig || ""))) return NextResponse.json({ ok: false, error: "서명" }, { status: 401 });
+    if (Math.abs(Date.now() - at) > 10 * 60 * 1000 || !(await pcVerify(`sync|${at}`, String(b.sig || "")))) return NextResponse.json({ ok: false, error: "서명" }, { status: 401 });
     const r = await pushSalesSummaryToPc();
     return NextResponse.json({ ok: r.ok, sales_summary: r });
   } catch (e: any) {

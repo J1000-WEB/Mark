@@ -33,6 +33,12 @@ export async function GET(req: Request) {
     const sum = (rows: any[]) => rows.reduce((a, r) => ({ q: a.q + r.qty, a: a.a + r.amount, n: a.n + 1 }), { q: 0, a: 0, n: 0 });
     const t0 = Date.now(); const pc = await readArchivedSales(dates); const pcMs = Date.now() - t0;
     const t1 = Date.now(); const sh = await readArchivedSalesFromSheet(dates); const shMs = Date.now() - t1;
+    if (sp.get("stock")) {
+      const { readArchivedStock } = await import("@/lib/pipArchive");
+      const sd = [dates[dates.length - 1], "2026-10-15", "2025-12-10"];
+      const t2 = Date.now(); const st = await readArchivedStock(sd); const stMs = Date.now() - t2;
+      out.benchStock = { ms: stMs, status: pcDbStatus.lastGet, days: sd.map((d) => { const v = st.get(d); return { d, used: v?.usedDate, rows: v?.rows.length || 0, stock: (v?.rows || []).reduce((a, r) => a + r.stock, 0) }; }) };
+    }
     out.benchArchive = { dates: `${dates[0]}~${end}`, pc: { ms: pcMs, found: pc.foundDates.length, ...sum(pc.rows) }, sheet: { ms: shMs, found: sh.foundDates.length, ...sum(sh.rows) }, status: pcDbStatus.lastGet };
   }
   return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });

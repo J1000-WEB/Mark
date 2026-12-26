@@ -23,6 +23,21 @@ export async function GET(req: Request) {
     const snap = await readSalesSummarySnapshot();
     out.bench = { pcMs, pcRows: pc?.data?.rows?.length || 0, sheetMs, sheetRows: sheet.length, sameAsSheet: same, readSnapshotMs: Date.now() - t2, readSource: salesSummaryLastSource, snapshotRows: snap.rows.length };
   }
+  // ?benchStock=1 : 창고 가용·매장 재고를 PC·시트로 각각 읽어 비교
+  if (sp.get("benchStock")) {
+    const db = await import("@/lib/dataBuilder");
+    const t0 = Date.now(); const wPc = await db.readWarehouseStockSnapshot(); const wPcMs = Date.now() - t0;
+    const t1 = Date.now(); const [wSh] = await db.readWarehouseStockFromSheet(); const wShMs = Date.now() - t1;
+    const t2 = Date.now(); const sPc = await db.readStoreStockSnapshot(); const sPcMs = Date.now() - t2;
+    const t3 = Date.now(); const [sSh] = await db.readStoreStockFromSheet(); const sShMs = Date.now() - t3;
+    const n = (v: any) => Number(String(v ?? "").replace(/,/g, "")) || 0;
+    const ok = (r: any[]) => r && String(r[0] || "").trim();
+    out.benchStock = {
+      warehouse: { pcMs: wPcMs, pcRows: wPc.rows.length, pcSum: wPc.rows.reduce((a, r) => a + r.offlineStock, 0), pcAt: wPc.meta?.uploadedAt, sheetMs: wShMs, sheetRows: wSh.filter(ok).length, sheetSum: wSh.filter(ok).reduce((a, r) => a + n(r[3]), 0) },
+      store: { pcMs: sPcMs, pcRows: sPc.rows.length, pcSum: sPc.rows.reduce((a, r) => a + r.stock, 0), pcAt: sPc.meta?.uploadedAt, sheetMs: sShMs, sheetRows: sSh.filter(ok).length, sheetSum: sSh.filter(ok).reduce((a, r) => a + n(r[6]), 0) },
+      status: pcDbStatus.lastGet,
+    };
+  }
   // ?benchArchive=YYYY-MM-DD&days=7 : 판매 보관을 PC·시트로 각각 읽어 시간·합계 비교
   if (sp.get("benchArchive")) {
     const end = sp.get("benchArchive")!;

@@ -295,6 +295,8 @@
 - **2단계 = 판매·재고 보관(2026-12-26, 시트+PC 두 군데 쓰기)**: PC `pip-archive.js` `archiveDay`가 시트에 쓸 때 같은 gzip을 `mark-db\data\sales-day|stock-day|stock-week\YYYY-MM-DD.json.gz`에도 씀(`pcdbWrite`).
   이미 시트에 있는 날짜는 `pip-archive.js --pcdb-backfill [--force]`(run-now 허용, 시트 읽기만, 잠금 안 잡음, 1.5초 간격)로 복사. 서버 GET `/days/<kind>/list`·`/days/<kind>?dates=`(날짜마다 [u8 길이][날짜][u32 길이][gzip]).
   대시보드 `lib/pipArchive.ts` `readArchivedSales`·`readArchivedStock`이 `pcDbDays` 먼저 → PC에 없는 날짜만 시트. 점검 GET `/api/pc-db?benchArchive=YYYY-MM-DD&days=7`(PC·시트 시간·합계 비교).
+- **3단계 = 창고 가용·매장 재고(2026-12-26)**: `saveWarehouseStockSnapshot`(PC ONOFF 30분마다·물류재고 지금 갱신)·`finishStoreStockSnapshot`/`saveStoreStockSnapshot`(PIP 업로드)이 시트에 쓴 뒤 PC에 PUT(`warehouse_stock`·`store_stock`, 매장 재고는 다 쓴 시트를 다시 읽어 보냄 — 일별합계도 그 값),
+  `readWarehouseStockSnapshot`·`readStoreStockSnapshot`(strict 포함)은 PC 먼저 → 안 되면 시트(`readWarehouseStockFromSheet`·`readStoreStockFromSheet`). PC 30분 sync가 세 가지(매출·창고·매장재고) 다 다시 보냄(못 보낸 저장분 자가 복구). 점검 GET `/api/pc-db?benchStock=1`.
 - **2026-12-26 대시보드 함수 지역 미국(iad1) → 서울(icn1)**(vercel.json `regions`, 소천님): 미국에선 PC 왕복이 시트보다 느렸음(PC 0.30~0.54초 vs 시트 0.23~0.36초). 되돌리려면 regions 줄 삭제. 응답 헤더 x-vercel-id 두 번째 칸이 실행 지역.
 
 ## PIP 과거 보관 (MARK_PIP_ARCHIVE, 2026-11-17)

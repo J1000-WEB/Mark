@@ -545,8 +545,10 @@ export async function saveWarehouseStockSnapshot(rows: any[][], fileName?: strin
     WAREHOUSE_SNAPSHOT_META_HEADER,
     [uploadedAt, clean.length, text(fileName)],
   ]);
+  // 2026-12-26: PC 데이터 서버에도 같은 값(시트 + PC 두 군데)
+  const pcPush = await pcDbPut("warehouse_stock", { rows: clean, metaRow: [uploadedAt, clean.length, text(fileName)] }, { rows: clean.length, uploadedAt }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
 
-  return { ok: true, rowCount: clean.length, uploadedAt };
+  return { ok: true, rowCount: clean.length, uploadedAt, pcPush };
 }
 
 export async function getWarehouseStockSnapshotMeta() {
@@ -557,12 +559,22 @@ export async function getWarehouseStockSnapshotMeta() {
   return { uploadedAt: text(row[0]), rowCount: num(row[1]), fileName: text(row[2]) };
 }
 
-export async function readWarehouseStockSnapshot() {
+export async function readWarehouseStockFromSheet() {
   const dbId = getDbSheetId();
-  const [dataRows, metaRows] = await Promise.all([
+  return Promise.all([
     getSheetValuesById(dbId, WAREHOUSE_SNAPSHOT_SHEET, "A2:E200000").catch(() => [] as any[]),
     getSheetValuesById(dbId, WAREHOUSE_SNAPSHOT_META_SHEET, "A2:C2").catch(() => [] as any[]),
   ]);
+}
+export async function pushWarehouseStockToPc() {
+  const [rows, metaRows] = await readWarehouseStockFromSheet();
+  if (!rows?.length) return { ok: false, error: "시트가 비어 있음" };
+  return pcDbPut("warehouse_stock", { rows, metaRow: metaRows?.[0] || [] }, { rows: rows.length, uploadedAt: text(metaRows?.[0]?.[0]) });
+}
+export async function readWarehouseStockSnapshot() {
+  // 2026-12-26: PC 데이터 서버 먼저, 안 되면 시트
+  const pc = await pcDbGet<{ rows: any[][]; metaRow: any[] }>("warehouse_stock").catch(() => null);
+  const [dataRows, metaRows] = pc && Array.isArray(pc.data?.rows) && pc.data.rows.length > 100 ? [pc.data.rows, [pc.data.metaRow || []]] : await readWarehouseStockFromSheet();
   const rows = dataRows
     .filter((r) => r && text(r[0]))
     .map((r) => ({ styleCode: text(r[0]), color: text(r[1]), size: text(r[2]), offlineStock: num(r[3]), barcode: text(r[4]) }));
@@ -608,6 +620,7 @@ export async function saveStoreStockSnapshot(rows: any[][], fileName?: string) {
     STORE_STOCK_SNAPSHOT_META_HEADER,
     [uploadedAt, clean.length, storeCount, text(fileName)],
   ]);
+  await pushStoreStockToPc().catch(() => null);
 
   return { ok: true, rowCount: clean.length, storeCount, uploadedAt };
 }
@@ -658,13 +671,17 @@ export async function finishStoreStockSnapshot(totalRows: number, storeCount: nu
     [uploadedAt, totalRows, storeCount, text(fileName)],
   ]);
   // MARK 2026-10-28: 라운딩 재고점검 "지난주 대비 재고 증감"용 매장별 총재고 일별 기록(실패해도 업로드는 성공 처리)
+  // 2026-12-26: 다 쓴 시트를 다시 읽어 PC 데이터 서버에도 보냄(일별합계도 이 시트 값으로)
+  let pcPush: any = null;
   try {
-    const snap = await readStoreStockSnapshot();
+    const [dataRows, metaRows] = await readStoreStockFromSheet(true);
+    pcPush = await pcDbPut("store_stock", { rows: dataRows, metaRow: metaRows?.[0] || [] }, { rows: dataRows.length, uploadedAt }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+    const snap = parseStoreStockSnapshot(dataRows, metaRows);
     await recordStoreStockDailyTotals(uploadedAt.slice(0, 10), snap.rows);
   } catch (e) {
     console.error("매장별 재고 일별합계 기록 실패(무시):", e);
   }
-  return { ok: true, rowCount: totalRows, storeCount, uploadedAt };
+  return { ok: true, rowCount: totalRows, storeCount, uploadedAt, pcPush };
 }
 
 export async function getStoreStockSnapshotMeta() {
@@ -681,7 +698,27 @@ export type StoreStockSnapshotRow = { styleCode: string; productName: string; co
 // 폴백으로 쓸 수 있도록 export합니다 — 원래 "금주/전주" 시트만 보고 있었는데, 그 시트에
 // 아직 안 올라온 신규 매장(예: 팩토리아울렛 용인점처럼 최근에 생긴 매장)은 칼라/사이즈별
 // 재고를 못 찾아서 승인 자체가 실패했습니다.
+export async function readStoreStockFromSheet(strict = false): Promise<[any[][], any[][]]> {
+  const dbId = getDbSheetId();
+  if (strict)
+    return Promise.all([
+      withSheetsRetry(() => getSheetValuesById(dbId, STORE_STOCK_SNAPSHOT_SHEET, "A2:H150000"), "매장별_재고_스냅샷 읽기"),
+      withSheetsRetry(() => getSheetValuesById(dbId, STORE_STOCK_SNAPSHOT_META_SHEET, "A2:D2"), "매장별_재고_스냅샷_메타 읽기"),
+    ]) as any;
+  return Promise.all([
+    getSheetValuesById(dbId, STORE_STOCK_SNAPSHOT_SHEET, "A2:H150000").catch(() => [] as any[]),
+    getSheetValuesById(dbId, STORE_STOCK_SNAPSHOT_META_SHEET, "A2:D2").catch(() => [] as any[]),
+  ]);
+}
+export async function pushStoreStockToPc() {
+  const [rows, metaRows] = await readStoreStockFromSheet(true);
+  if (!rows?.length) return { ok: false, error: "시트가 비어 있음" };
+  return pcDbPut("store_stock", { rows, metaRow: metaRows?.[0] || [] }, { rows: rows.length, uploadedAt: text(metaRows?.[0]?.[0]) });
+}
 export async function readStoreStockSnapshot(opts: { strict?: boolean } = {}): Promise<{ rows: StoreStockSnapshotRow[]; meta: { uploadedAt: string; rowCount: number; storeCount: number; fileName: string } | null }> {
+  // 2026-12-26: PC 데이터 서버 먼저(시트 + PC 두 군데에 씀), 안 되면 시트
+  const pc = await pcDbGet<{ rows: any[][]; metaRow: any[] }>("store_stock").catch(() => null);
+  if (pc && Array.isArray(pc.data?.rows) && pc.data.rows.length > 1000) return parseStoreStockSnapshot(pc.data.rows, [pc.data.metaRow || []]);
   const dbId = getDbSheetId();
   if (opts.strict) {
     // RT 전용: 읽기 실패를 "재고 없음"으로 삼키지 않고 재시도 후 에러로 올립니다.

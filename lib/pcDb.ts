@@ -9,11 +9,23 @@ import { getDbSheetId, ensureSheetExistsById, getSheetValuesById, safeReplaceShe
 const REG_TAB = "PC_DB_연결";
 const REG_HEAD = ["주소", "등록시각(ms)", "저장시각", "지문", "버전"];
 
+function keyParts() {
+  const email = (process.env.GOOGLE_CLIENT_EMAIL || "").trim().toLowerCase();
+  const pk = (process.env.GOOGLE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim().replace(/^["']|["']$/g, "");
+  if (!email || !pk) return null;
+  // 키 글자 모양(줄바꿈·따옴표)이 PC .env와 Vercel에서 달라도 같은 값이 나오게 실제 키 데이터(DER)로 바꿔서 씀
+  let der = pk;
+  try { der = crypto.createPrivateKey(pk).export({ type: "pkcs8", format: "der" }).toString("base64"); } catch {}
+  return { email, der, parsed: der !== pk };
+}
+const h = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 export function pcDbKey(): string {
-  const email = (process.env.GOOGLE_CLIENT_EMAIL || "").trim();
-  const pk = (process.env.GOOGLE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim();
-  if (!email || !pk) return "";
-  return crypto.createHash("sha256").update(`mark-pc-db-v1|${email}|${pk}`).digest("hex");
+  const k = keyParts();
+  return k ? h(`mark-pc-db-v2|${k.email}|${k.der}`) : "";
+}
+export function pcDbKeyDiag() {
+  const k = keyParts();
+  return k ? { email: h(k.email).slice(0, 8), pk: h(k.der).slice(0, 8), parsed: k.parsed } : {};
 }
 export function pcDbFingerprint() {
   const k = pcDbKey();

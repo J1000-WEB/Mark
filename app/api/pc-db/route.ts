@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readPcRegistration, pcDbHealth, pcDbFingerprint, pcDbStatus, pcDbGet } from "@/lib/pcDb";
+import { pcDbKeyDiag, readPcRegistration, pcDbHealth, pcDbFingerprint, pcDbStatus, pcDbGet } from "@/lib/pcDb";
 import { readSalesSummarySnapshot, salesSummaryLastSource } from "@/lib/dataBuilder";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export const maxDuration = 60;
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const reg = await readPcRegistration(true).catch(() => null);
-  const out: any = { ok: true, fp: pcDbFingerprint(), registration: reg ? { ...reg, ageMin: Math.round((Date.now() - reg.at) / 60000) } : null, health: await pcDbHealth(), status: pcDbStatus };
+  const out: any = { ok: true, fp: pcDbFingerprint(), diag: pcDbKeyDiag(), registration: reg ? { ...reg, ageMin: Math.round((Date.now() - reg.at) / 60000) } : null, health: await pcDbHealth(), status: pcDbStatus };
   if (sp.get("bench")) {
     const t0 = Date.now();
     const pc = await pcDbGet<any>("sales_summary");

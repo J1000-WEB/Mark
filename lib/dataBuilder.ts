@@ -10,6 +10,7 @@ import { mergeStoreDailyAmounts, getMergedAmount, yesterdayDateKeyKST, getCompar
 import { readFirstAvailableSheet, buildProductMaster } from "./weeklyDataProvider";
 import { expandStyleChannelRows } from "./styleChannelCompact";
 import { recordStoreStockDailyTotals } from "./storeStockDailyTotals";
+import { pcDbGet, pcDbPut } from "./pcDb";
 
 function text(v: any) {
   if (v === null || v === undefined) return "";
@@ -4720,6 +4721,7 @@ export async function saveSalesSummarySnapshot(rows: SalesSummaryDailyRow[], fil
     SALES_SUMMARY_META_HEADER,
     [uploadedAt, mergedRows.length, storeCount, cumulativeStart, cumulativeEnd, text(fileName), clean.length, newStartDate, newEndDate],
   ]);
+  const pcPush = await pushSalesSummaryToPc().catch((e) => ({ ok: false, error: String(e?.message || e) }));
 
   return {
     ok: true,
@@ -4733,6 +4735,7 @@ export async function saveSalesSummarySnapshot(rows: SalesSummaryDailyRow[], fil
     newEndDate,
     staleRemovedCount: staleSummary.staleRemovedCount,
     staleRemovedAmount: staleSummary.staleRemovedAmount,
+    pcPush,
     staleKeptCount: staleSummary.staleKeptCount,
   };
 }
@@ -4779,6 +4782,7 @@ export async function fixCopiedClosedDaysInSalesSummary(opts: { dryRun?: boolean
   const fixIdx = new Set(fixes.map((r) => r.i));
   const out = rows.map((r) => [r.date, r.group, r.code, r.store, fixIdx.has(r.i) ? 0 : r.qty, fixIdx.has(r.i) ? 0 : r.amount, fixIdx.has(r.i) ? 0 : r.receipt, r.target]);
   await safeReplaceSheetValuesById(dbId, SALES_SUMMARY_SHEET, [SALES_SUMMARY_HEADER, ...out]);
+  await pushSalesSummaryToPc().catch(() => null);
   return { ok: true, applied: true, backupSheet: BACKUP, ...summary };
 }
 
@@ -4800,15 +4804,29 @@ export async function getSalesSummaryMeta() {
   };
 }
 
+// MARK 2026-12-26 소천님: 매출탭 일별 매출은 PC 데이터 서버(lib/pcDb.ts)에서 먼저 읽음 — 시트 저장(saveSalesSummarySnapshot·휴점일 정정) 때마다
+// 시트를 다시 읽어 PC로 보내 둠(아래 pushSalesSummaryToPc, PC도 30분마다 /api/pc-db/sync로 다시 받음). PC가 안 되면(3.5초) 예전처럼 시트.
+export let salesSummaryLastSource = "";
+export async function pushSalesSummaryToPc() {
+  const dbId = getDbSheetId();
+  const [rows, meta] = await Promise.all([getSheetValuesById(dbId, SALES_SUMMARY_SHEET, "A2:H60000"), getSalesSummaryMeta()]);
+  if (!rows?.length) return { ok: false, error: "시트가 비어 있음" };
+  return pcDbPut("sales_summary", { rows, meta }, { rows: rows.length, uploadedAt: meta?.uploadedAt || "" });
+}
 export async function readSalesSummarySnapshot(): Promise<{ rows: SalesSummaryDailyRow[]; meta: Awaited<ReturnType<typeof getSalesSummaryMeta>>; baeminRows: BaeminRow[] }> {
   const dbId = getDbSheetId();
   // MARK: 원본 파일은 38개 매장 × (2025-01-02 ~ 오늘)치라 지금 기준 약 2만6천 행 정도입니다.
   // 매일 하루씩만 늘어나므로 6만 행이면 앞으로 몇 년치 여유가 있습니다(오늘 겪은 OOM 교훈으로
   // "A2:G500000" 같은 과도하게 넓은 범위는 처음부터 쓰지 않습니다).
-  const [dataRows, meta] = await Promise.all([
-    getSheetValuesById(dbId, SALES_SUMMARY_SHEET, "A2:H60000").catch(() => [] as any[]),
-    getSalesSummaryMeta().catch(() => null),
-  ]);
+  const pc = await pcDbGet<{ rows: any[][]; meta: any }>("sales_summary").catch(() => null);
+  const fromPc = pc && Array.isArray(pc.data?.rows) && pc.data.rows.length > 1000;
+  salesSummaryLastSource = fromPc ? "pc" : "sheet";
+  const [dataRows, meta] = fromPc
+    ? [pc!.data.rows, pc!.data.meta || null]
+    : await Promise.all([
+        getSheetValuesById(dbId, SALES_SUMMARY_SHEET, "A2:H60000").catch(() => [] as any[]),
+        getSalesSummaryMeta().catch(() => null),
+      ]);
   const rows: SalesSummaryDailyRow[] = dataRows
     .filter((r) => r && text(r[0]) && text(r[3]))
     .map((r) => ({

@@ -281,6 +281,17 @@
     (0x46바이트 뒤부터 LZSS(Okumura, 4096/18, 공백 채움)로 압축 — 풀면 화면 XML: Title·gfn_Transaction의 서비스 경로·조회 조건·그리드 열). 그 PC에서 한 번 열어본 화면만 있음.
 - 원격 1회 실행: erp-agent에 `run-now.json`({"jobs":[{"script","args"}]})을 넣으면 PIP 스케줄러가 1분 안에 실행 후 삭제(허용: fetch-sales-direct.js, fetch-pip-direct.js, test-lotte.js, check-consign-dupes.js, pip-archive.js, fetch-onoff-stock.js, fetch-rt-orders.js, fetch-shilla.js, fetch-yongin.js, verify-inshop-upload.js).
 
+## PC 데이터 서버 (2026-12-26 소천님, `MARK\mark-db\server.js`, `lib/pcDb.ts`) — 구글 시트 대신 빠르게 읽기, 시트는 플랜 B
+
+- **왜**: 시트 한 번 읽기 0.5~3초 + 서비스 계정 하나를 모두가 같이 써서 1분 읽기 한도(429). PC는 6개월간 안 꺼졌음(소천님) → PC에 데이터를 두고 읽음.
+- **길**: Cloudflare **임시 터널**(trycloudflare, 계정·도메인 없음 — 소천님이 도메인 안 사기로, 2번 선택). 12/26 시험: 회사 망 QUIC 열림, 밖에서 다시 들어오기 22~32ms.
+  주소가 켤 때마다 바뀜 → PC가 서명해서 POST `/api/pc-db/register` → MARK_DB `PC_DB_연결` A2(주소·등록시각ms·저장시각·지문·버전), 10분마다 다시 등록. 25분 넘게 등록 없으면 대시보드는 바로 시트.
+- **잠금**: x-mark-key = sha256("mark-pc-db-v1|" + GOOGLE_CLIENT_EMAIL + "|" + GOOGLE_PRIVATE_KEY) — PC .env·Vercel에 이미 있는 같은 키로 양쪽이 계산(주고받지 않음), 등록·sync는 HMAC 서명. 지문(sha256 앞 8자)으로 양쪽 같은지 확인(GET `/api/pc-db` fp).
+- **PC**: `mark-db\server.js`(127.0.0.1:18090, /ping 공개·/health·/data/:name GET/PUT 잠금, 데이터 = mark-db\data\<이름>.json.gz, 기록 mark-db\logs\server.log, cloudflared = erp-agent\tools\cloudflared.exe).
+  `schedule-style-channel-upload.js` `ensurePcDb` 1분마다: 안 떠 있으면 **따로(detached)** 띄움(run-all 재시작과 무관), server.js 파일 시각이 바뀌면 다시 띄움, 30분마다 POST `/api/pc-db/sync`(시트 → PC).
+- **1단계 데이터 = 매출탭 일별 매출**(`매출_일별_스냅샷` + 메타, 이름 sales_summary): `readSalesSummarySnapshot`이 PC 먼저(3.5초, 실패 1분간 건너뜀) → 안 되면 시트. 시트 저장(saveSalesSummarySnapshot·휴점일 정정) 뒤 `pushSalesSummaryToPc`(시트 다시 읽어 PUT).
+  점검 GET `/api/pc-db[?bench=1]`(PC·시트 읽기 시간 비교, 내용 같은지).
+
 ## PIP 과거 보관 (MARK_PIP_ARCHIVE, 2026-11-17)
 
 - 시트 `1P3gzejuFCnGd8nXR946_ttXY9VcqropnS5wokCmWLwA`(소천님이 만들어 서비스 계정에 공유). PC `erp-agent/pip-archive.js`가 ERP PIP(Bust0120)를

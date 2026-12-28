@@ -31,6 +31,7 @@ export async function GET(req: Request) {
       dryRun: u.searchParams.get("dryRun") === "1",
       force: u.searchParams.get("force") === "1",
       resend: u.searchParams.get("resend") === "1",
+      note: (u.searchParams.get("note") || "").slice(0, 80) || undefined,
     });
     return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {

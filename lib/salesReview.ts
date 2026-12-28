@@ -373,11 +373,11 @@ async function resendMissingOthers(kind: string, key: string) {
 }
 
 /** 2026-12-21 소천님: 텔레그램(팀 채널 등) — 리뷰 화면 PNG + 요약 글. 같은 리뷰는 한 번만(카톡 실패로 재시도돼도 안 겹치게). */
-async function sendTelegramReview(kind: string, key: string, text: string, link: string) {
+async function sendTelegramReview(kind: string, key: string, text: string, link: string, force = false) {
   const { telegramReady, sendTgAll } = await import("@/lib/telegram");
   if (!telegramReady()) return null;
   const tk = `${kind}-telegram`;
-  if (await alreadySent(tk, key).catch(() => false)) return { skipped: "이미 보냄" };
+  if (!force && (await alreadySent(tk, key).catch(() => false))) return { skipped: "이미 보냄" };
   const png = await (await import("@/lib/reviewPngFetch")).fetchReviewPng(kind, key);
   const r = await sendTgAll(kind, text, link, png);
   if (r.length) await logSent(tk, key, r.every((x) => x.ok), `${png ? "이미지" : "글만(이미지 실패)"} ${r.map((x) => `${x.name} ${x.ok ? "ok" : x.error}`).join(" | ")}`);
@@ -396,19 +396,20 @@ async function sendTelegramReview(kind: string, key: string, text: string, link:
   return { png: !!png, out: r, baemin };
 }
 
-async function sendSummary(kind: string, key: string, summary: string[]) {
+async function sendSummary(kind: string, key: string, summary: string[], opt: { force?: boolean; note?: string } = {}) {
   const { sendKakaoMemo } = await import("@/lib/kakao");
   const link = `${SITE}/review?kind=${kind}&key=${key}`;
-  const text = withFooter(kind, summary);
+  // 2026-12-29 소천님: 다시 보낼 때 맨 위에 사유 한 줄(예: "새벽 자동업로드 미진행으로 인한 재발송")
+  const text = (opt.note ? `🔁 ${opt.note}\n` : "") + withFooter(kind, summary);
   const r = await sendKakaoMemo(text, link, { button: "자세히 보기" });
   // 2026-12-07: 연결한 다른 사람(팀장님 등)에게도 — 각자 받을 알림 종류(카카오_수신자 D열)에 이 종류가 있으면
   const others = await (await import("@/lib/kakaoRecipients")).sendToRecipients(kind, text, link).catch((e: any) => [{ name: "?", ok: false, error: String(e?.message || e) }]);
-  const telegram = await sendTelegramReview(kind, key, text, link).catch((e: any) => ({ error: String(e?.message || e) }));
+  const telegram = await sendTelegramReview(kind, key, text, link, !!opt.force).catch((e: any) => ({ error: String(e?.message || e) }));
   return { ...r, text, link, others, telegram };
 }
 
 /** kind: auto(매일 전일 + 월요일이면 전주도) | daily | weekly. dryRun이면 안 보내고 안 저장, 글만. */
-export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" | "midday"; day?: string; week?: string; dryRun?: boolean; force?: boolean; resend?: boolean } = {}) {
+export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" | "midday"; day?: string; week?: string; dryRun?: boolean; force?: boolean; resend?: boolean; note?: string } = {}) {
   const kind = opts.kind || "auto";
   const out: any = { ok: true };
   if (!opts.dryRun) await (await import("@/lib/kakao")).kakaoAccess().catch(() => "");
@@ -442,7 +443,7 @@ export async function runSalesReview(opts: { kind?: "auto" | "daily" | "weekly" 
     // 리뷰 화면 "읽어주기"가 바로 나오게 소리도 미리 만들어 둠(Google 음성이 꺼져 있으면 그냥 넘어감)
     o.tts = await (await import("@/lib/reviewTts")).synthReview(o.text).then((t) => (t.ok ? (t.cached ? "저장본 있음" : "만듦") : `안 됨: ${String(t.error || "").slice(0, 60)}`)).catch(() => "안 됨");
     if (!opts.force && (await alreadySent(j.k, r.key))) { o.skipped = "이미 보냄"; o.others = await resendMissingOthers(j.k, r.key); continue; }
-    const s = await sendSummary(j.k, r.key, r.summary);
+    const s = await sendSummary(j.k, r.key, r.summary, { force: opts.force, note: opts.note });
     o.sent = s;
     await logSent(j.k, r.key, s.ok, (s.ok ? (s.retried ? `재시도 후 성공 ${s.retried.join(" | ")}` : "") : `${s.error || ""} ${(s.tries || []).join(" | ")}`) + othersNote(s.others));
     out.ok = out.ok && s.ok;

@@ -326,6 +326,7 @@
   **2026-12-04 소천님: 연도별 새 파일**(무거워지지 않게) — 대시보드 `lib/pipArchive.ts` `stockArchiveSheetFor(날짜)`·PC `pip-archive.js` `STOCK_SHEET_IDS`에 연도→시트 ID(2027 = `1cJWZM92xw4cejO8pw7vC3MwqqpwhDX2NE32NrH7LAn4` MARK_STOCK_ARCHIVE_STOCK(2027), 2026-12-04 소천님이 만듦 — env `GOOGLE_SHEET_ID_STOCK_ARCHIVE_2027`로 바꿀 수 있음),
   그 해 ID가 없으면 2026 파일에 이어서 씀. 새 ID를 넣으면 그 해 앞부분(2026 파일로 들어간 날)은 밤 보관(--backfill)이 새 파일로 다시 받음. 새 파일은 소천님이 만들어 서비스 계정에 공유.
 - **연도 범위 5개(2026-12-04 소천님)**: `fetch-pip-direct.js` 올해 포함 5개 연도(2026→F~B, 2027→G~C), `pip-archive.js` 다음해(올해까지)~4년 전 — 27년에도 23년 이월 상품이 PIP·보관에 남게.
+- **11~12월 다음 해 코드(2026-12-29)**: 27SS(GG…)가 12/29부터 입고되는데 PIP 년도가 그 해~4년 전(2026 → F~B)이라 빠지던 것 → `fetch-pip-direct.js`·`pip-archive.js` `yearCodes(연도, 월)`이 11~12월엔 다음 해 코드도(2026-12 → G,F,E,D,C,B). 2027 점검: 공휴일·재고 보관 2027 파일·개인시트 27년1~6월 탭(매출 가져오기 응답 sheetNames로 확인) 있음.
 - **해 바뀔 때 체크(2026-12-04)**: 개인 매출시트(드라이브 파일명 "MARK_SALES_TAB", PC .env `GOOGLE_SHEET_ID_PERSONAL_SALES`)에 "27년1월" 탭이 있어야 `sync-personal-sales-sheet.js`가 씀(없으면 그날 종료 → 매출탭 1월 비어 보임).
   매출탭 연간 목표(온라인·글로벌·오프라인 목표)는 2026만 팀 시트 값 기본(`SEED_2026`) — 27년은 화면에서 입력. 팀 "매출 통합 대시보드" 시트가 2027 파일로 바뀌면 `fetch-sales-direct.js` 시트 ID 변경. 공휴일 2027은 대시보드·PC 둘 다 들어 있음.
 - 읽는 쪽: `lib/pipArchive.ts` `readArchivedSales(dates)`(날짜 열 A 10분 캐시 → 그 줄만 읽어 gunzip, 팀명 포함). 프로모션 결과(`lib/promoReport.ts`)는

@@ -18,7 +18,7 @@ const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slic
 export default function SowPlanPanel() {
   const [events, setEvents] = useState<any[]>([]);
   const [id, setId] = useState("");
-  const [opt, setOpt] = useState({ basis: "forecast", ratio: 1.75, perSku: 2, maxPerSku: 20, deskSku: 20, hangerSku: 8, desks: "", hangers: "", shipRound: "1", layout: "sku", tol: 20 });
+  const [opt, setOpt] = useState({ basis: "forecast", ratio: 1.75, perSku: 2, maxPerSku: 20, deskSku: 20, hangerSku: 8, desks: "", hangers: "", shipRound: "1", layout: "sku", tol: 20, carryShare: "" });
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -47,6 +47,7 @@ export default function SowPlanPanel() {
     const qs = new URLSearchParams({ plan: id, basis: o.basis, ratio: String(o.ratio), perSku: String(o.perSku), maxPerSku: String(o.maxPerSku), deskSku: String(o.deskSku), hangerSku: String(o.hangerSku), layout: o.layout, tol: String(o.tol) });
     if (o.desks !== "") qs.set("desks", o.desks);
     if (o.hangers !== "") qs.set("hangers", o.hangers);
+    if (o.carryShare !== "") qs.set("carryShare", String(Number(o.carryShare) / 100));
     fetch(`/api/sow?${qs}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((j) => (j.ok ? setData(j) : setError(j.error || "계산하지 못했어요.")))
@@ -104,6 +105,7 @@ export default function SowPlanPanel() {
                 {b === "forecast" ? "매출 예측" : "매출 목표"}
               </button>
             ))}
+            × 이월 비중 <input className={inp} type="number" step="5" placeholder={data?.carryShare ? String(Math.round(data.carryShare.auto * 100)) : "자동"} value={opt.carryShare} onChange={(e) => setOpt({ ...opt, carryShare: e.target.value })} title="비우면 최근 SOW에서 자동 계산, 100이면 예전 방식(예측 전부를 이월로 투입)" />%
             × <input className={inp} type="number" step="0.05" value={opt.ratio} onChange={(e) => setOpt({ ...opt, ratio: Number(e.target.value) })} />배
             <span className="ml-2 text-slate-400">매대</span>
             <input className={inp} placeholder={ev ? String(ev.desks) : ""} value={opt.desks} onChange={(e) => setOpt({ ...opt, desks: e.target.value })} />대 ×
@@ -161,7 +163,7 @@ export default function SowPlanPanel() {
             <div className="mt-3 grid gap-3 md:grid-cols-5">
               <Box label="매출 예측" value={`${won(data.forecast.amount)}원`} sub={`평상시 ${man(data.forecast.baseSum)} × 증가율 ${data.forecast.lift.toFixed(2)}배`} tone="text-slate-900" />
               <Box label="매출 목표" value={ev.target ? `${won(ev.target)}원` : "-"} sub={ev.target && data.forecast.amount ? `예측 ÷ 목표 ${Math.round((data.forecast.amount / ev.target) * 100)}%` : ""} tone="text-slate-900" />
-              <Box label={`투입 목표 (${data.basis === "target" ? "목표" : "예측"} × ${data.ratio}배)`} value={`${won(data.goalAmt)}원`} sub="행사가 기준(실제 나올 매출)" tone="text-orange-600" />
+              <Box label={`투입 목표 (${data.basis === "target" ? "목표" : "예측"}${data.carryShare?.used ? ` × 이월 ${Math.round(data.carryShare.share * 100)}%` : ""} × ${data.ratio}배)`} value={`${won(data.goalAmt)}원`} sub={data.carryShare?.used ? `행사가 기준 · 이월 비중 ${data.carryShare.manual ? "직접 입력" : `최근 ${data.carryShare.window}일 SOW ${data.carryShare.events.length}건 중앙값${data.carryShare.same !== null ? "(같은 점포 반영)" : ""}`}` : "행사가 기준(실제 나올 매출)"} tone="text-orange-600" />
               <Box label="계획 투입" value={`${won(data.plan.amt)}원`} sub={`${data.plan.qty.toLocaleString("ko-KR")}장(기초 ${data.plan.baseQty.toLocaleString("ko-KR")} + 추가 ${data.plan.addQty.toLocaleString("ko-KR")}) · ${data.plan.styles}품번칼라 · 예측 대비 ${Math.round(data.plan.ratioToForecast * 100)}%${ev.target ? ` · 목표 대비 ${Math.round(data.plan.ratioToTarget * 100)}%` : ""}${data.plan.curAmt ? ` · 현재 판매가로는 ${man(data.plan.curAmt)}` : ""}`} tone="text-blue-600" />
               <Box label="진열 사용" value={`매대 ${data.capacity.usedDesk}/${data.capacity.desk} · 행거 ${data.capacity.usedHanger}/${data.capacity.hanger}`} sub="바코드 수(사용/칸)" tone="text-slate-900" />
             </div>
@@ -169,6 +171,19 @@ export default function SowPlanPanel() {
               <p className="mt-2 text-xs font-bold text-rose-600">
                 ⚠ 판매 비율대로 수량을 늘려도(바코드당 최대 {data.capacity.maxPerSku}장·창고 가용까지) 투입 목표의 {Math.round((data.plan.amt / Math.max(1, data.goalAmt)) * 100)}%까지만 채웠어요 — 매대·행거를 늘리거나 배수를 조정해 보세요.
               </p>
+            )}
+
+            {data.carryShare?.events?.length > 0 && (
+              <details className="mt-2 text-xs">
+                <summary className="cursor-pointer font-bold text-slate-500">최근 SOW 이월 판매 비중 {data.carryShare.events.length}건 (투입 대상 = 계절 맞는 이월, 러닝·ACC 제외)</summary>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {data.carryShare.events.map((x: any) => (
+                    <span key={x.id} className={`rounded border px-2 py-0.5 ${x.same ? "border-orange-300 bg-orange-50" : "border-slate-200 bg-white"}`}>
+                      {x.start.slice(5)} {x.store} <b>{Math.round(x.share * 100)}%</b> <span className="text-slate-400">({man(x.elig)}/{man(x.total)})</span>
+                    </span>
+                  ))}
+                </div>
+              </details>
             )}
 
             <div className="mt-4 overflow-x-auto">

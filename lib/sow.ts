@@ -368,6 +368,7 @@ export type SowPlanOpts = {
   exclude?: string[]; // 품목 제외(기본 ACC·기타·SHOES·SWIM)
   layoutMode?: "sku" | "price"; // 배치 기준: sku = 칸당 바코드 수 지킴(가격 섞일 수 있음) / price = 한 칸 한 가격(바코드 수 조금 넘거나 가격 단계 합침)
   tol?: number; // 가격 우선일 때 칸당 바코드 초과 허용(%, 기본 20)
+  carryShare?: number; // 이월 판매 비중 직접 지정(0~1). 없으면 최근 SOW에서 계산, 0 이하 = 비중 안 씀(예전 방식)
 };
 
 const HANGER_CATS = /OUTER|아우터/i; // 행거 = 아우터(코트·자켓·점퍼 등), 나머지는 매대
@@ -720,7 +721,9 @@ export async function buildSowPlan(o: SowPlanOpts) {
 
   const ratio = o.ratio && o.ratio > 0 ? o.ratio : 1.75; // 2026-11-24 소천님: 재고 배수 1.75배
   const basis = o.basis === "target" && ev.target > 0 ? "target" : "forecast";
-  const goalAmt = (basis === "target" ? ev.target : forecast) * ratio;
+  // 2026-12-29 소천님: 투입 목표 = 예측(또는 목표) × 이월 판매 비중 × 배수 — SOW 매출 중 우리가 투입하는 이월(계절 맞는 이월, 러닝·ACC 제외)은 일부라서.
+  //   비중은 아래(판매 기록을 읽은 뒤) 최근 SOW에서 계산하고 goalAmt를 다시 정함.
+  let goalAmt = (basis === "target" ? ev.target : forecast) * ratio;
 
   // ---- 진열 용량
   const desks = o.desks ?? ev.desks;
@@ -815,6 +818,54 @@ export async function buildSowPlan(o: SowPlanOpts) {
       addTo(catSize, `${up(g.cat)}|${sz}`, q);
     }
   }
+  // ---- 이월 판매 비중(2026-12-29 소천님): 최근 끝난 SOW마다 그 점포·기간 오프라인 매출 중
+  //   "그 행사 시작일 기준 투입 대상"(이월 + 계절 맞음, 러닝·러닝 구품번·ACC 등 제외) 판매 금액 비중 → 최근 60일(3건 미만이면 120일) 중앙값,
+  //   같은 점포 기록이 있으면 증가율과 같은 방식으로 섞음. 12월 행사 49~73%, 10~11월 5~48%였음(26 가을이 12월부터 이월로 넘어감).
+  const shareEvents: { id: string; store: string; start: string; end: string; total: number; elig: number; share: number; same: boolean }[] = [];
+  {
+    const tot = new Map<string, number>(), el = new Map<string, number>();
+    const evOf = new Map<string, SowEvent>(); // 날짜|채널 → 행사
+    for (const e of recentEvents) {
+      if (e.start < addDays(today, -120)) continue;
+      const c = match(e.store)?.code;
+      if (!c) continue;
+      for (const d of dateRange(e.start, e.end)) if (!evOf.has(`${d}|${c}`)) evOf.set(`${d}|${c}`, e);
+    }
+    const eligCache = new Map<string, boolean>();
+    for (const r of hist) {
+      if (r.team !== "오프라인팀") continue;
+      const e = evOf.get(`${r.date}|${r.channelCode}`);
+      if (!e) continue;
+      const a = Number(r.amount) || 0;
+      tot.set(e.id, (tot.get(e.id) || 0) + a);
+      const st = up(r.styleCode);
+      const ck = `${e.id}|${st}`;
+      let ok = eligCache.get(ck);
+      if (ok === undefined) {
+        const eref = new Date(`${e.start}T00:00:00+09:00`);
+        const p = parseStyleCode(st, eref.getFullYear());
+        ok = !!p && !p.isRunning && !runningFamily.has(st) && isCarryover(p, eref) && isSeasonAppropriateNow(p.season, eref) && !exclude.has(up((info[st] || [])[0]));
+        eligCache.set(ck, ok);
+      }
+      if (ok) el.set(e.id, (el.get(e.id) || 0) + a);
+    }
+    for (const e of recentEvents) {
+      const t2 = tot.get(e.id) || 0;
+      if (t2 <= 0) continue;
+      const e2 = el.get(e.id) || 0;
+      shareEvents.push({ id: e.id, store: e.store, start: e.start, end: e.end, total: t2, elig: e2, share: e2 / t2, same: !!(m && match(e.store)?.name === m.name) });
+    }
+    shareEvents.sort((a, b) => (a.start < b.start ? 1 : -1));
+  }
+  const recent60 = shareEvents.filter((x) => x.end >= addDays(today, -60));
+  const sharePool = recent60.length >= 3 ? recent60 : shareEvents;
+  const shareAll = median(sharePool.map((x) => x.share));
+  const shareSame = sharePool.filter((x) => x.same);
+  const autoShare = sharePool.length ? (shareSame.length ? (median(shareSame.map((x) => x.share)) * shareSame.length + shareAll) / (shareSame.length + 1) : shareAll) : 0;
+  const carryShare = o.carryShare !== undefined && o.carryShare !== null && !Number.isNaN(o.carryShare) ? o.carryShare : autoShare;
+  const useShare = carryShare > 0 && carryShare < 1.0001;
+  if (useShare) goalAmt = (basis === "target" ? ev.target : forecast) * carryShare * ratio;
+
   const per = (q: number, base: number) => (base > 0 ? q / base : 0);
   const ranked = [...groups.entries()]
     .map(([k, g]) => {
@@ -941,6 +992,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     store,
     forecast: { baseSum, lift, liftAll, sameStoreLifts: sameStore, lifts: lifts.sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 30), days, amount: forecast },
     basis, ratio, goalAmt,
+    carryShare: { used: useShare, share: useShare ? carryShare : 1, auto: autoShare, manual: o.carryShare !== undefined && o.carryShare !== null, window: recent60.length >= 3 ? 60 : 120, all: shareAll, same: shareSame.length ? median(shareSame.map((x) => x.share)) : null, events: sharePool.map(({ same, ...x }) => ({ ...x, same })).slice(0, 20) },
     capacity: { desks, hangers, deskSku, hangerSku, perSku, maxPerSku, desk: cap.desk, hanger: cap.hanger, usedDesk: used.desk, usedHanger: used.hanger },
     plan: { amt, qty, curAmt: picked.reduce((s, p) => s + p.curAmt, 0), baseAmt, baseQty: baseQtySum, addAmt: amt - baseAmt, addQty: qty - baseQtySum, consumerAmt: picked.reduce((s, p) => s + p.consumerAmt, 0), styles: picked.length, ratioToForecast: forecast ? amt / forecast : 0, ratioToTarget: ev.target ? amt / ev.target : 0 },
     picked,

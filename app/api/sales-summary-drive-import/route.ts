@@ -39,7 +39,7 @@ async function runDriveImport(opts: { dryRun?: boolean } = {}) {
   }
 
   const result = await saveSalesSummarySnapshot(rows, file.name, opts);
-  return { ok: true as const, driveFile: { name: file.name, modifiedTime: file.modifiedTime }, ...result };
+  return { ok: true as const, driveFile: { name: file.name, modifiedTime: file.modifiedTime }, sheetNames: wb.SheetNames, ...result };
 }
 
 // MARK 2026-10-28: 가져오기 + 어제 용인·무신사 매출 확인 + 로그(매출탭 상단 배너가 읽음)

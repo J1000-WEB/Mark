@@ -857,8 +857,11 @@ export async function buildSowPlan(o: SowPlanOpts) {
     }
     shareEvents.sort((a, b) => (a.start < b.start ? 1 : -1));
   }
-  const recent60 = shareEvents.filter((x) => x.end >= addDays(today, -60));
-  const sharePool = recent60.length >= 3 ? recent60 : shareEvents;
+  // 시즌이 넘어가면(예: 12월부터 26 가을이 이월) 비중이 확 바뀜 → 가장 최근에 끝난 행사 기준 30일 안 행사만(3건 미만이면 60일, 그다음 전부)
+  const latestEnd = shareEvents.reduce((mx, x) => (x.end > mx ? x.end : mx), "");
+  const within = (n: number) => shareEvents.filter((x) => latestEnd && x.end >= addDays(latestEnd, -n));
+  const shareWindow = within(30).length >= 3 ? 30 : within(60).length >= 3 ? 60 : 120;
+  const sharePool = shareWindow === 120 ? shareEvents : within(shareWindow);
   const shareAll = median(sharePool.map((x) => x.share));
   const shareSame = sharePool.filter((x) => x.same);
   const autoShare = sharePool.length ? (shareSame.length ? (median(shareSame.map((x) => x.share)) * shareSame.length + shareAll) / (shareSame.length + 1) : shareAll) : 0;
@@ -992,7 +995,7 @@ export async function buildSowPlan(o: SowPlanOpts) {
     store,
     forecast: { baseSum, lift, liftAll, sameStoreLifts: sameStore, lifts: lifts.sort((a, b) => (a.start < b.start ? 1 : -1)).slice(0, 30), days, amount: forecast },
     basis, ratio, goalAmt,
-    carryShare: { used: useShare, share: useShare ? carryShare : 1, auto: autoShare, manual: o.carryShare !== undefined && o.carryShare !== null, window: recent60.length >= 3 ? 60 : 120, all: shareAll, same: shareSame.length ? median(shareSame.map((x) => x.share)) : null, events: sharePool.map(({ same, ...x }) => ({ ...x, same })).slice(0, 20) },
+    carryShare: { used: useShare, share: useShare ? carryShare : 1, auto: autoShare, manual: o.carryShare !== undefined && o.carryShare !== null, window: shareWindow, all: shareAll, same: shareSame.length ? median(shareSame.map((x) => x.share)) : null, events: sharePool.map(({ same, ...x }) => ({ ...x, same })).slice(0, 20) },
     capacity: { desks, hangers, deskSku, hangerSku, perSku, maxPerSku, desk: cap.desk, hanger: cap.hanger, usedDesk: used.desk, usedHanger: used.hanger },
     plan: { amt, qty, curAmt: picked.reduce((s, p) => s + p.curAmt, 0), baseAmt, baseQty: baseQtySum, addAmt: amt - baseAmt, addQty: qty - baseQtySum, consumerAmt: picked.reduce((s, p) => s + p.consumerAmt, 0), styles: picked.length, ratioToForecast: forecast ? amt / forecast : 0, ratioToTarget: ev.target ? amt / ev.target : 0 },
     picked,

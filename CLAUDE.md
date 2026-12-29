@@ -131,6 +131,8 @@
   → **다운로드 폴더** → 기존 `watch-musinsa.js`가 변환·중복 확인·ERP 업로드(이미 올린 줄은 빠짐). 스케줄(`schedule-style-channel-upload.js`) **매일 23:30 그날 정산**, 성공 표시 `logs/musinsa-auto-ok-YYYYMMDD.txt` 없으면 **다음 날 7:00 `--retry`**. 실패·재시도 성공은 텔레그램(notify "digest" = 소천님 1:1).
   `.env` MUSINSA_USER_ID(또는 MUSINSA_USER)·MUSINSA_PASSWORD. 수동: `node fetch-musinsa.js YYYYMMDD [--test(시험 폴더 cache/musinsa-download-test, ERP 안 감)] [--inspect]`(run-now 허용), 단계 기록 `logs/musinsa-run.log`·`logs/musinsa-*.png/json`.
   12/24 시험: 12/23 8건 = 소천님 전날 업로드 기록(송도 2장 116,000·홍대 1장 62,000·대구 3장 227,000)과 같음, 약 50초.
+  **2026-12-28 23:30 실패 → 강제 공지 자동 처리(2026-12-29 소천님)**: 로그인 뒤 `partner/notice/detail?NOTICE_NO=2865`("[MFS] 반품비 정산 오류…", "인증이 완료되지 않은 업체는 … 파트너 사용이 제한")로 강제 이동돼 정산 화면이 막힘(소천님이 직접 체크칸 + [확인]으로 풂).
+  → `goSettlement`가 공지 화면이면 `handleForcedNotice`: 내용 저장(logs/musinsa-notice-<번호>-*.txt/png) → 체크칸 전부 체크 → 맨 아래 [확인/인증/동의/완료] 버튼(목록·닫기·취소 제외) → 정산 화면 다시(최대 3번), 공지는 번호별 한 번만 텔레그램(digest)으로 제목·사용제한·본문 요약 공유(logs/musinsa-notices.json). 버튼 못 찾으면 실패 + "직접 확인 필요" 알림.
   **2026-12-25 23:30 실패 → 고침**: [검색] 뒤 정산 화면 안쪽 프레임이 새로 떠서 예전 프레임으로 [자료 다운로드]를 누르다 "Attempted to use detached Frame". → 누르기 직전에 프레임을 다시 찾고, 정산일자가 기본값(최근 7일)으로 풀려 있으면 다시 넣고 검색, 최대 3번. 같은 날 23:46 `--test` 성공(20건, 소천님 수동 업로드 7개 매장 수량·금액과 같음).
 
 ## 새벽 자동화 파이프라인 (`erp-agent/run-all.js`, 로컬 PC 전용, 대시보드 코드 아님)

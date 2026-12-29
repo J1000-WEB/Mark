@@ -239,7 +239,7 @@ function EventBar({
 
   return (
     <div
-      className={`absolute overflow-hidden rounded-xl font-black shadow-sm ${isSow ? sowClass(sow.status) : event.category === "gcal" ? gcalClass(event.calendarName) : event.category === "industry" ? industryClass(event) : categoryClass(event.category)} ${isSow ? "top-0.5 h-[32px] px-2.5 py-0.5 text-xs" : event.category === "gcal" ? "top-0.5 h-[42px] px-2 py-0.5" : compact ? "top-0.5 h-6 px-2 py-1 text-[10px]" : `top-0.5 h-7 px-3 py-1.5 text-xs`}`}
+      className={`absolute overflow-clip rounded-xl font-black shadow-sm ${isSow ? sowClass(sow.status) : event.category === "gcal" ? gcalClass(event.calendarName) : event.category === "industry" ? industryClass(event) : categoryClass(event.category)} ${isSow ? "top-0.5 h-[32px] px-2.5 py-0.5 text-xs" : event.category === "gcal" ? "top-0.5 h-[42px] px-2 py-0.5" : compact ? "top-0.5 h-6 px-2 py-1 text-[10px]" : `top-0.5 h-7 px-3 py-1.5 text-xs`}`}
       style={{
         left: `${left + 4}px`,
         width: `${Math.max(compact ? 76 : 90, width)}px`,
@@ -256,7 +256,7 @@ function EventBar({
           {sow.rate > 0 && (
             <div className={`absolute inset-y-0 left-0 ${sow.status === "완료" ? "bg-orange-500" : "bg-orange-400"}`} style={{ width: `${Math.min(100, sow.rate)}%` }} />
           )}
-          <div className="relative flex h-full flex-col justify-center leading-[13px]">
+          <div className="sticky left-[152px] w-fit max-w-full relative flex h-full flex-col justify-center leading-[13px]">
             <div className="flex items-center gap-1 truncate">
               <span className={`shrink-0 rounded px-1 text-[9px] ${sow.status === "완료" ? "bg-orange-900 text-white" : sow.status === "진행" ? "bg-white text-orange-700" : "bg-orange-200 text-orange-800"}`}>{sow.status}</span>
               <span className="truncate">{event.displayTitle || event.title}</span>
@@ -268,19 +268,19 @@ function EventBar({
           </div>
         </>
       ) : event.category === "industry" ? (
-        <div className="truncate leading-4">
+        <div className="sticky left-[152px] w-fit max-w-full truncate leading-4">
           <span className="mr-1 rounded bg-black/10 px-1 text-[9px]">{event.target}</span>
           {event.kind === "브랜드" ? `${event.type} · ` : ""}
           {event.title}
         </div>
       ) : event.category === "gcal" ? (
         // 구글캘린더: 윗줄 작은 이름표(세일즈 등), 아랫줄 제목
-        <div className="flex h-full flex-col justify-center leading-tight">
+        <div className="sticky left-[152px] w-fit max-w-full flex h-full flex-col justify-center leading-tight">
           <div className="truncate text-[10px] font-bold opacity-85">{event.calendarName}</div>
           <div className="line-clamp-2 whitespace-normal break-all text-[11px] leading-[13px]">{event.displayTitle || event.title}</div>
         </div>
       ) : (
-        <div className="truncate leading-4">
+        <div className="sticky left-[152px] w-fit max-w-full truncate leading-4">
           {isLong ? (compact ? "━ " : "━━ ") : "● "}{" "}
           {event.displayTitle || event.title}
         </div>

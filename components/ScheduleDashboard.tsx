@@ -64,6 +64,22 @@ function monthEnd(date: Date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0);
 }
 
+// 2026-12-29 소천님: 오늘이 달 끝·처음에 가까우면 표가 거기서 끝나 오늘이 가운데로 못 옴 → 이번 달을 볼 땐 오늘 앞뒤 2주까지 넓혀 보여줌
+function viewStart(date: Date) {
+  const s = monthStart(date);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  if (t.getFullYear() !== date.getFullYear() || t.getMonth() !== date.getMonth()) return s;
+  const b = new Date(t); b.setDate(b.getDate() - 14);
+  return b < s ? b : s;
+}
+function viewEnd(date: Date) {
+  const e = monthEnd(date);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  if (t.getFullYear() !== date.getFullYear() || t.getMonth() !== date.getMonth()) return e;
+  const b = new Date(t); b.setDate(b.getDate() + 14);
+  return b > e ? b : e;
+}
+
 function dateRange(start: Date, end: Date) {
   const out: Date[] = [];
   const cur = new Date(start);
@@ -348,8 +364,8 @@ export default function ScheduleDashboard() {
   }; // 2026-12-17 소천님: 팀원 일정은 기본 접힘
   const [seasons, setSeasons] = useState<string[]>(["26FW", "27SS"]);
   async function loadExtra(fresh = false) {
-    const s = ymd(monthStart(currentMonth));
-    const e = ymd(monthEnd(currentMonth));
+    const s = ymd(viewStart(currentMonth));
+    const e = ymd(viewEnd(currentMonth));
     const r = await fetch(`/api/schedule-extra?from=${s}&to=${e}${fresh ? "&fresh=1" : ""}`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
     setExtra(r);
   }
@@ -448,8 +464,8 @@ export default function ScheduleDashboard() {
   // 2026-12-23 소천님: 업계 줄(플랫폼 프로모션·브랜드 오픈) — MARK_DB 업계동향
   const [industry, setIndustry] = useState<any[]>([]);
   async function loadIndustry() {
-    const s = ymd(monthStart(currentMonth));
-    const e = ymd(monthEnd(currentMonth));
+    const s = ymd(viewStart(currentMonth));
+    const e = ymd(viewEnd(currentMonth));
     const r = await fetch(`/api/industry-events?from=${s}&to=${e}`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
     setIndustry(r?.events || []);
   }
@@ -478,8 +494,8 @@ export default function ScheduleDashboard() {
   );
   const events = [...(data?.events || []), ...gcalEvents, ...imcEvents, ...industryEvents];
   const dailyRevenue = data?.dailyRevenue || [];
-  const monthStartDate = monthStart(currentMonth);
-  const monthEndDate = monthEnd(currentMonth);
+  const monthStartDate = viewStart(currentMonth);
+  const monthEndDate = viewEnd(currentMonth);
   const days = dateRange(monthStartDate, monthEndDate);
   const dayWidth = 96;
   const timelineWidth = days.length * dayWidth;

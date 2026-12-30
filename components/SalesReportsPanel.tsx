@@ -244,7 +244,7 @@ function AnnualView() {
   useEffect(() => {
     if (!teams.length) return;
     const d: Record<string, string[]> = {};
-    for (const t of teams) for (const item of editable[t.key] || []) d[`${t.key}|${item}`] = (t[item] as (number | null)[]).map((v) => (v === null ? "" : String(v)));
+    for (const t of teams) for (const item of (editable[t.key] || []).filter((x) => !(t.auto || []).includes(x))) d[`${t.key}|${item}`] = (t[item] as (number | null)[]).map((v) => (v === null ? "" : String(v)));
     setDraft(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
@@ -308,13 +308,14 @@ function AnnualView() {
             {t.label}
             {t.key === "OB" && <span className="block text-[10px] font-bold text-slate-400">실적·전년 자동 · + 형태별</span>}
             {sub && <span className="block text-[10px] font-bold text-slate-400">목표=매출탭 점포 목표 합</span>}
-            {(t.key === "EGI" || t.key === "GP") && <span className="block text-[10px] font-bold text-slate-400">직접 입력</span>}
+            {t.key === "EGI" && <span className="block text-[10px] font-bold text-slate-400">{(t.auto || []).includes("prevYear") ? "실적·전년 ERP 자동" : (t.auto || []).includes("actual") ? "실적 ERP 자동" : "직접 입력"}</span>}
+            {t.key === "GP" && <span className="block text-[10px] font-bold text-slate-400">직접 입력</span>}
           </td>
         )}
         <td className="whitespace-nowrap px-2 py-1.5 text-center font-bold text-slate-500">{r.label}</td>
         {PERIODS.map((p) => {
           const single = p.months.length === 1 ? p.months[0] : -1;
-          const canEdit = editing && single >= 0 && !isTotal && (editable[t.key] || []).includes(r.item);
+          const canEdit = editing && single >= 0 && !isTotal && (editable[t.key] || []).includes(r.item) && !(t.auto || []).includes(r.item);
           if (canEdit) {
             const k = `${t.key}|${r.item}`;
             return (
@@ -358,7 +359,7 @@ function AnnualView() {
         </select>
         {!editing ? (
           <button type="button" onClick={() => setEditing(true)} className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-600">
-            목표·온라인·글로벌 입력하기
+            목표·글로벌 입력하기
           </button>
         ) : (
           <>
@@ -373,8 +374,10 @@ function AnnualView() {
         {msg && <span className="text-xs font-bold text-slate-500">{msg}</span>}
       </div>
       <p className="text-[11px] font-semibold text-slate-400">
-        금액 천원(입력은 원 단위) · 오프라인 실적·전년은 매출탭 데이터로 자동(어제까지) · 오프라인 목표와 온라인·글로벌은 입력값(처음엔 팀 시트 "연간실적" 숫자) · 달성·신장은 실적이 있는 달끼리 비교 · 진행 중인 달의 오프라인 전년은 작년 같은 날짜까지
+        금액 천원(입력은 원 단위) · 오프라인 실적·전년은 매출탭 데이터로 자동(어제까지) · 온라인 실적·전년은 ERP 온라인팀 매출로 매일 자동 · 목표와 글로벌은 입력값(처음엔 팀 시트 "연간실적" 숫자) · 달성·신장은 실적이 있는 달끼리 비교 · 진행 중인 달의 오프라인·온라인 전년은 작년 같은 날짜까지
+        {data?.online?.through ? ` · 온라인 ERP ${data.online.through}까지` : ""}
       </p>
+      {data?.online?.pending > 0 && <p className="text-xs font-bold text-amber-600">온라인 ERP 매출을 아직 {data.online.pending}일치 못 더했어요. 잠시 뒤 다시 열면 이어서 계산합니다.</p>}
       {loading && <p className="text-sm font-bold text-slate-400">불러오는 중...</p>}
       {error && <p className="text-sm font-bold text-rose-600">{error}</p>}
       {!loading && teams.length > 0 && (

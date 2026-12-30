@@ -1,11 +1,12 @@
 // MARK 2026-11-17: 매출탭 안 리포트 3종 — 팀에서 쓰던 "📊 매출 통합 대시보드 2026 (NEW)" 시트의
 // "일별 매출달성", "연간실적", "연간실적(점포)"를 매출탭 데이터(매출_일별_스냅샷)로 자동 계산.
 // - 일별: 목표·실적·달성·누적·전년(52주 전 같은 요일)·전주비 + 스오크(그날 행사 점포별 실적) + 특이매출(평소보다 확 높은 점포)
-// - 연간실적: 오프라인(O.B)만 자동, 온라인(E-GI)·글로벌(G.P)·오프라인 목표는 입력값(MARK_DB "연간실적_입력")
+// - 연간실적: 오프라인(O.B) 매출탭 자동, 온라인(E-GI) 실적·전년은 ERP 온라인팀 자동(2026-12-31), 글로벌(G.P)·목표는 입력값(MARK_DB "연간실적_입력")
 // - 연간실적(점포): 매장별 월 실적·전년(달력 기준 작년 같은 달)·신장
 import { readSalesSummaryRowsForReports, normalizeStoreKey } from "@/lib/dataBuilder";
 import { readSpecialOfferPeriods } from "@/lib/specialOfferWeek";
 import { readWeatherHistory } from "@/lib/openWeather";
+import { readOnlineTeamDaily, ONLINE_ERP_FROM_YEAR } from "@/lib/onlineTeamSales";
 import { isKoreanHoliday } from "@/lib/koreanHolidays";
 import { getDbSheetId, getSheetValuesById, ensureSheetExistsById, safeReplaceSheetValuesById } from "@/lib/googleSheets";
 
@@ -255,6 +256,11 @@ const SEED_2026: Record<string, (number | null)[]> = {
 // 입력 가능한 칸(오프라인 실적·전년은 자동이라 입력 안 받음)
 export const EDITABLE: Record<TeamKey, ItemKey[]> = { OB: ["target"], EGI: ["target", "actual", "prevYear"], GP: ["target", "actual", "prevYear"] };
 
+// 온라인 실적·전년은 ERP(온라인팀)로 자동 — 보관이 있는 연도(2025~)는 입력 안 받음
+export function onlineAutoItems(year: number): ItemKey[] {
+  return [...(year >= ONLINE_ERP_FROM_YEAR ? (["actual"] as ItemKey[]) : []), ...(year - 1 >= ONLINE_ERP_FROM_YEAR ? (["prevYear"] as ItemKey[]) : [])];
+}
+
 async function readInputs() {
   const id = getDbSheetId();
   await ensureSheetExistsById(id, INPUT_SHEET, INPUT_HEADER);
@@ -269,7 +275,7 @@ async function readInputs() {
 }
 
 export async function buildAnnualTeams(year: number) {
-  const [rows, inputs] = await Promise.all([readSalesSummaryRowsForReports(), readInputs()]);
+  const [rows, inputs, online] = await Promise.all([readSalesSummaryRowsForReports(), readInputs(), readOnlineTeamDaily()]);
   const asOf = yesterdayKST();
   const obActual = Array(12).fill(0), obPrev = Array(12).fill(0);
   // MARK 2026-11-17: 오프라인을 형태(로드샵·백화점·쇼핑몰·아울렛·위탁)별로 펼쳐보기 — 목표는 매출탭 점포 일별 목표 합
@@ -292,6 +298,13 @@ export async function buildAnnualTeams(year: number) {
       b.prevYear[mi] += r.amount;
     }
   }
+  const egActual = Array(12).fill(0), egPrev = Array(12).fill(0);
+  for (const [d, amount] of online.daily) {
+    const yy = Number(d.slice(0, 4)), mi = Number(d.slice(5, 7)) - 1;
+    if (yy === year && d <= asOf) egActual[mi] += amount;
+    else if (yy === year - 1 && prevYearIncluded(d, year, asOf)) egPrev[mi] += amount;
+  }
+  const egAuto = onlineAutoItems(year);
   const get = (team: TeamKey, item: ItemKey) => {
     const saved = inputs.map.get(`${year}|${team}|${item}`);
     if (saved) return saved;
@@ -315,9 +328,10 @@ export async function buildAnnualTeams(year: number) {
     asOf,
     monthsElapsed,
     offlineGroups,
+    online: { through: online.through, pending: online.pending },
     teams: [
       { key: "OB", label: "오프라인 (O.B)", target: get("OB", "target"), actual: obActual.map((v, i) => (i < monthsElapsed ? Math.round(v) : null)), prevYear: obPrev.map(Math.round), auto: ["actual", "prevYear"] },
-      { key: "EGI", label: "온라인 (E-GI)", target: get("EGI", "target"), actual: get("EGI", "actual"), prevYear: get("EGI", "prevYear"), auto: [] },
+      { key: "EGI", label: "온라인 (E-GI)", target: get("EGI", "target"), actual: egAuto.includes("actual") ? egActual.map((v, i) => (i < monthsElapsed ? Math.round(v) : null)) : get("EGI", "actual"), prevYear: egAuto.includes("prevYear") ? egPrev.map(Math.round) : get("EGI", "prevYear"), auto: egAuto },
       { key: "GP", label: "글로벌 (G.P, NMV)", target: get("GP", "target"), actual: get("GP", "actual"), prevYear: get("GP", "prevYear"), auto: [] },
     ],
   };
@@ -326,6 +340,7 @@ export async function buildAnnualTeams(year: number) {
 export async function saveAnnualInputs(year: number, values: { team: TeamKey; item: ItemKey; months: (number | null)[] }[]) {
   const { id, map } = await readInputs();
   for (const v of values) {
+    if (v.team === "EGI" && onlineAutoItems(year).includes(v.item)) continue;
     if (!EDITABLE[v.team]?.includes(v.item) || !Array.isArray(v.months) || v.months.length !== 12) continue;
     map.set(`${year}|${v.team}|${v.item}`, v.months.map((x) => (x === null || x === undefined || (x as any) === "" ? null : num(x))));
   }

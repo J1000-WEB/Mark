@@ -498,6 +498,10 @@
   12/1~22: 출고 53,492줄·95,392장(구분 O2·O7, 비고 "부족재고보충" 등), 반품 7,140줄·9,388장(R7, 온라인_반품 채널 포함). 12/15 출고 5,420·반품 411.
   **출고·RT 이행 확인**(`lib/shipRtExec.ts`, GET `/api/ship-rt?exec=1&days&lag`, `components/ShipRtExecCard.tsx` 출고·RT 탭 맨 아래): 출고·RT 계산(POST run) 때마다 그날 제안(chulgoRows·rtUpload)을 MARK_DB `출고RT_제안`에 저장(같은 날 덮어씀, 30일) → 제안일~+2일 출고현황(매장·SKU, 오래된 제안부터 실적 차감)·RT_지시이력(보낼·받을·SKU, 이행량·확정일)과 대조.
   **온라인결품**: `attachActualReturns`(지시일~10일 같은 매장·SKU 반품, 지시 수량까지) → 반품지시 화면 "실제 들어옴" 칸, 성과 = 실제 들어온 수량 기준(확정 기록 날 + 확정 없는 월·목 자동 계산일 중 실제 반품이 있는 날).
+- **출고·반품·이동 과거 전체 보관(2026-12-30 소천님, 재고조사 원인 분석용, `lib/moveArchive.ts`, GET/POST `/api/move-archive`)**: MARK_PIP_ARCHIVE 시트 **`이동_일별`** 탭(하루·구분마다 한 줄 [구분, 날짜, 줄수, 수량, 저장시각, 조각수, 조각…], 조각 = gzip JSON {d, sh:[[매장코드,매장명]], sk:["스타일|칼라|사이즈"], g:[구분코드], s:[[매장i,품목i,수량,구분i]]}, RT는 {d, rows}).
+  PC `fetch-ship-return.js --archive --from --to [--wh ALL] [--rtn-whs ALL] [--rt-yn Y --no-rtn --out-kind MOVE] --tag 이름`(15일씩, 끝난 구간 logs/move-archive-done-<tag>.json, 원본 cache/move-archive/), `--probe`(건수만), `fetch-rt-orders.js --archive`. run-now 인자는 영문·숫자만(MOVE → 서버가 "이동").
+  12/30 채움: **출고** 2024-05-02~ (창고 전체 wh ALL) · **반품** 2024-05-02~ (**2025년 전 반품은 9003 반품창고** — 9001·9102만 보면 0) · **이동**(Dsdv0030 rt_yn Y, 이동창고 9999, O11) 2024-09-19~ · **RT 지시**(Sprd0040) 2026-03-14~(그 전엔 ERP RT 지시 자체가 없음, 8/16~9/15도 0건). 조회 GET `?coverage=1`, `?kind=출고|반품|이동&from&to[&shop=코드][&rows=N]`.
+  기본 동작(옵션 없이)은 그대로 9001/9001·9102/rt_yn N.
 - **반품 창고 9102·본사확정 자동화 1단계(2026-12-22 소천님)**: 매장 반품은 **9102 창고**(반품창고)로 들어옴 → `fetch-ship-return.js` 반품현황을 9001·9102 둘 다 받음(env ERP_RTN_WHS, 12/1~22 반품 9,388 → 19,861장, 12/15 411 → 982장).
   재고MD님이 아침에 누르는 본사확정 = **FSDSRN0020 "채널반품의뢰 확정"** `/fs/dsrn/Dsrn0020.do` mainList(from_dt·to_dt·wh_cd 9102·src_gb ""전체/1확정/2미확정, outDs 의뢰별·outDs2 박스별)·subList(SKU). 확정 = mainSave(체크 줄 + p_wrk_dt·p_wrk_no·p_wrk_gb·p_loc_use_yn), 취소 = mainDelete — **아직 부르지 않음(소천님·재고MD 합의 전)**.
   **같은 날 소천님: 자동 확정 OK** — **평일(토·일·공휴일 제외) 8:30**, 오늘 의뢰는 빼고 **전날까지** 미확정 의뢰를 확정(재고MD님이 출근해서 확인·필요하면 확정취소). 판매일자 있는 줄·RFID는 남기고 알림.

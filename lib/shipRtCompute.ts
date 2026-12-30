@@ -13,7 +13,7 @@ import { readRtOrders } from "./rtOrders";
 // 2026-12-08 소천님: 최근 14일 RT로 받은 품번+컬러는 다시 못 보내고, 보낸 건 다시 못 받음
 const PINGPONG_DAYS = 14;
 import { proposeMarkdowns, DEFAULT_MARKDOWN_RULES } from "./storeMarkdown";
-import { DEFAULT_SHIP_RT_CONFIG, runShipRtEngine, type ShipRtConfig, type StoreRequest, type StoreOutRequest } from "./shipRtEngine";
+import { DEFAULT_SHIP_RT_CONFIG, runShipRtEngine, type ShipRtConfig, type StoreRequest, type StoreOutRequest, type RecentMove } from "./shipRtEngine";
 
 const CONFIG_SHEET = "출고RT_설정";
 
@@ -72,7 +72,7 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     // 2026-12-08: 오늘 지시분 차감 + 핑퐁 방지용 최근 14일 RT 이동을 한 번에 읽음
     readRtOrders(kstDate(-PINGPONG_DAYS), today).catch(() => ({ rows: [] as any[], coverFrom: "", coverTo: "" })),
   ]);
-  const recentMoves = (orders.rows as any[])
+  const recentMoves: RecentMove[] = (orders.rows as any[])
     .filter((o) => o.fromCode && o.toCode && Number(o.ordQty || o.doneQty || 0) > 0)
     .map((o) => ({ from: String(o.fromCode), to: String(o.toCode), style: up(o.style), color: up(o.color), date: String(o.date) }));
   const todayOrders = (orders.rows as any[]).filter((o) => o.date === today);
@@ -142,8 +142,12 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
   for (const m of mdSales) if (m.storeCode && m.date >= from28) colorSales4w.set(`${m.storeCode}|${m.style}|${m.color}`, (colorSales4w.get(`${m.storeCode}|${m.style}|${m.color}`) || 0) + m.qty);
   const slowBlocked = new Set<string>();
   for (const m of recentMoves) slowBlocked.add(`${m.to}|${m.style}|${m.color}`);
-  const ships = await readMoves("출고", from28, today).catch(() => null);
+  const [ships, rtns] = await Promise.all([readMoves("출고", from28, today).catch(() => null), readMoves("반품", kstDate(-PINGPONG_DAYS), today).catch(() => null)]);
   for (const m of ships?.rows || []) slowBlocked.add(`${String(m.shopCd)}|${up(m.style)}|${up(m.color)}`);
+  // 2026-12-30 소천님: 핑퐁 방지에 물류 출고·반품도 — 최근 14일 창고에서 출고받은 매장은 그 품번+컬러를 RT로 안 보내고, 창고로 반품한 매장은 RT로 안 받음
+  const pp14 = kstDate(-PINGPONG_DAYS);
+  for (const m of ships?.rows || []) if (m.date >= pp14 && m.qty > 0 && m.style) recentMoves.push({ from: "창고", to: String(m.shopCd), style: up(m.style), color: up(m.color), date: m.date, via: "출고" });
+  for (const m of rtns?.rows || []) if (m.date >= pp14 && m.style) recentMoves.push({ from: String(m.shopCd), to: "창고", style: up(m.style), color: up(m.color), date: m.date, via: "반품" });
   const colorSalesOk = ships !== null && mdSales.some((m) => m.date >= from28);
 
   const result = runShipRtEngine({ cfg, storeRaw, colorSales4w: colorSalesOk ? colorSales4w : undefined, slowBlocked, whRaw, issuedToday, storeRequests: requests, storeOutRequests: outRequests, relaunchNewToOld, relaunchSet: maps.relaunch, recentMoves, pingPongDays: PINGPONG_DAYS });

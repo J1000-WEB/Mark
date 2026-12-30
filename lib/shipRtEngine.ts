@@ -74,7 +74,7 @@ export type StoreSkuRow = { storeCode: string; storeName: string; style: string;
 export type WhRow = { style: string; color: string; size: string; availOff: number; barcode: string };
 export type IssuedRt = { fromStore: string; style: string; color: string; size: string; qty: number };
 // 2026-12-08 소천님: 핑퐁 방지 — 최근 RT 이동(ERP RT 지시이력, 지시일 기준 N일, 품번+컬러 단위)
-export type RecentMove = { from: string; to: string; style: string; color: string; date: string };
+export type RecentMove = { from: string; to: string; style: string; color: string; date: string; via?: "RT" | "출고" | "반품" }; // 2026-12-30: 물류 출고(창고→매장)·반품(매장→창고)도 같이
 export type StoreRequest = { storeCode: string; style: string; color: string; size: string; qty: number; note?: string };
 // 2026-11-26 소천님: 매장요청(반출) — 매장이 빼고 싶은 품번. 칼라·사이즈를 비우면 그 매장 그 품번(칼라) 재고 전부, 수량 0/비우면 그 SKU 재고 전부
 export type StoreOutRequest = { storeCode: string; style: string; color?: string; size?: string; qty?: number; note?: string };
@@ -107,12 +107,13 @@ export function runShipRtEngine(input: {
   const isStoreStyleExcluded = (code: string, style: string) => !!exclude.get(String(code))?.has(style);
 
   // ── 핑퐁 방지(2026-12-08 소천님) ──
-  const recvAt = new Map<string, { date: string; from: string }>(); // 받을매장|품번|컬러 → 가장 최근 받은 날
-  const sentAt = new Map<string, { date: string; to: string }>(); // 보낼매장|품번|컬러 → 가장 최근 보낸 날
+  const recvAt = new Map<string, { date: string; from: string; via: string }>(); // 받을매장|품번|컬러 → 가장 최근 받은 날(RT·물류 출고)
+  const sentAt = new Map<string, { date: string; to: string; via: string }>(); // 보낼매장|품번|컬러 → 가장 최근 보낸 날(RT·물류 반품)
   for (const m of input.recentMoves || []) {
     const rk = `${m.to}|${m.style}|${m.color}`, sk = `${m.from}|${m.style}|${m.color}`;
-    if (!recvAt.has(rk) || recvAt.get(rk)!.date < m.date) recvAt.set(rk, { date: m.date, from: m.from });
-    if (!sentAt.has(sk) || sentAt.get(sk)!.date < m.date) sentAt.set(sk, { date: m.date, to: m.to });
+    const via = m.via || "RT";
+    if (via !== "반품" && (!recvAt.has(rk) || recvAt.get(rk)!.date < m.date)) recvAt.set(rk, { date: m.date, from: m.from, via });
+    if (via !== "출고" && (!sentAt.has(sk) || sentAt.get(sk)!.date < m.date)) sentAt.set(sk, { date: m.date, to: m.to, via });
   }
   const pingPongBlocked: any[] = [];
   const pingPongSeen = new Set<string>();
@@ -122,8 +123,8 @@ export function runShipRtEngine(input: {
     let reason = "";
     const r = side === "both" ? recvAt.get(`${from}|${style}|${color}`) : undefined;
     const t = sentAt.get(`${to}|${style}|${color}`);
-    if (r) reason = `${storeNameOf(from)}: ${r.date.slice(5)} ${storeNameOf(r.from)}에서 RT로 받은 상품 — 다시 보내지 않음`;
-    else if (t) reason = `${storeNameOf(to)}: ${t.date.slice(5)} ${storeNameOf(t.to)}(으)로 RT 보낸 상품 — 다시 받지 않음`;
+    if (r) reason = r.via === "출고" ? `${storeNameOf(from)}: ${r.date.slice(5)} 창고에서 출고받은 상품 — RT로 다시 보내지 않음` : `${storeNameOf(from)}: ${r.date.slice(5)} ${storeNameOf(r.from)}에서 RT로 받은 상품 — 다시 보내지 않음`;
+    else if (t) reason = t.via === "반품" ? `${storeNameOf(to)}: ${t.date.slice(5)} 창고로 반품한 상품 — RT로 다시 받지 않음` : `${storeNameOf(to)}: ${t.date.slice(5)} ${storeNameOf(t.to)}(으)로 RT 보낸 상품 — 다시 받지 않음`;
     if (!reason) return false;
     // 받는 쪽 때문에 막힌 건 보내는 매장마다 따로 적지 않고 한 줄로
     const k = r ? `${from}|${to}|${style}|${color}|${flow}` : `*|${to}|${style}|${color}|${flow}`;

@@ -1,7 +1,10 @@
 // 2026-12-30 소천님: 매장 하나의 기간 매출 중 이월·당시즌 비중 + 스타일별 판매·재고 (읽기만, 분석용)
 // GET /api/store-mix?code=52034&from=2026-10-01&to=2026-12-29[&name=운정]
 import { NextResponse } from "next/server";
-import { readArchivedSales } from "@/lib/pipArchive";
+import { readArchivedSales, archivedSalesDates, archivedStockDates } from "@/lib/pipArchive";
+import { readRtOrders } from "@/lib/rtOrders";
+import { readMoves } from "@/lib/shipReturn";
+import { readSalesSummaryRowsForReports } from "@/lib/dataBuilder";
 import { readStoreStockSnapshot, readWarehouseStockSnapshot } from "@/lib/dataBuilder";
 import { readStyleInfo } from "@/lib/weeklyTrend";
 import { readProductRefs, buildRefMaps } from "@/lib/productRefs";
@@ -20,6 +23,23 @@ function dates(from: string, to: string) {
 export async function GET(req: Request) {
   try {
     const sp = new URL(req.url).searchParams;
+    if (sp.get("coverage")) { // 2026-12-30: 어느 기간 데이터가 저장돼 있는지
+      const [sd, rt, out, rtn, sum, stk] = await Promise.all([
+        archivedSalesDates(),
+        readRtOrders("2020-01-01", "2030-12-31").catch((e) => ({ rows: [], coverFrom: "err " + e?.message, coverTo: "" } as any)),
+        readMoves("출고", "2020-01-01", "2030-12-31").catch(() => ({ dates: [] } as any)),
+        readMoves("반품", "2020-01-01", "2030-12-31").catch(() => ({ dates: [] } as any)),
+        readSalesSummaryRowsForReports().catch(() => [] as any[]),
+        archivedStockDates().catch(() => ({ weekly: [], daily: [] } as any)),
+      ]);
+      let gaps = 0;
+      for (let i = 1; i < sd.length; i++) gaps += Math.round((Date.parse(sd[i]) - Date.parse(sd[i - 1])) / 864e5) - 1;
+      const firstSale: Record<string, string> = {};
+      for (const r of sum as any[]) if (Number(r.amount) > 0) { const k = `${r.channelCode || ""} ${r.storeName}`; if (!firstSale[k] || r.date < firstSale[k]) firstSale[k] = r.date; }
+      const rtDates = (rt.rows as any[]).map((r) => r.date).filter(Boolean).sort();
+      return NextResponse.json({ ok: true, sales: { from: sd[0], to: sd[sd.length - 1], days: sd.length, gaps }, rt: { coverFrom: rt.coverFrom, coverTo: rt.coverTo, first: rtDates[0], rows: rt.rows.length },
+        out: { from: out.dates?.[0], to: out.dates?.[out.dates.length - 1], days: out.dates?.length }, rtn: { from: rtn.dates?.[0], to: rtn.dates?.[rtn.dates.length - 1], days: rtn.dates?.length }, firstSale, stockWeekly: { from: stk.weekly[0], to: stk.weekly[stk.weekly.length - 1], n: stk.weekly.length }, stockDaily: { from: stk.daily[0], to: stk.daily[stk.daily.length - 1], n: stk.daily.length } });
+    }
     const code = String(sp.get("code") || "52034");
     const name = String(sp.get("name") || "운정");
     const from = String(sp.get("from") || "2026-10-01");

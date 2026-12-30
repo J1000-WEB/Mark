@@ -165,6 +165,12 @@ async function readTabDateIndex(sheetId: string, tab: string) {
 }
 
 /** 재고 보관 시트(재고_일별)에 그 날짜가 저장됐는지 — 아침 점검 알림용 */
+/** 재고 보관 날짜 목록(주별 = 일요일, 일별 = 9/1 이후) */
+export async function archivedStockDates() {
+  const wk = [...(await readTabDateIndex(PIP_ARCHIVE_SHEET_ID, "재고_주별")).keys()].sort();
+  const dy = [...(await readTabDateIndex(stockArchiveSheetFor("2026-12-01"), "재고_일별")).keys()].sort();
+  return { weekly: wk, daily: dy };
+}
 export async function archivedStockHasDate(d: string) {
   const sid = stockArchiveSheetFor(d);
   stockIdxCache.delete(`${sid}|재고_일별`);

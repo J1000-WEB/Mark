@@ -14,7 +14,7 @@ const LABELS: Record<string, string> = {
   style: "스타일", color: "칼라", size: "사이즈", storeCode: "채널코드", storeName: "매장명", shortage: "부족수량", availOff: "물류가용(오프)",
   qty: "수량", barcode: "바코드", reason: "사유", grade: "등급", cum: "누계판매", target: "목표", period: "7일판매", stock: "현재고",
   issuedQty: "금일지시차감", stockWeeks: "재고주수", properStock: "적정재고", diff: "재고차이", status: "상태", shipQty: "출고", rtNeed: "RT필요",
-  exportStoreCode: "보낼코드", exportStoreName: "보낼매장", exportGrade: "보낼등급", exportStock: "보낼재고", exportExcess: "과잉량", matchType: "매칭",
+  exportStoreCode: "보낼코드", exportStoreName: "보낼매장", exportGrade: "보낼등급", exportStock: "보낼재고", exportExcess: "과잉량", matchType: "매칭", exportSlow: "보낸 매장 판매부진",
   importStoreCode: "받을코드", importStoreName: "받을매장", needQty: "필요", importStock: "받을재고", importWeeks: "받을재고주수", allocQty: "배정",
   splitNote: "분산", need: "요청", unmatched: "미충족", note: "비고", inbound: "받음", outbound: "보냄", statusChange: "상태변화",
   flow: "구분", receivingStores: "보내는 곳",

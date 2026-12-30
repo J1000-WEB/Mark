@@ -91,6 +91,8 @@ export function runShipRtEngine(input: {
   storeOutRequests?: StoreOutRequest[];
   relaunchNewToOld?: Map<string, string>; // 신품번 → 구품번
   relaunchSet?: Set<string>; // 재런칭 목록(신·구 모두)
+  colorSales4w?: Map<string, number>; // 2026-12-30: 매장|스타일|칼라 → 최근 28일 판매(판매부진 RT 보내기)
+  slowBlocked?: Set<string>; // 매장|스타일|칼라 — 최근 출고·RT로 받은 것(새로 들어와 안 팔린 것)은 부진으로 안 봄
   recentMoves?: RecentMove[]; // 최근 RT 이동 — 받은 매장은 그 품번+컬러를 다시 못 보내고, 보낸 매장은 다시 못 받음
   pingPongDays?: number;
 }) {
@@ -243,7 +245,24 @@ export function runShipRtEngine(input: {
     else if (r.stockWeeks <= cfg.soldoutTh) r.status = "품절임박";
     else r.status = "정상";
   }
-  const capOf = (r: any) => (r.grade === "A" ? Math.max(0, Math.min(5, r.stock - 2)) : Math.max(0, Math.min(10, r.stock - 2)));
+  // 2026-12-30 소천님: 판매부진 매장이 RT로 보내는 양 — 그 매장 그 컬러 최근 4주 판매 0장 = 전체(SKU 재고 전부, 그 컬러 모든 사이즈),
+  //   1~2장 = 일부(SKU당 최대 5장, 2장은 남겨 매장 판매분 유지), 3장↑ = 평소(재고−2장, A등급 5장·그 밖 10장까지). 최근 출고·RT로 받은 컬러는 평소대로.
+  const slowTier = (r: any): "" | "전체" | "일부" => {
+    const cs = input.colorSales4w;
+    if (!cs) return "";
+    const k = `${r.storeCode}|${r.style}|${r.color}`;
+    if (input.slowBlocked?.has(k)) return "";
+    const q = cs.get(k) || 0;
+    return q <= 0 ? "전체" : q <= 2 ? "일부" : "";
+  };
+  const capOf = (r: any) => {
+    const tier = slowTier(r);
+    if (tier === "전체") return Math.max(0, r.stock);
+    if (tier === "일부") return Math.max(0, Math.min(5, r.stock - 2));
+    return r.grade === "A" ? Math.max(0, Math.min(5, r.stock - 2)) : Math.max(0, Math.min(10, r.stock - 2));
+  };
+  // 보내는 매장 순서: 판매부진 전체 → 많이 남는 순
+  const supSort = (a: any, b: any) => (slowTier(a) === "전체" ? 0 : 1) - (slowTier(b) === "전체" ? 0 : 1) || b.diff - a.diff;
 
   // 정수 균등 분할: 너무 작은 공급처는 다 쓰고 나머지를 다시 나눔. eligible 원소의 .cap을 줄임
   function evenSplitInt(target: number, eligible: { row: any; cap: number }[]) {
@@ -299,7 +318,7 @@ export function runShipRtEngine(input: {
     const group = bySku.get(skuKey) || [];
     const suppliers = group
       .filter((r) => r.status === "과잉" && r.storeCode !== String(req.storeCode) && !isStoreStyleExcluded(r.storeCode, r.style) && !pingPong(r.storeCode, String(req.storeCode), r.style, r.color, "매장요청(입고)"))
-      .sort((a, b) => b.diff - a.diff)
+      .sort(supSort)
       .slice(0, maxSupFor(req.need))
       .map((r) => ({ row: r, cap: capOf(r) }));
     const totalCap = suppliers.reduce((a, s) => a + s.cap, 0);
@@ -379,13 +398,13 @@ export function runShipRtEngine(input: {
     const group = bySku.get(skuKey) || [];
     const suppliersAll = group
       .filter((r) => r.status === "과잉" && !isStoreStyleExcluded(r.storeCode, r.style))
-      .sort((a, b) => b.diff - a.diff)
+      .sort(supSort)
       .map((r) => ({ row: r, cap: capOf(r) }));
     const excessCodes = new Set(suppliersAll.map((s) => s.row.storeCode));
     const fallbackPoolAll = group
       .filter((r) => r.stock > 0 && !excessCodes.has(r.storeCode) && !isStoreStyleExcluded(r.storeCode, r.style))
       .map((r) => ({ row: r, cap: capOf(r) }))
-      .sort((a, b) => (b.row.rank || 0) - (a.row.rank || 0));
+      .sort((a, b) => (slowTier(a.row) === "전체" ? 0 : 1) - (slowTier(b.row) === "전체" ? 0 : 1) || (b.row.rank || 0) - (a.row.rank || 0));
     demanders.slice().sort((a, b) => a.stockWeeks - b.stockWeeks).forEach((c) => {
       let remaining = c.rtNeed;
       let anyGiven = false;
@@ -448,6 +467,7 @@ export function runShipRtEngine(input: {
     exportStoreCode: l.exportStore ? l.exportStore.storeCode : "", exportStoreName: l.exportStore ? l.exportStore.storeName : "매칭없음",
     exportGrade: l.exportStore ? l.exportStore.grade : "", exportStock: l.exportStore ? l.exportStore.stock : "",
     exportExcess: l.exportStore && l.matchType === "과잉재고매장" ? r1(l.exportStore.diff) : "", matchType: l.matchType,
+    exportSlow: l.exportStore ? (slowTier(l.exportStore) ? `부진${slowTier(l.exportStore)}(4주 ${input.colorSales4w?.get(`${l.exportStore.storeCode}|${l.exportStore.style}|${l.exportStore.color}`) || 0}장)` : "") : "",
     importStoreCode: l.c.storeCode, importStoreName: l.c.storeName, needQty: r1(l.c.rtNeed),
     importStock: l.c.stock, importWeeks: r1(l.c.stockWeeks), allocQty: l.qty, splitNote: splitSummaries.get(l) || "",
   }));
@@ -464,7 +484,7 @@ export function runShipRtEngine(input: {
     const whRemain = Math.max(0, (oldWh ? oldWh.availOff : 0) - oldOwnShipped);
     const storeSuppliers = oldGroup
       .filter((r) => r.status === "과잉" && !isStoreStyleExcluded(r.storeCode, oldStyle))
-      .map((r) => ({ row: r, cap: Math.max(0, (r.grade === "A" ? Math.min(5, r.stock - 2) : Math.min(10, r.stock - 2)) - (r.rtOutQty || 0) - (r.bonusRtOutQty || 0)) }))
+      .map((r) => ({ row: r, cap: Math.max(0, capOf(r) - (r.rtOutQty || 0) - (r.bonusRtOutQty || 0)) }))
       .filter((s) => s.cap > 1e-9)
       .sort((a, b) => b.cap - a.cap);
     const pool = { whRemain, whBarcode: oldWh ? oldWh.barcode : "", storeSuppliers };
@@ -530,7 +550,7 @@ export function runShipRtEngine(input: {
   bonusRtBySku.forEach((demanders, skuKey) => {
     const suppliers = (bySku.get(skuKey) || [])
       .filter((r) => r.status === "과잉" && !isStoreStyleExcluded(r.storeCode, r.style))
-      .sort((a, b) => b.diff - a.diff)
+      .sort(supSort)
       .map((r) => ({ row: r, cap: capOf(r) }));
     demanders.forEach((c) => {
       const base = { skuKey: c.skuKey, style: c.style, color: c.color, size: c.size, storeCode: c.storeCode, storeName: c.storeName, need: r1(c.bonusRtNeed) };

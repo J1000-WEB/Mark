@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     }
     const result = await computeShipRt({ requests: Array.isArray(body?.requests) ? body.requests : [], outRequests: Array.isArray(body?.outRequests) ? body.outRequests : [], config: body?.config || undefined });
     // 2026-12-22: 그날 제안을 저장(나중에 ERP 실적과 대조) — 실패해도 계산 결과는 그대로
-    await (await import("@/lib/shipRtExec")).saveShipRtSuggestion(result).catch((e: any) => console.error("제안 저장 실패", e));
+    if (!body?.noSave) await (await import("@/lib/shipRtExec")).saveShipRtSuggestion(result).catch((e: any) => console.error("제안 저장 실패", e));
     return NextResponse.json({ ok: true, ...result });
   } catch (e: any) {
     console.error("ship-rt failed:", e);

@@ -1,3 +1,4 @@
+import { readMoves } from "@/lib/shipReturn";
 // MARK 2026-11-19: 출고·RT 제안기(lib/shipRtEngine.ts) 입력을 MARK 데이터로 채움 — 재고MD님 아티팩트에서 손으로 올리던 파일 대신:
 //   매장재고DB(가용재고·누계판매·기간판매) → PIP 매장별 재고 스냅샷(재고·누적판매, 새벽 3:00·9:30) + Daily_Sales_History 최근 7일 판매(어제까지)
 //   물류재고DB(가용(오프)·바코드)          → 물류가용재고_스냅샷(ERP ONOFF 재고 직접 조회, 7:00·9:40·13:00)
@@ -66,7 +67,7 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     readWarehouseStockSnapshot(),
     // MARK 2026-11-21: Daily_Sales_History 구간 찾기가 가끔 실패("구간을 찾지 못했어요") → PIP 보관 1순위(없는 날짜만 DSH)
     // 2026-12-08: 가격조정 제안(최근 28일 그 매장 판매 0)도 같이 보려고 28일치를 읽고, 기간판매는 그중 periodDays만 씀
-    readOfflineSalesRows(dateList(kstDate(-Math.max(cfg.periodDays, (cfg.markdown || DEFAULT_MARKDOWN_RULES).noSaleDays)), yesterday)).then((x) => x.rows),
+    readOfflineSalesRows(dateList(kstDate(-Math.max(cfg.periodDays, 28, (cfg.markdown || DEFAULT_MARKDOWN_RULES).noSaleDays)), yesterday)).then((x) => x.rows),
     readProductRefs().catch(() => [] as any[]),
     // 2026-12-08: 오늘 지시분 차감 + 핑퐁 방지용 최근 14일 RT 이동을 한 번에 읽음
     readRtOrders(kstDate(-PINGPONG_DAYS), today).catch(() => ({ rows: [] as any[], coverFrom: "", coverTo: "" })),
@@ -135,7 +136,17 @@ export async function computeShipRt(opts: { requests?: StoreRequest[]; outReques
     .map((r) => ({ storeCode: String(r.storeCode || "").trim(), style: up(r.style), color: up(r.color), size: r.size ? normSize(r.size) : "", qty: Number(r.qty || 0), note: r.note || "" }))
     .filter((r) => r.storeCode && r.style);
 
-  const result = runShipRtEngine({ cfg, storeRaw, whRaw, issuedToday, storeRequests: requests, storeOutRequests: outRequests, relaunchNewToOld, relaunchSet: maps.relaunch, recentMoves, pingPongDays: PINGPONG_DAYS });
+  // 2026-12-30 소천님: 판매부진 RT — 매장·스타일·칼라 최근 28일 판매, 최근 28일 출고·14일 RT로 받은 컬러는 부진에서 뺌(새로 들어와 아직 안 팔린 것)
+  const from28 = kstDate(-28);
+  const colorSales4w = new Map<string, number>();
+  for (const m of mdSales) if (m.storeCode && m.date >= from28) colorSales4w.set(`${m.storeCode}|${m.style}|${m.color}`, (colorSales4w.get(`${m.storeCode}|${m.style}|${m.color}`) || 0) + m.qty);
+  const slowBlocked = new Set<string>();
+  for (const m of recentMoves) slowBlocked.add(`${m.to}|${m.style}|${m.color}`);
+  const ships = await readMoves("출고", from28, today).catch(() => null);
+  for (const m of ships?.rows || []) slowBlocked.add(`${String(m.shopCd)}|${up(m.style)}|${up(m.color)}`);
+  const colorSalesOk = ships !== null && mdSales.some((m) => m.date >= from28);
+
+  const result = runShipRtEngine({ cfg, storeRaw, colorSales4w: colorSalesOk ? colorSales4w : undefined, slowBlocked, whRaw, issuedToday, storeRequests: requests, storeOutRequests: outRequests, relaunchNewToOld, relaunchSet: maps.relaunch, recentMoves, pingPongDays: PINGPONG_DAYS });
 
   // 2026-12-08 소천님: RT로 옮기기 비효율적인 매장 잔여상품 → 점포별 가격조정 제안(lib/storeMarkdown.ts)
   const demand = new Set<string>();

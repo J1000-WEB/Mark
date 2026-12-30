@@ -14,7 +14,7 @@ const t = (v: any) => (v == null ? "" : String(v).trim());
 const stamp = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 16);
 const colName = (n: number) => { let s = ""; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
-export type MoveArchiveDay = { kind: "출고" | "반품" | "RT"; date: string; lines: number; qty: number; b64: string };
+export type MoveArchiveDay = { kind: "출고" | "반품" | "RT" | "이동"; date: string; lines: number; qty: number; b64: string };
 
 async function readIndex() {
   await ensureSheetExistsById(PIP_ARCHIVE_SHEET_ID, TAB, HEAD);
@@ -26,7 +26,7 @@ async function readIndex() {
 
 /** PC가 만든 하루치 조각들을 저장(같은 구분·날짜는 덮어씀) */
 export async function saveMoveArchive(days: MoveArchiveDay[]) {
-  const ok = days.filter((d) => ["출고", "반품", "RT"].includes(d.kind) && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.b64);
+  const ok = days.filter((d) => ["출고", "반품", "RT", "이동"].includes(d.kind) && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.b64);
   if (!ok.length) return { saved: 0 };
   const { map } = await readIndex();
   const s = stamp();
@@ -64,7 +64,7 @@ export async function moveArchiveCoverage() {
 
 export type MoveLine = { date: string; kind: string; shopCd: string; shopNm: string; style: string; color: string; size: string; qty: number; gb: string };
 /** 출고·반품 줄 펼치기 [from,to] (구분 하나) — 매장 코드로 거를 수 있음 */
-export async function readMoveArchive(kind: "출고" | "반품", from: string, to: string, shop?: string): Promise<MoveLine[]> {
+export async function readMoveArchive(kind: "출고" | "반품" | "이동", from: string, to: string, shop?: string): Promise<MoveLine[]> {
   const { map } = await readIndex();
   const want = [...map.entries()].filter(([k]) => { const [kd, d] = k.split("|"); return kd === kind && d >= from && d <= to; }).map(([, r]) => r).sort((a, b) => a - b);
   const out: MoveLine[] = [];

@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   try {
     const sp = new URL(req.url).searchParams;
     if (sp.get("coverage")) return NextResponse.json({ ok: true, coverage: await moveArchiveCoverage() }, { headers: { "Cache-Control": "no-store" } });
-    const kind = sp.get("kind") === "반품" ? "반품" : "출고";
+    const kind = (["반품", "이동"].includes(String(sp.get("kind"))) ? sp.get("kind") : "출고") as any;
     const rows = await readMoveArchive(kind, String(sp.get("from") || "2024-01-01"), String(sp.get("to") || "2099-12-31"), sp.get("shop") || undefined);
     const qty = rows.reduce((a, r) => a + r.qty, 0);
     return NextResponse.json({ ok: true, kind, lines: rows.length, qty, rows: sp.get("rows") ? rows.slice(0, Number(sp.get("rows")) || 1000) : undefined }, { headers: { "Cache-Control": "no-store" } });

@@ -26,6 +26,7 @@ async function readIndex() {
 
 /** PC가 만든 하루치 조각들을 저장(같은 구분·날짜는 덮어씀) */
 export async function saveMoveArchive(days: MoveArchiveDay[]) {
+  for (const d of days as any[]) if (d && d.kind === "MOVE") d.kind = "이동"; // PC run-now 인자는 영문만 돼서
   const ok = days.filter((d) => ["출고", "반품", "RT", "이동"].includes(d.kind) && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.b64);
   if (!ok.length) return { saved: 0 };
   const { map } = await readIndex();

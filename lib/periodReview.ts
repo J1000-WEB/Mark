@@ -134,7 +134,7 @@ export async function buildPeriodReview(kind: "monthly" | "yearly", key: string)
   const bad = [...cats].filter((x) => x.pp < 0).sort((p, q) => p.pp - q.pp).slice(0, 5);
   const items = catRows(itCur, itLy).filter((x) => x.a > 0 || x.ly > 0).sort((p, q) => q.a - p.a).slice(0, 7);
   // TOP5 = 러닝(재런칭 신·구품번)은 통합품번으로 묶어서
-  const mainKey = (st: string) => up(refMaps.mainOf.get(st) || info[st]?.[7] || st);
+  const mainKey = (st: string) => (() => { const m = refMaps.mainOf(st); return up(m !== st ? m : info[st]?.[7] || st); })();
   const grp = new Map<string, { a: number; q: number; members: [string, number][] }>();
   for (const [st, v] of Object.entries(styleCur)) {
     const k = mainKey(st);

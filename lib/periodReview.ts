@@ -75,7 +75,8 @@ export async function buildPeriodReview(kind: "monthly" | "yearly", key: string)
     readStyleInfo().catch(() => ({} as Record<string, string[]>)),
     readProductRefs().catch(() => [] as any[]),
   ]);
-  const running = new Set<string>(buildRefMaps(refs as any).relaunch);
+  const refMaps = buildRefMaps(refs as any);
+  const running = new Set<string>(refMaps.relaunch);
   for (const [s, v] of Object.entries(info)) { const main = up(v[7]); if (main && main !== s) { running.add(s); running.add(main); } }
   const tierOf = (style: string, m: string): { tier: Tier; season: string } => {
     const ref = new Date(`${m}-15T12:00:00+09:00`);
@@ -132,9 +133,19 @@ export async function buildPeriodReview(kind: "monthly" | "yearly", key: string)
   const good = [...cats].filter((x) => x.pp > 0).sort((p, q) => q.pp - p.pp).slice(0, 5);
   const bad = [...cats].filter((x) => x.pp < 0).sort((p, q) => p.pp - q.pp).slice(0, 5);
   const items = catRows(itCur, itLy).filter((x) => x.a > 0 || x.ly > 0).sort((p, q) => q.a - p.a).slice(0, 7);
-  const top = Object.entries(styleCur).sort((p, q) => q[1].a - p[1].a).slice(0, 5).map(([s, v]) => ({
-    style: s, name: info[s]?.[5] || "", a: v.a, q: v.q, tier: tierOf(s, months[months.length - 1]).tier, cat: catOf(s).key,
-  }));
+  // TOP5 = 러닝(재런칭 신·구품번)은 통합품번으로 묶어서
+  const mainKey = (st: string) => up(refMaps.mainOf.get(st) || info[st]?.[7] || st);
+  const grp = new Map<string, { a: number; q: number; members: [string, number][] }>();
+  for (const [st, v] of Object.entries(styleCur)) {
+    const k = mainKey(st);
+    const g = grp.get(k) || grp.set(k, { a: 0, q: 0, members: [] }).get(k)!;
+    g.a += v.a; g.q += v.q; g.members.push([st, v.a]);
+  }
+  const top = [...grp.values()].sort((p, q) => q.a - p.a).slice(0, 5).map((g) => {
+    const ms = g.members.sort((p, q) => q[1] - p[1]).map((x) => x[0]);
+    const s0 = ms.find((x) => /^G/.test(x)) || ms[0];
+    return { style: s0, also: ms.filter((x) => x !== s0), name: info[s0]?.[5] || info[ms[0]]?.[5] || "", a: g.a, q: g.q, tier: tierOf(s0, months[months.length - 1]).tier, cat: catOf(s0).key };
+  });
 
   const label = kind === "monthly" ? `${+key.slice(5, 7)}월` : `${key}년`;
   const carry = mix.find((x) => x.t === "이월");

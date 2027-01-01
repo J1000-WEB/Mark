@@ -525,7 +525,7 @@ export function PeriodTables({ d }: { d: any }) {
               <div key={t.style} className="text-center">
                 <div className="mx-auto w-fit"><ProductThumb styleCode={t.style} size={96} /></div>
                 <div className="mt-1 text-[10.5px] font-bold leading-tight text-slate-800">{i + 1}. {t.name || t.style}</div>
-                <div className="text-[10px] text-slate-400">{t.style}</div>
+                <div className="text-[10px] text-slate-400">{t.style}{t.also?.length ? <span className="text-violet-500"> +{t.also.length}</span> : ""}</div>
                 <div className="text-[11px] font-black tabular-nums">{man(t.a)} · {t.q.toLocaleString("ko-KR")}장</div>
               </div>
             ))}

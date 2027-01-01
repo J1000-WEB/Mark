@@ -23,7 +23,7 @@ function Shot() {
   useEffect(() => {
     if (!rev && !err) return;
     // 표가 그려지고 사진이 다 들어온 뒤 신호
-    const t = setTimeout(() => document.body.setAttribute("data-shot-ready", err ? "error" : "1"), 300);
+    const t = setTimeout(() => document.body.setAttribute("data-shot-ready", err ? "error" : "1"), kind === "monthly" || kind === "yearly" ? 6000 : 300);
     return () => clearTimeout(t);
   }, [rev, err]);
   const period = kind === "monthly" || kind === "yearly";

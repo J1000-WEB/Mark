@@ -392,8 +392,8 @@ export function PeriodTables({ d }: { d: any }) {
         {rows.map((x: any) => (
           <tr key={x.k} className="border-t border-slate-100">
             <td className="px-1 py-1 text-[12px] font-bold">{x.k}</td>
-            <td className="px-1 py-1 text-right text-[12px] tabular-nums">{man(x.a)}</td>
-            <td className="px-1 py-1 text-right text-[12px] tabular-nums">{Math.round(x.sh * 1000) / 10}% <span className={`text-[10.5px] font-bold ${good ? "text-rose-600" : "text-blue-600"}`}>{x.pp >= 0 ? "+" : ""}{x.pp.toFixed(1)}p</span></td>
+            <td className="whitespace-nowrap px-1 py-1 text-right text-[12px] tabular-nums">{eok(x.a)}</td>
+            <td className="whitespace-nowrap px-1 py-1 text-right text-[12px] tabular-nums">{Math.round(x.sh * 1000) / 10}% <span className={`text-[10.5px] font-bold ${good ? "text-rose-600" : "text-blue-600"}`}>{x.pp >= 0 ? "+" : ""}{x.pp.toFixed(1)}p</span></td>
             <td className="px-1 py-1 text-right text-[12px]">{x.ly ? <Pct v={rate(x.a, x.ly)} /> : <span className="text-[10px] text-slate-400">신규</span>}</td>
           </tr>
         ))}

@@ -376,7 +376,7 @@ export function PeriodTables({ d }: { d: any }) {
           return (
             <tr key={s.n} className={newG ? "border-t-2 border-slate-200" : "border-t border-slate-100"}>
               <td className="px-1 py-[3px] text-[11.5px]">{newG && <span className="mr-1 rounded bg-slate-100 px-1 text-[9.5px] font-bold text-slate-500">{s.g}</span>}{s.n}</td>
-              <td className="px-1 py-[3px] text-right text-[11.5px] font-bold tabular-nums">{man(s.a)}</td>
+              <td className="px-1 py-[3px] text-right text-[11.5px] font-bold tabular-nums">{yearly ? eok(s.a) : man(s.a)}</td>
               <td className={`px-1 py-[3px] text-right text-[11.5px] tabular-nums ${s.t && s.a / s.t >= 1 ? "font-bold text-emerald-700" : "text-slate-500"}`}>{s.t ? `${Math.round((s.a / s.t) * 100)}%` : "-"}</td>
               <td className="px-1 py-[3px] text-right text-[11.5px]">{s.ly ? <Pct v={rate(s.a, s.ly)} /> : <span className="text-[10px] text-slate-400">신규</span>}</td>
             </tr>

@@ -355,3 +355,190 @@ export function MiddayTables({ d }: { d: any }) {
     </div>
   );
 }
+
+// 2027-01-01 소천님: 월간·연간 리뷰 한 장(텔레그램 이미지, 760px)
+const TIER_COLOR: Record<string, string> = { "당시즌": "#3f6ea8", "올해 지난 시즌": "#8fb0d6", "러닝": "#5c9a7c", "이월": "#d08a4e", "기타": "#cbd5e1" };
+export function PeriodTables({ d }: { d: any }) {
+  const k = d.kpi || {};
+  const tr = k.t ? k.a / k.t : null;
+  const pipA = d.pip?.a || 0, pipLy = d.pip?.ly || 0;
+  const yearly = d.kind === "yearly";
+  const maxT = Math.max(1, ...(d.trend || []).map((x: any) => Math.max(x.a || 0, x.t || 0, x.ly || 0)));
+  const carry = (d.mix || []).find((x: any) => x.t === "이월");
+  const half = Math.ceil((d.stores || []).length / 2);
+  const storeCols = [(d.stores || []).slice(0, half), (d.stores || []).slice(half)];
+  const StoreRows = ({ rows }: { rows: any[] }) => (
+    <table className="w-full">
+      <thead><tr><th className={`${TH} text-left`}>매장</th><th className={`${TH} text-right`}>매출</th><th className={`${TH} text-right`}>달성</th><th className={`${TH} text-right`}>전년비</th></tr></thead>
+      <tbody>
+        {rows.map((s: any, i: number) => {
+          const newG = i === 0 || rows[i - 1].g !== s.g;
+          return (
+            <tr key={s.n} className={newG ? "border-t-2 border-slate-200" : "border-t border-slate-100"}>
+              <td className="px-1 py-[3px] text-[11.5px]">{newG && <span className="mr-1 rounded bg-slate-100 px-1 text-[9.5px] font-bold text-slate-500">{s.g}</span>}{s.n}</td>
+              <td className="px-1 py-[3px] text-right text-[11.5px] font-bold tabular-nums">{man(s.a)}</td>
+              <td className={`px-1 py-[3px] text-right text-[11.5px] tabular-nums ${s.t && s.a / s.t >= 1 ? "font-bold text-emerald-700" : "text-slate-500"}`}>{s.t ? `${Math.round((s.a / s.t) * 100)}%` : "-"}</td>
+              <td className="px-1 py-[3px] text-right text-[11.5px]">{s.ly ? <Pct v={rate(s.a, s.ly)} /> : <span className="text-[10px] text-slate-400">신규</span>}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+  const CatTable = ({ rows, good }: { rows: any[]; good: boolean }) => (
+    <table className="w-full">
+      <thead><tr><th className={`${TH} text-left`}>카테고리</th><th className={`${TH} text-right`}>매출</th><th className={`${TH} text-right`}>구성비</th><th className={`${TH} text-right`}>전년비</th></tr></thead>
+      <tbody>
+        {rows.map((x: any) => (
+          <tr key={x.k} className="border-t border-slate-100">
+            <td className="px-1 py-1 text-[12px] font-bold">{x.k}</td>
+            <td className="px-1 py-1 text-right text-[12px] tabular-nums">{man(x.a)}</td>
+            <td className="px-1 py-1 text-right text-[12px] tabular-nums">{Math.round(x.sh * 1000) / 10}% <span className={`text-[10.5px] font-bold ${good ? "text-rose-600" : "text-blue-600"}`}>{x.pp >= 0 ? "+" : ""}{x.pp.toFixed(1)}p</span></td>
+            <td className="px-1 py-1 text-right text-[12px]">{x.ly ? <Pct v={rate(x.a, x.ly)} /> : <span className="text-[10px] text-slate-400">신규</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-[1.35fr_1fr] gap-2">
+        <div className="rounded-2xl bg-slate-900 px-4 py-3 text-white">
+          <div className="text-[11px] font-bold text-slate-300">💰 {d.label} 오프라인 매출</div>
+          <div className="flex items-end gap-2">
+            <div className="text-[34px] font-black leading-tight">{eok(k.a)}</div>
+            {tr != null && <div className="pb-1.5 text-sm font-bold text-slate-300">목표 {eok(k.t)}의 <span className="text-white">{Math.round(tr * 100)}%</span></div>}
+          </div>
+          {tr != null && <div className="mt-1.5 h-1.5 rounded-full bg-white/20"><div className={`h-1.5 rounded-full ${tr >= 1 ? "bg-emerald-400" : "bg-amber-300"}`} style={{ width: `${Math.min(100, tr * 100)}%` }} /></div>}
+          <div className="mt-1.5 text-[11px] text-slate-400">매장 {k.storeN}곳 (전년 {k.lyStoreN}곳)</div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <KpiCard label="전년" value={eok(k.ly)} sub={<Pct v={rate(k.a, k.ly)} />} />
+          <KpiCard label={`동일매장 ${k.likeN}곳`} value={k.likeLy ? eok(k.likeA) : "-"} sub={<Pct v={rate(k.likeA, k.likeLy)} />} />
+          {yearly ? (
+            <KpiCard label="월평균" value={eok(k.a / 12)} sub={<span className="text-slate-400">전년 {eok(k.ly / 12)}</span>} />
+          ) : (
+            <KpiCard label="전월" value={eok(k.pm)} sub={<Pct v={rate(k.a, k.pm)} />} />
+          )}
+          <KpiCard label="이월 비중" value={carry && pipA ? `${Math.round((carry.a / pipA) * 100)}%` : "-"} sub={carry && pipLy ? <span className="text-slate-500">전년 {Math.round((carry.ly / pipLy) * 100)}%</span> : undefined} />
+        </div>
+      </div>
+
+      <Section title={yearly ? "월별 매출" : "일별 매출"} note={yearly ? "막대 = 올해 · 점 = 전년 · 선 = 목표" : "막대 = 실적(주말 진하게) · 점 = 전년 같은 날"}>
+        <div className="flex h-28 items-end gap-[3px] px-2 pt-3">
+          {(d.trend || []).map((x: any, i: number) => {
+            const weekend = !yearly && (x.dow === 0 || x.dow === 6);
+            return (
+              <div key={i} className="relative flex flex-1 flex-col items-center justify-end" style={{ height: "100%" }}>
+                {yearly && <div className="mb-0.5 text-[9px] font-bold tabular-nums text-slate-600">{(x.a / 1e8).toFixed(1)}</div>}
+                <div className={`w-full rounded-t ${weekend ? "bg-slate-700" : "bg-slate-400"} ${yearly ? "bg-slate-700" : ""}`} style={{ height: `${(x.a / maxT) * 100}%` }} />
+                {x.ly > 0 && <div className="absolute h-1.5 w-1.5 rounded-full bg-amber-500" style={{ bottom: `calc(${(x.ly / maxT) * 100}% - 3px)` }} />}
+                {yearly && x.t > 0 && <div className="absolute w-full border-t-2 border-dashed border-rose-400" style={{ bottom: `${(x.t / maxT) * 100}%` }} />}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex gap-[3px] px-2 pb-1">
+          {(d.trend || []).map((x: any, i: number) => (
+            <div key={i} className="flex-1 text-center text-[9px] text-slate-400">{yearly ? `${x.m}월` : x.d % 5 === 1 || x.d === 31 ? x.d : ""}</div>
+          ))}
+        </div>
+        {yearly && (
+          <div className="flex gap-[3px] px-2 pb-1.5">
+            {(d.trend || []).map((x: any, i: number) => (
+              <div key={i} className="flex-1 text-center text-[9.5px]"><Pct v={rate(x.a, x.ly)} /></div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Section title="형태별">
+          <table className="w-full">
+            <thead><tr><th className={`${TH} text-left`}>형태</th><th className={`${TH} text-right`}>매출</th><th className={`${TH} text-right`}>달성</th><th className={`${TH} text-right`}>전년비</th></tr></thead>
+            <tbody>
+              {(d.groups || []).map((g: any) => (
+                <tr key={g.g} className="border-t border-slate-100">
+                  <td className="px-1 py-1 text-[12px] font-bold">{g.g} <span className="text-[10px] font-normal text-slate-400">{g.n}곳</span></td>
+                  <td className="px-1 py-1 text-right text-[12px] font-bold tabular-nums">{eok(g.a)}</td>
+                  <td className="px-1 py-1 text-right text-[12px] tabular-nums">{g.t ? `${Math.round((g.a / g.t) * 100)}%` : "-"}</td>
+                  <td className="px-1 py-1 text-right text-[12px]"><Pct v={rate(g.a, g.ly)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+        <Section title="상품 구분 비중" note="오프라인 판매금액">
+          <div className="px-2 pt-2">
+            <div className="flex h-5 overflow-hidden rounded">
+              {(d.mix || []).map((x: any) => (
+                <div key={x.t} style={{ width: `${(x.a / (pipA || 1)) * 100}%`, background: TIER_COLOR[x.t] }} />
+              ))}
+            </div>
+            <table className="mt-1 w-full">
+              <thead><tr><th className={`${TH} text-left`}></th><th className={`${TH} text-right`}>비중</th><th className={`${TH} text-right`}>전년</th><th className={`${TH} text-right`}>금액</th></tr></thead>
+              <tbody>
+                {(d.mix || []).filter((x: any) => x.t !== "기타").map((x: any) => (
+                  <tr key={x.t} className="border-t border-slate-100">
+                    <td className="py-[3px] text-[11.5px] font-bold"><span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: TIER_COLOR[x.t] }} />{x.t}</td>
+                    <td className="py-[3px] text-right text-[11.5px] font-black tabular-nums">{Math.round((x.a / (pipA || 1)) * 100)}%</td>
+                    <td className="py-[3px] text-right text-[11px] tabular-nums text-slate-500">{pipLy ? `${Math.round((x.ly / pipLy) * 100)}%` : "-"}</td>
+                    <td className="py-[3px] text-right text-[11px] tabular-nums text-slate-500">{eok(x.a)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="pb-1 pt-1 text-[10px] leading-4 text-slate-400">시즌별 {(d.seasons || []).slice(0, 6).map((s: any) => `${s.s} ${Math.round((s.a / (pipA || 1)) * 100)}%`).join(" · ")}</div>
+          </div>
+        </Section>
+      </div>
+
+      {yearly && (d.mixByMonth || []).length > 0 && (
+        <Section title="월별 상품 구분 비중">
+          <div className="flex gap-1 px-2 py-2">
+            {d.mixByMonth.map((m: any) => {
+              const tot = ["당시즌", "올해 지난 시즌", "러닝", "이월", "기타"].reduce((a, t) => a + (m[t] || 0), 0) || 1;
+              return (
+                <div key={m.m} className="flex flex-1 flex-col items-center">
+                  <div className="flex h-20 w-full flex-col-reverse overflow-hidden rounded">
+                    {["당시즌", "올해 지난 시즌", "러닝", "이월", "기타"].map((t) => <div key={t} style={{ height: `${((m[t] || 0) / tot) * 100}%`, background: TIER_COLOR[t] }} />)}
+                  </div>
+                  <div className="mt-0.5 text-[9.5px] font-bold text-amber-700">{Math.round(((m["이월"] || 0) / tot) * 100)}%</div>
+                  <div className="text-[9px] text-slate-400">{m.m}월</div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="px-2 pb-1.5 text-[10px] text-slate-400">막대 아래 숫자 = 이월 비중</div>
+        </Section>
+      )}
+
+      <div className="grid grid-cols-2 gap-2">
+        <Section title="📈 잘 팔린 카테고리" note="전년 대비 구성비↑"><CatTable rows={d.good || []} good /></Section>
+        <Section title="📉 부진 카테고리" note="전년 대비 구성비↓"><CatTable rows={d.bad || []} good={false} /></Section>
+      </div>
+
+      {d.top?.length > 0 && (
+        <Section title={`🏆 ${d.label} TOP 5 품번`} note="오프라인 판매금액">
+          <div className="grid grid-cols-5 gap-2 p-2">
+            {d.top.map((t: any, i: number) => (
+              <div key={t.style} className="text-center">
+                <div className="mx-auto w-fit"><ProductThumb styleCode={t.style} size={96} /></div>
+                <div className="mt-1 text-[10.5px] font-bold leading-tight text-slate-800">{i + 1}. {t.name || t.style}</div>
+                <div className="text-[10px] text-slate-400">{t.style}</div>
+                <div className="text-[11px] font-black tabular-nums">{man(t.a)} · {t.q.toLocaleString("ko-KR")}장</div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      <Section title="매장별 실적" note={`매출 순 (형태별), 전년비 = ${yearly ? "작년 연간" : "작년 같은 달"}`}>
+        <div className="grid grid-cols-2 gap-3">{storeCols.map((rows, i) => <StoreRows key={i} rows={rows} />)}</div>
+      </Section>
+      <div className="px-1 text-[9.5px] leading-4 text-slate-400">
+        매출·매장 = ERP 매출(매출탭, 위탁 포함) · 상품 구분·카테고리·TOP = 오프라인팀 판매(PIP) · 당시즌 = 판매 시점 시즌 상품, 올해 지난 시즌 = 올해 상품 중 시즌 지난 것, 이월 = 작년 이전 상품(러닝 제외) · 카테고리 = 품목·복종, 구성비 변화(p)로 순위(새 매장 효과 제외)
+      </div>
+    </div>
+  );
+}

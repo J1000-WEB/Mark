@@ -112,3 +112,23 @@ export async function readSalesCumulative(throughDate: string) {
   memo.set(throughDate, { at: Date.now(), v });
   return v;
 }
+
+/** 2027-01-01: 한 달(YYYY-MM) 품번별 [수량,금액] — 월간·연간 리뷰용. 다 끝난 달은 저장본(일수 같으면), 없으면 계산해 저장. */
+export async function readMonthStyleAgg(months: string[]): Promise<Record<string, { days: number; s: Record<string, QA> }>> {
+  const all = await archivedSalesDates();
+  const byMonth = new Map<string, string[]>();
+  for (const d of all) (byMonth.get(d.slice(0, 7)) || byMonth.set(d.slice(0, 7), []).get(d.slice(0, 7))!).push(d);
+  const curMonth = kstToday().slice(0, 7);
+  const cache = await readMonthCache();
+  const out: Record<string, { days: number; s: Record<string, QA> }> = {};
+  for (const m of months) {
+    const dates = byMonth.get(m) || [];
+    if (!dates.length) { out[m] = { days: 0, s: {} }; continue; }
+    const c = cache.get(m);
+    if (m < curMonth && c && c.days === dates.length) { out[m] = { days: c.days, s: c.data().s }; continue; }
+    const agg = await aggregateDates(dates);
+    if (m < curMonth) await writeMonthCache(m, dates.length, agg, c?.row).catch((e) => console.error("누계 월 저장 실패", m, e?.message));
+    out[m] = { days: dates.length, s: agg.s };
+  }
+  return out;
+}

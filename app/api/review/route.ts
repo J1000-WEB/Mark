@@ -10,8 +10,16 @@ export async function GET(req: Request) {
   try {
     if (u.searchParams.get("list")) return NextResponse.json({ ok: true, items: await listSavedReviews() }, { headers: { "Cache-Control": "no-store" } });
     const kq = u.searchParams.get("kind");
-    const kind = kq === "weekly" ? "weekly" : kq === "midday" ? "midday" : "daily";
     const key = String(u.searchParams.get("key") || "");
+    // 2027-01-01: 월간 key=YYYY-MM · 연간 key=YYYY
+    if (kq === "monthly" || kq === "yearly") {
+      const today0 = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+      if (kq === "monthly" ? !/^\d{4}-\d{2}$/.test(key) : !/^\d{4}$/.test(key)) return NextResponse.json({ ok: false, error: kq === "monthly" ? "key=YYYY-MM" : "key=YYYY" }, { status: 400 });
+      if (key >= today0.slice(0, key.length)) return NextResponse.json({ ok: false, error: "아직 끝나지 않은 기간이에요." }, { status: 400 });
+      const r = await getOrBuildReview(kq, key, u.searchParams.get("rebuild") === "1");
+      return NextResponse.json({ ok: true, review: r }, { headers: { "Cache-Control": "no-store" } });
+    }
+    const kind = kq === "weekly" ? "weekly" : kq === "midday" ? "midday" : "daily";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return NextResponse.json({ ok: false, error: "key=YYYY-MM-DD" }, { status: 400 });
     const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
     if (kind === "midday" ? key > today : key >= today) return NextResponse.json({ ok: false, error: "아직 끝나지 않은 날짜예요." }, { status: 400 });

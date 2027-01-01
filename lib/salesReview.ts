@@ -251,7 +251,8 @@ const STORE_TAB = "카톡리뷰_기록";
 const STORE_HEADER = ["종류", "기준", "저장시각", "요약", "본문", "표데이터"];
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || process.env.MARK_BASE_URL || "https://mark-khaki.vercel.app").replace(/\/$/, "");
 
-export type SavedReview = { kind: "daily" | "weekly" | "midday"; key: string; savedAt: string; summary: string; text: string; data?: any };
+export type ReviewKind = "daily" | "weekly" | "midday" | "monthly" | "yearly";
+export type SavedReview = { kind: ReviewKind; key: string; savedAt: string; summary: string; text: string; data?: any };
 
 async function readStoreRows() {
   const id = getDbSheetId();
@@ -270,7 +271,7 @@ export async function readSavedReview(kind: string, key: string): Promise<SavedR
   try { data = r?.[5] ? JSON.parse(String(r[5])) : null; } catch {}
   return r ? { kind: r[0], key, savedAt: String(r[2] || ""), summary: String(r[3] || ""), text: String(r[4] || ""), data } : null;
 }
-export async function saveReview(kind: "daily" | "weekly" | "midday", key: string, summary: string, text: string, data: any = null) {
+export async function saveReview(kind: ReviewKind, key: string, summary: string, text: string, data: any = null) {
   const id = getDbSheetId();
   const v = await readStoreRows();
   const idx = v.findIndex((x, i) => i > 0 && x?.[0] === kind && String(x?.[1]) === key);
@@ -281,10 +282,15 @@ export async function saveReview(kind: "daily" | "weekly" | "midday", key: strin
   return { kind, key, savedAt: row[2], summary, text, data };
 }
 /** 저장된 게 없으면 만들어서 저장(과거 날짜·주도 열어보면 생김) */
-export async function getOrBuildReview(kind: "daily" | "weekly" | "midday", key: string, rebuild = false): Promise<SavedReview> {
+export async function getOrBuildReview(kind: ReviewKind, key: string, rebuild = false): Promise<SavedReview> {
   if (!rebuild) {
     const saved = await readSavedReview(kind, key);
     if (saved) return saved;
+  }
+  // 2027-01-01: 월간(YYYY-MM)·연간(YYYY) 리뷰
+  if (kind === "monthly" || kind === "yearly") {
+    const r = await (await import("@/lib/periodReview")).buildPeriodReview(kind, key);
+    return saveReview(kind, r.key, r.summary.join("\n"), r.lines.join("\n"), r.data);
   }
   if (kind === "midday") {
     const r = await buildMidday(key);

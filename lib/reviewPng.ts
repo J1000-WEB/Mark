@@ -9,7 +9,7 @@ export async function renderReviewPng(kind: string, key: string): Promise<Buffer
     args: chromium.args,
     executablePath: await chromium.executablePath(),
     headless: true,
-    defaultViewport: { width: 544, height: 900, deviceScaleFactor: 2 },
+    defaultViewport: { width: kind === "monthly" || kind === "yearly" ? 784 : 544, height: 900, deviceScaleFactor: 2 },
   });
   try {
     const page = await browser.newPage();
